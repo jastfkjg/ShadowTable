@@ -904,7 +904,8 @@ for (const finalEnabled of [true, false]) {
     assert.equal(a.app.store.statsFor(before.host).score.games, finalEnabled ? 1 : 0);
     await assert.rejects(a.api(scorePath, nextChange), { status: 409 });
     await a.action(code, "rematch");
-    assert.equal(get().scoreEnabled, false);
+    assert.equal((await a.api(adminPath)).scoring.enabled, finalEnabled);
+    assert.equal((await a.api("/api/rooms/" + code, undefined, a.auth(token))).scoreSettings.enabled, finalEnabled);
     await assert.rejects(a.api(scorePath, nextChange), { status: 409 });
     const audit = await a.api("/api/admin/audit?code=" + code);
     const entries = audit.entries.filter(e => e.details.phaseAtChange === "teamVote");

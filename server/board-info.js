@@ -494,13 +494,16 @@ for (const board of Object.values(module.exports)) {
   }
 }
 // 湖仙是按人数配置的通用道具，所有板子共用。
+const startingFairyRule = "湖仙开局由首车长持有。同一房间连续两局发牌时都启用湖仙，首车长从上一局起始湖仙座号以外的座位中等概率抽取。其余情况从全部座位中等概率抽取。";
+const fairyTransferRule = "公共座位显示「湖仙」。持有者查验后将仙女传给目标，不能自验或查验历任持有者。";
 for (const detail of Object.values(module.exports)) {
   detail.sections.push({
     title: "湖中仙女",
     kind: "lines",
     items: [
       "5、6 人局不支持；7 人局默认关闭，8 人及以上默认开启。房主可在房间设置中开启或禁用，同房重开保留选择。",
-      "初始由随机首车长持有，公共座位显示「湖仙」。持有者查验后将仙女传给目标，不能自验或查验历任持有者。",
+      startingFairyRule,
+      fairyTransferRule,
       "查验结果仅本人可见，显示目标当前真实阵营。关闭后保留本局传递记录；正在查验时须先完成或作废才能修改开关。",
     ],
   });
@@ -631,7 +634,8 @@ function fairySection(capacity, knights) {
         ? [`${capacity} 人局不使用湖中仙女。`]
         : [
             `${capacity} 人局默认${capacity === 7 ? "关闭，可由房主在房间设置中开启" : "开启，可由房主在房间设置中禁用"}；同房重开保留选择。`,
-            "初始由随机首车长持有，公共座位显示「湖仙」。持有者查验后将仙女传给目标，不能自验或查验历任持有者。",
+            startingFairyRule,
+            fairyTransferRule,
             ...(knights
               ? ["只能查验在场玩家；已出局的仙女持有者仍可传递。"]
               : []),

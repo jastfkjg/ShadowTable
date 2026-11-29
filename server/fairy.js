@@ -10,6 +10,10 @@ function enabled(room) {
     (room.fairyEnabled ?? (room.roles ? !!state(room) : room.capacity >= 8))
   );
 }
+function firstLeaderSeats(room) {
+  const excludedSeat = enabled(room) ? room.lastStartingFairySeat : null;
+  return room.players.map((p) => p.seat).filter((seat) => seat !== excludedSeat);
+}
 function init(room) {
   if (room.knights || room.fairy) return;
   room.fairy = {
@@ -70,6 +74,7 @@ function settle(room, faction) {
 module.exports = {
   state,
   enabled,
+  firstLeaderSeats,
   init,
   holder,
   result,

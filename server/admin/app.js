@@ -674,7 +674,7 @@ function openAction(room, action) {
       confirm: true, requestId: crypto.randomUUID() };
     const effect = enabled ? "本局将按开局规则计分。" : "本局将关闭积分统计。";
     const notice = room.recordPurpose === "test" ? "本局设为不计战绩，积分不计入正式统计。" : "";
-    $("action-description").textContent = `第 ${game} 局 · ${room.phaseName}。${effect}${notice}` +
+    $("action-description").textContent = `第 ${game} 局 · ${room.phaseName}。${effect}同房重开时沿用此设置。${notice}` +
       (lobby ? "玩家需要重新准备。" : "玩家可以继续当前操作。");
   }
   $("action-form").reset();
