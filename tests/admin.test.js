@@ -846,6 +846,92 @@ test("管理写操作原因选填，保留状态冲突检查与概览身份隔�
   );
   assert.ok(audit.entries.some((e) => e.action === "terminate"));
 });
+for (const finalEnabled of [true, false]) {
+  test(`管理后台中途${finalEnabled ? "开启" : "关闭"}计分，保留在途投票并按最终设置归档`, async t => {
+    const a = await setup(t);
+    const { enter, command } = require("../server/engine");
+    const { code, token } = await a.room();
+    const adminPath = "/api/admin/rooms/" + code;
+    const scorePath = adminPath + "/scoring";
+    const get = () => a.app.store.get(code);
+    const makeChange = async enabled => {
+      const { scoring } = await a.api(adminPath);
+      return { enabled, target: scoring.target, revision: scoring.revision, confirm: true, requestId: randomUUID() };
+    };
+    const host = (type, fields = {}) => a.api(`/api/rooms/${code}/commands`,
+      { type, stage: get().stage, ...fields }, a.auth(token));
+    assert.equal((await a.raw(scorePath, {}, a.auth(token))).status, 401);
+    await a.login();
+    await host("ready", { ready: true });
+    const lobbyRequest = await makeChange(true);
+    await a.api(scorePath, lobbyRequest);
+    assert.equal(get().players[0].ready, false);
+    if (finalEnabled) await a.api(scorePath, await makeChange(false));
+    const lobby = get();
+    for (let seat = 2; seat <= lobby.capacity; seat++) enter(lobby, "wx:seat" + seat, "玩家" + seat);
+    for (const player of lobby.players)
+      command(lobby, player.uid, { type: "ready", ready: true, stage: lobby.stage });
+    a.app.store.save(lobby);
+    await host("start", { flexible: true });
+    const request = await makeChange(finalEnabled);
+    await host("beginActivity", { kind: "vote", team: [1, 2] });
+    const votingStage = get().stage;
+    await host("submit", { value: "approve" });
+    const before = get();
+    await assert.rejects(a.api(scorePath, { ...lobbyRequest, requestId: randomUUID() }), { status: 409 });
+    const receipt = await a.api(scorePath, request);
+    assert.deepEqual(await a.api(scorePath, request), receipt);
+    const after = get();
+    assert.deepEqual(after, { ...before, scoreEnabled: finalEnabled,
+      adminScoreRevision: 1, updatedAt: after.updatedAt });
+    const playerView = await a.api("/api/rooms/" + code, undefined, a.auth(token));
+    assert.equal(playerView.scoreSettings.enabled, finalEnabled);
+    assert.equal(playerView.scoreSettings.editable, false);
+    assert.equal(playerView.scoreSettlement.length > 0, finalEnabled);
+    const second = after.players[1];
+    command(after, second.uid, { type: "submit", stage: votingStage, value: "reject" });
+    assert.equal(after.submissions[before.host], "approve");
+    assert.equal(after.submissions[second.uid], "reject");
+    a.app.store.save(after);
+    const settings = { visible: false, board: after.board, capacity: after.capacity, scoreEnabled: !finalEnabled };
+    await assert.rejects(host("updateSettings", settings), { status: 409 });
+    await assert.rejects(host("finishTools", { replace: true, [finalEnabled ? "funReason" : "scoreReason"]: "quest_fail" }), { status: 409 });
+    assert.deepEqual(get().submissions, after.submissions);
+    const nextChange = await makeChange(!finalEnabled);
+    await assert.rejects(a.api(scorePath, { ...nextChange, revision: 0 }), { status: 409 });
+    await host("finishTools", { replace: true, [finalEnabled ? "scoreReason" : "funReason"]: "quest_fail" });
+    assert.equal(get().matchRecord.winner, "evil");
+    assert.equal(a.app.store.statsFor(before.host).score.games, finalEnabled ? 1 : 0);
+    await assert.rejects(a.api(scorePath, nextChange), { status: 409 });
+    await a.action(code, "rematch");
+    assert.equal(get().scoreEnabled, false);
+    await assert.rejects(a.api(scorePath, nextChange), { status: 409 });
+    const audit = await a.api("/api/admin/audit?code=" + code);
+    const entries = audit.entries.filter(e => e.details.phaseAtChange === "teamVote");
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].details.game, 1);
+    assert.equal(entries[0].details.before, !finalEnabled);
+    assert.equal(entries[0].details.after, finalEnabled);
+  });
+}
+
+test("后台为进行中的旧局沿用开局规则，终止后锁定", async t => {
+  const a = await setup(t);
+  await a.login();
+  const { code } = await a.room();
+  const room = a.app.store.get(code);
+  room.phase = "identity";
+  delete room.scoreEnabled;
+  a.app.store.save(room);
+  const path = "/api/admin/rooms/" + code;
+  const { scoring } = await a.api(path);
+  const request = { target: scoring.target, revision: scoring.revision, enabled: true, confirm: true, requestId: randomUUID() };
+  assert.equal(scoring.enabled, false);
+  await assert.rejects(a.api(path + "/scoring", request), /积分功能启用前开局/);
+  await a.action(code, "terminate");
+  await assert.rejects(a.api(path + "/scoring", request), { status: 409 });
+});
+
 test("管理登录暴力尝试限流", async (t) => {
   const a = await setup(t);
   for (let i = 0; i < 10; i++)

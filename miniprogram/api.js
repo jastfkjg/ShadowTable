@@ -150,4 +150,8 @@ function publicRequest(path) {
 function feedbackImage(id, index) {
   return performRequest("/api/me/feedback/" + id + "/images/" + index, "GET", undefined, undefined, false, "arraybuffer");
 }
-module.exports = { request, publicRequest, feedbackImage, login, requestId, uploadAvatar, assetUrl: path => config.baseUrl.replace(/\/$/, "") + path };
+function assetUrl(path) {
+  if (path.startsWith('/assets/badges/') && path.endsWith('.png')) path = require('./badges').versionedArtPath(path);
+  return config.baseUrl.replace(/\/$/, "") + path;
+}
+module.exports = { request, publicRequest, feedbackImage, login, requestId, uploadAvatar, assetUrl };

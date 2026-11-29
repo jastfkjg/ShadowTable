@@ -56,7 +56,7 @@
             <text>{{item.status}}</text>
           </view>
         </view>
-        <image class="badge-tile-image" style="{{item.artStyle}}" src="{{item.imageUrl}}" mode="aspectFit" aria-hidden="true" />
+        <image class="badge-tile-image" style="{{item.artStyle}}" src="{{item.imageUrl}}" lazy-load="{{index >= 4}}" mode="aspectFit" aria-hidden="true" />
         <view class="badge-tile-copy">
           <view class="badge-tile-title">{{item.title}}</view>
           <view class="badge-caption">{{item.condition}}</view>

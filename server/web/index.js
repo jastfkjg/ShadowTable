@@ -94,7 +94,7 @@ for (const role of require("../../miniprogram/role-portraits").assetNames)
   assets["/assets/roles/" + role + ".png"] = ["../../miniprogram/assets/roles/" + role + ".png", "image/png"];
 for (const name of ['grid', 'mask'])
   assets['/assets/badge-category-' + name + '.svg'] = ['../../miniprogram/assets/badge-category-' + name + '.svg', 'image/svg+xml'];
-const { catalogue, usesServerArt, rankedBadge } = require('../../miniprogram/badges');
+const { catalogue, usesServerArt, rankedBadge, versionedArtPath } = require('../../miniprogram/badges');
 const serverBadgeArt = new Set();
 for (const badge of catalogue) {
   if (usesServerArt(badge)) serverBadgeArt.add(badge.imageUrl);
@@ -128,7 +128,10 @@ function serve(req, res, path) {
   res.setHeader("Content-Type", asset[1]);
   res.setHeader("Content-Security-Policy", CSP);
   res.setHeader("X-Frame-Options", "DENY");
-  res.setHeader("Cache-Control", cardArt.has(path) ? "public, max-age=86400" : "no-store");
+  const versionedBadge = serverBadgeArt.has(path) && req.url === versionedArtPath(path);
+  const cacheControl = versionedBadge ? "public, max-age=31536000, immutable"
+    : cardArt.has(path) ? "public, max-age=86400" : "no-store";
+  res.setHeader("Cache-Control", cacheControl);
   res.writeHead(200);
   res.end(content);
   return true;

@@ -12,7 +12,7 @@ const { join } = require("node:path");
 const { auditGroups } = require("../audit");
 const scoring = require("../scoring");
 const fun = require("../fun");
-const { RuleError, command, roomSummary } = require("../engine");
+const { RuleError, command, roomSummary, setLobbyScoring } = require("../engine");
 const SESSION_AGE_SECONDS = 30 * 24 * 60 * 60;
 const digest = (s) => createHash("sha256").update(s).digest();
 const fail = (ok, message, status = 400) => {
@@ -89,7 +89,17 @@ function createAdmin({ store, origin, key, body, limit }) {
     stage: room.stage,
     testRoom: room.testRoom === true,
     players: room.players.length,
+    recordPurpose: room.recordPurpose || "normal",
+    scoring: roomScoring(room),
   });
+  function roomScoring(room) {
+    const { enabled, unavailableReason } = scoring.settings(room);
+    return {
+      enabled, unavailableReason,
+      target: room.matchId || room.stage,
+      revision: room.adminScoreRevision || 0,
+    };
+  }
   async function handle(req, res, path, send) {
     if (
       !path.startsWith("/api/admin/") &&
@@ -408,6 +418,37 @@ function createAdmin({ store, origin, key, body, limit }) {
         const response={id:changed.id,winner:changed.winner,revision:changed.revision};store.addReceipt(actor,b.requestId,fingerprint,response);return response;
       });
       send(200,result);return true;
+    }
+    const scoringRoom = path.match(/^\/api\/admin\/rooms\/(\d{6})\/scoring$/);
+    if (scoringRoom && req.method === "POST") {
+      const input = await body(req);
+      fail(typeof input.enabled === "boolean" && input.confirm === true, "请确认本局计分设置");
+      const result = scoringMutation(path, input, input.enabled ? "score-on" : "score-off", () => {
+        const room = store.accessibleRoom(scoringRoom[1]);
+        fail(room, "房间不存在", 404);
+        fail(!["ended", "terminated"].includes(room.phase), "本局已结束，计分设置已锁定", 409);
+        const current = roomScoring(room);
+        fail(input.target === current.target && input.revision === current.revision &&
+          input.enabled !== current.enabled, "房间或计分设置已变化，请刷新后确认", 409);
+        if (input.enabled) fail(!current.unavailableReason, current.unavailableReason);
+
+        const lobby = room.phase === "lobby";
+        if (lobby) {
+          setLobbyScoring(room, input.enabled);
+        } else {
+          // Player submissions reference the live stage. Only version the admin setting.
+          room.scoreEnabled = input.enabled;
+          room.adminScoreRevision = current.revision + 1;
+        }
+        store.save(room);
+        return {
+          id: current.target, revision: room.adminScoreRevision || 0, code: room.code,
+          game: lobby ? room.game + 1 : room.game, phaseAtChange: room.phase,
+          before: current.enabled, after: input.enabled,
+        };
+      });
+      send(200, result);
+      return true;
     }
     const match = path.match(/^\/api\/admin\/rooms\/(\d{6})$/);
     if (match && req.method === "GET") {
