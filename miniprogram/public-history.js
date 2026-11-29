@@ -79,7 +79,7 @@
   }
   function lastKey(history) { return history.length ? history[history.length - 1].key : -1; }
   function eventIcon(entry) {
-    if (entry.resultTone) return entry.resultTone;
+    if (entry.resultTone) return entry.category === "quest" ? "quest-" + entry.resultTone : entry.resultTone;
     const title = entry.historyText || entry.text || "";
     if (title.includes("查验")) return "inspect";
     if (/本轮(?:阵营转换|不转换)/.test(title)) return "conversion";

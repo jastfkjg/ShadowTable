@@ -1,5 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const { firstLeaderSeats } = require("../server/fairy");
 const {
   BOARDS,
   newRoom,
@@ -7,6 +8,7 @@ const {
   command,
   publicView,
   privateView,
+  restartPlaytest,
 } = require("../server/engine");
 const run = (r, uid, type, extra = {}) =>
   command(r, uid, { type, stage: r.stage, ...extra });
@@ -18,15 +20,77 @@ const settings = (r, fairyEnabled, uid = r.host, extra = {}) =>
     fairyEnabled,
     ...extra,
   });
+function readyAndStart(r) {
+  r.players.forEach((p) => run(r, p.uid, "ready", { ready: true }));
+  run(r, "p1", "start", { flexible: true });
+}
 function setup(board = "classic", capacity = 8, enabled) {
   const r = newRoom("123456", "p1", "房主", board, capacity);
   if (enabled !== undefined) settings(r, enabled);
   for (let i = 2; i <= capacity; i++) enter(r, `p${i}`, `玩家${i}`);
-  r.players.forEach((p) => run(r, p.uid, "ready", { ready: true }));
-  run(r, "p1", "start", { flexible: true });
+  readyAndStart(r);
   return r;
 }
 const begin = (r) => run(r, r.host, "beginActivity", { kind: "fairy" });
+function rematch(r) {
+  run(r, r.host, "terminate");
+  run(r, r.host, "rematch");
+}
+
+test("同房重开只跳过上局起始座号，换座、传递及读档均保留规则", () => {
+  let r = setup();
+  const first = r.leader;
+  const target = (first % r.capacity) + 1;
+  begin(r);
+  run(r, `p${first}`, "submit", { value: `target:${target}` });
+  rematch(r);
+  r = JSON.parse(JSON.stringify(r));
+  run(r, `p${first}`, "stand");
+  run(r, `p${target}`, "seat", { seat: first });
+  run(r, `p${first}`, "seat", { seat: target });
+  const seats = r.players.map(p => p.seat);
+  assert.deepEqual(firstLeaderSeats(r), seats.filter(seat => seat !== first));
+  readyAndStart(r);
+  const second = publicView(r, r.host).fairyHolder;
+  assert.equal(second, r.leader);
+  assert.notEqual(second, first);
+  rematch(r);
+  assert.deepEqual(new Set(firstLeaderSeats(r)), new Set(seats.filter(seat => seat !== second)));
+});
+
+test("按发牌时的湖仙开关判断，关闭一局后所有座号恢复抽选", () => {
+  const r = setup();
+  const seats = r.players.map(p => p.seat);
+  const first = r.leader;
+  settings(r, false);
+  rematch(r);
+  assert.deepEqual(firstLeaderSeats(r), seats);
+  settings(r, true);
+  assert.deepEqual(firstLeaderSeats(r), seats.filter(seat => seat !== first));
+  settings(r, false);
+  readyAndStart(r);
+  assert.equal(publicView(r, r.host).fairyHolder, null);
+  settings(r, true);
+  rematch(r);
+  assert.deepEqual(firstLeaderSeats(r), seats);
+  readyAndStart(r);
+  assert.equal(publicView(r, r.host).fairyHolder, r.leader);
+});
+
+test("旧骑士存档可从传递记录恢复起始座号，快速重开同样跳过该座", () => {
+  const r = setup("knights", 12);
+  delete r.lastStartingFairySeat;
+  const first = r.leader;
+  const target = (first % r.capacity) + 1;
+  begin(r);
+  run(r, `p${first}`, "submit", { value: `target:${target}` });
+  const saved = structuredClone(r);
+  rematch(saved);
+  assert.deepEqual(firstLeaderSeats(saved), saved.players.map(p => p.seat).filter(seat => seat !== first));
+  restartPlaytest(r);
+  assert.notEqual(r.leader, first);
+  assert.equal(publicView(r, r.host).fairyHolder, r.leader);
+});
 
 test("所有板子按人数默认启用湖仙，7人可开，5/6人不可绕过开启", () => {
   for (const board of BOARDS.filter((b) => b.available)) {

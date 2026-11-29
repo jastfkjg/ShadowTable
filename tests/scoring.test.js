@@ -128,7 +128,7 @@ test('所有板子和人数的计分及徽章默认关闭',()=>{
     delete room.scoreEnabled;
     assert.equal(publicView(room,room.host).scoreSettings.enabled,false);
   }
-  assert.match(publicRules().notes.join(''),/所有对局默认关闭计分/);
+  assert.match(publicRules().notes.join(''),/新建房间默认关闭计分/);
 });
 test('房主可手动修改计分；切换板子或人数重设默认并让全员重新准备，相同配置保留选择',()=>{
   const room=newRoom('123456','wx:1','房主');enter(room,'wx:2','朋友');room.players.forEach(p=>p.ready=true);
@@ -154,7 +154,7 @@ test('房主可手动修改计分；切换板子或人数重设默认并让全�
   run(room,'configure',{board:'knights-13',capacity:13});assert.equal(room.scoreEnabled,false);
   run(room,'configure',{board:'chaos',capacity:12});assert.equal(room.scoreEnabled,false);
 });
-test('发牌后锁定，旧进行中牌局兼容且重开关闭计分',()=>{
+test('发牌后房主不能改计分，同房重开沿用开关并兼容旧牌局',()=>{
   const room=deal();const snapshot=structuredClone(room);
   assert.equal(publicView(room,room.host).scoreSettings.editable,false);
   assert.throws(()=>run(room,'updateSettings',{board:room.board,capacity:room.capacity,visible:false,scoreEnabled:false}),e=>e.status===409);
@@ -162,8 +162,17 @@ test('发牌后锁定，旧进行中牌局兼容且重开关闭计分',()=>{
   delete room.scoreEnabled;delete room.scorePolicy.defaultEnabledBoards;room.scorePolicy.defaultEnabledMinPlayers=10;
   assert.equal(publicView(room,room.host).scoreSettings.enabled,true);assert.equal(finish(room)[2],15);
   run(room,'rematch');assert.equal(room.scorePolicy,undefined);assert.equal(room.scoringFacts,undefined);
-  assert.equal(publicView(room,room.host).scoreSettings.enabled,false);
-  const enabledRoom=deal();finish(enabledRoom);run(enabledRoom,'rematch');assert.equal(enabledRoom.scoreEnabled,false);
+  assert.equal(publicView(room,room.host).scoreSettings.enabled,true);
+  const enabledRoom = deal();
+  const firstMatch = enabledRoom.matchId;
+  finish(enabledRoom);
+  run(enabledRoom, 'rematch');
+  assert.equal(enabledRoom.scoreEnabled, true);
+  for (const player of enabledRoom.players) run(enabledRoom, 'ready', { ready: true }, player.uid);
+  run(enabledRoom, 'start', { flexible: true });
+  assert.notEqual(enabledRoom.matchId, firstMatch);
+  finish(enabledRoom, { scoreReason: 'quest_fail' });
+  assert.ok(enabledRoom.matchRecord.players.every(player => player.score.status === 'scored'));
   const disabledKnights=knightDeal({scoreEnabled:false});run(disabledKnights,'terminate');run(disabledKnights,'rematch');assert.equal(disabledKnights.scoreEnabled,false);
 });
 test('房主关闭只排除积分，胜负仍归档，不改变已有积分；开启不能绕过板子范围',()=>{
@@ -538,7 +547,7 @@ test('服务端配置支持负分，记录与规则说明使用正确符号且�
   }finally{configured.awards[0].points=original;}
 });
 
-test('徽章单独开启后随对局归档，发牌后不能修改，同房重开清空两项授权', () => {
+test('徽章单独开启后随对局归档，发牌后不能修改，同房重开关闭徽章', () => {
   const room = newRoom('123456', 'wx:1', '房主');
   for (let i = 2; i <= room.capacity; i++) enter(room, 'wx:' + i, '玩家' + i);
   const settings = { board: room.board, capacity: room.capacity, visible: false };

@@ -428,9 +428,15 @@ for (const b of BOARDS) {
     );
 }
 function clearGame(room) {
-  room.scoreEnabled = false;
+  // Older games derive the switch from scorePolicy, which is cleared below.
+  room.scoreEnabled = scoring.enabled(room);
   room.badgeEnabled = false;
   room.fairyEnabled = fairy.enabled(room);
+  if (room.lastStartingFairySeat === undefined && room.fairyEnabled) {
+    // Older saves only tracked the holder and the seats that passed the fairy.
+    const state = fairy.state(room);
+    room.lastStartingFairySeat = state?.fairyVisited?.[0] ?? state?.fairy ?? null;
+  }
   for (const key of [
     "roles",
     "knights",
@@ -499,7 +505,9 @@ function start(room, flexible = false) {
   room.scoringFacts = null;
   delete room.matchRecord;
   delete room.recordManagement;
-  room.leader = randomInt(1, room.capacity + 1);
+  const leaderSeats = fairy.firstLeaderSeats(room);
+  room.leader = leaderSeats[randomInt(leaderSeats.length)];
+  room.lastStartingFairySeat = room.fairyEnabled ? room.leader : null;
   room.round = 1;
   room.rejects = 0;
   room.quests = [];
