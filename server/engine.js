@@ -240,6 +240,12 @@ function stage(room, phase) {
   room.stage = randomUUID();
   room.submissions = {};
 }
+function setLobbyScoring(room, enabled) {
+  requireRule(room.phase === "lobby", "计分开关只能在发牌前修改", 409);
+  room.scoreEnabled = enabled;
+  room.players.forEach(player => (player.ready = false));
+  stage(room, "lobby");
+}
 function end(room, winner, reason, source = "system", facts = null) {
   if (facts && !scoring.exclusion(room)) {
     const error = scoring.reverseSettlementError(room, facts.reason);
@@ -449,6 +455,7 @@ function clearGame(room) {
     "matchRecord",
     "recordManagement",
     "scorePolicy",
+    "adminScoreRevision",
     "scoringFacts",
     "fun",
     "replay",
@@ -1543,12 +1550,7 @@ function applyCommand(room, uid, input) {
     }
     if (input.scoreEnabled !== undefined) {
       requireRule(typeof input.scoreEnabled === "boolean", "计分设置无效");
-      if (input.scoreEnabled !== scoring.enabled(next)) {
-        requireRule(next.phase === "lobby", "计分开关只能在发牌前修改", 409);
-        next.scoreEnabled = input.scoreEnabled;
-        next.players.forEach(player => (player.ready = false));
-        stage(next, "lobby");
-      }
+      if (input.scoreEnabled !== scoring.enabled(next)) setLobbyScoring(next, input.scoreEnabled);
     }
     if (input.badgeEnabled !== undefined) {
       requireRule(typeof input.badgeEnabled === "boolean", "徽章设置无效");
@@ -1682,6 +1684,12 @@ function applyCommand(room, uid, input) {
   }
   if (type === "finishTools") {
     requireRule(canUseTools(room), "当前没有已发牌的对局");
+    // Mid-game admin changes preserve the stage for votes. A settlement form
+    // opened earlier can therefore still submit a reason for the previous mode.
+    if (room.adminScoreRevision && (input.funReason !== undefined || input.scoreReason !== undefined)) {
+      requireRule((input.scoreReason !== undefined) === scoring.enabled(room),
+        "本局计分设置已变化，请刷新后重新登记结果", 409);
+    }
     const active = hasActiveOperation(room);
     requireRule(!active || input.replace === true, "请先结算或确认作废当前操作", 409);
     const next = structuredClone(room);
@@ -2099,6 +2107,7 @@ module.exports = {
   publicView,
   invitationView,
   roomSummary,
+  setLobbyScoring,
   privateView,
   actionSpec,
   roleIds: Object.keys(ROLES),

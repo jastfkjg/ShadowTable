@@ -8,18 +8,15 @@ Page({
   data: { ...initialBadgeManager, badgeFilter: 'all', badgeCategory: categories[0], selectedBadge: null, badgeDetailHeight: 0, badgePicker: '', badgePickerSlot: null, badgePickerHeight: 0 },
   ...badgeManagerMethods(),
   onLoad() { this.alive = true; },
-  async onShow() {
+  onShow() {
     this.alive = true;
-    const sequence = this.badgeManagerSequence = (this.badgeManagerSequence || 0) + 1;
-    this.setData({ badgeManagerLoading: true, badgeManagerError: '' });
-    try {
-      await api.login();
-      if (this.alive && sequence === this.badgeManagerSequence) return this.loadBadgeManager();
-    } catch (e) {
-      if (this.alive && sequence === this.badgeManagerSequence) this.setData({ badgeManagerLoading: false, badgeManagerError: e.message });
-    }
+    return this.loadBadgeManager();
   },
-  onHide() { this.alive = false; this.badgeManagerSequence++; this.setData({ ...initialBadgeManager, selectedBadge: null, badgeDetailHeight: 0, badgePicker: '' }); },
+  onHide() {
+    this.alive = false;
+    this.badgeManagerSequence++;
+    this.setData({ selectedBadge: null, badgeDetailHeight: 0, badgePicker: '', badgePickerChoice: null, badgePlaced: null, badgeManagerSaving: false });
+  },
   onUnload() { this.alive = false; this.badgeManagerSequence++; },
   onResize() { if (this.data.badgePicker) this.measureBadgePicker(); else this.measureBadgeDetail(); },
   async onPullDownRefresh() {

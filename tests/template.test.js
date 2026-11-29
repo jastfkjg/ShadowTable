@@ -2346,6 +2346,10 @@ test('徽章收藏通过佩戴位进入详情摘下徽章，详情保留获取�
   const badgeCollection=presentCollection({badges:[{...catalogue.find(b=>b.id==='games'),equipped:true}],periodStart:Date.UTC(2026,8,30,16)});
   const render=factory('pages/badges/badges.wxml'),data={badgeCollection,badgeFilter:'all'};
   const overview=render(data);
+  const images = nodes(overview).filter(n => n.attr?.class === 'badge-tile-image');
+  assert.equal(images.length, catalogue.length);
+  images.forEach((image, index) => assert.equal(image.attr.lazyLoad, index >= 4));
+  assert.ok(!nodes(overview).find(n => n.attr?.class === 'badge-slot-image').attr.lazyLoad);
   assert.equal(byHandler(overview,'toggleOwnedBadge'),undefined);
   assert.doesNotMatch(JSON.stringify(overview),/调整佩戴/);
   assert.match(JSON.stringify(overview),/点徽章可查看或摘下/);

@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID, createHash } = require('node:crypto');
-const { mkdtempSync, rmSync } = require('node:fs');
+const { mkdtempSync, rmSync, readFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { Store } = require('../server/store');
@@ -61,6 +61,21 @@ test('88 枚固定徽章涵盖 79 枚月度及 9 枚永久收藏，零数据不�
     for(const uid of ['wx:new','dev:new','guest:new','test:new'])assert.deepEqual(ids(store,uid),[]);
   } finally {store.close();}
 });
+test('远程徽章图片或月榜绘制代码改变时更新长期缓存版本', () => {
+  const { usesServerArt, rankedBadge, versionedArtPath } = require('../miniprogram/badges');
+  const files = new Set(['monthly-points-date-digits.png', ...['1', '2', '3', '4-12'].map(rank => 'monthly-points-' + rank + '.png')]);
+  for (const badge of catalogue.filter(usesServerArt)) {
+    files.add(badge.imageUrl.split('/').pop());
+    if (badge.largeImageUrl) files.add(badge.largeImageUrl.split('/').pop());
+    if (badge.metric === 'podium') for (const rank of [2, 3]) files.add(rankedBadge(badge, rank).imageUrl.split('/').pop());
+  }
+  const digest = createHash('sha256');
+  for (const name of [...files].sort()) digest.update(name).update(readFileSync(join(__dirname, '../server/web/assets', name)));
+  digest.update(readFileSync(require.resolve('../server/monthly-badge-art'), 'utf8').replace(/\r\n/g, '\n'));
+  const version = digest.digest('hex').slice(0, 12);
+  assert.equal(versionedArtPath('badge.png'), 'badge.png?v=' + version, '请将徽章图版本更新为 ' + version);
+});
+
 test('各类徽章含名次边框与详情大图，在同一图框中的可见面积接近', async () => {
   const { rankedBadge, monthlyAward, usesServerArt, badgeArtStyle } = require('../miniprogram/badges');
   const { render } = require('../server/monthly-badge-art');
@@ -238,6 +253,16 @@ test('徽章 API 鉴权、仅本人修改、幂等回执与公开战绩卡只显
     assert.match(homepage.headers.get('content-type'), /^application\/json/);
     await homepage.arrayBuffer();
     const newArt = catalogue.filter(b => b.achievement).flatMap(b => b.metric === 'podium' ? [b.id, b.id+'-silver', b.id+'-bronze'] : [b.id]);
+    const { assetUrl } = require('../miniprogram/api');
+    const path = '/assets/badges/good_shield.png';
+    const versioned = new URL(assetUrl(path));
+    assert.ok(versioned.searchParams.get('v'));
+    for (const [url, expected] of [[versioned.pathname + versioned.search, 'public, max-age=31536000, immutable'], [path, 'no-store'], [path + '?v=old', 'no-store']]) {
+      const image = await fetch(origin + url);
+      assert.equal(image.status, 200);
+      assert.equal(image.headers.get('cache-control'), expected);
+      await image.arrayBuffer();
+    }
     await Promise.all([...roleIds, ...newArt, 'good_shield', 'honor_svp'].map(async id => {
       const image = await fetch(origin + '/assets/badges/' + id + '.png');
       assert.equal(image.status, 200, id);
@@ -308,7 +333,7 @@ test('小程序达到3枚时阻止额外佩戴请求，仍可摘下', async () =
   let calls=0;
   api.request=async()=>{calls++;return {badges:catalogue.slice(0,4).map(b=>({...b,equipped:false})),version:1};};api.requestId=()=>randomUUID();
   const {initialBadgeManager,badgeManagerMethods}=require('../miniprogram/pages/badges/badge-manager');
-  const p={alive:true,data:{...initialBadgeManager,badgeCollection:{badges:catalogue.slice(0,4).map((b,i)=>({...b,equipped:i<3})),version:0,periodStart:1}},setData(v){Object.assign(this.data,v);},...badgeManagerMethods()};
+  const p={alive:true,badgeSession:'first',data:{...initialBadgeManager,badgeCollection:{badges:catalogue.slice(0,4).map((b,i)=>({...b,equipped:i<3})),version:0,periodStart:1}},setData(v){Object.assign(this.data,v);},...badgeManagerMethods(() => 'first')};
   try {
     await p.toggleOwnedBadge({currentTarget:{dataset:{id:catalogue[3].id}}});
     assert.equal(calls,0);assert.match(p.data.badgeManagerError,/最多佩戴3枚/);

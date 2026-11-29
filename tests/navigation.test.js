@@ -24,6 +24,7 @@ function page(route, api, { storage = new Map(), appState = {}, pages = [{},{}],
     vm.runInNewContext(fs.readFileSync(file,'utf8'), {
       module: mod, require: name => load(path.resolve(path.dirname(file), name + '.js')),
       Page: value => definition = value, wx, getApp: () => appState, getCurrentPages: () => pages,
+      Date: timers?.Date || Date,
       setTimeout: timers?.setTimeout || setTimeout, clearTimeout: timers?.clearTimeout || clearTimeout,
     }, { filename: file });
     return mod.exports;
@@ -2980,6 +2981,89 @@ test('徽章页忽略离开后的响应，保存失败清空旧资格并可刷�
   await p.toggleOwnedBadge({currentTarget:{dataset:{id:'points'}}});
   assert.equal(p.data.badgeCollection,null); assert.match(p.data.badgeManagerError,/刷新/);
   await p.loadBadgeManager(); assert.equal(p.data.badgeCollection.ownedCount,1);
+});
+
+test('徽章缓存立即回显，后台刷新同步排名和详情，按会话及月界失效', async () => {
+  const periodStart = Date.parse('2026-11-01T00:00:00+08:00');
+  const periodEnd = Date.parse('2026-12-01T00:00:00+08:00');
+  let now = periodEnd - 1;
+  const timers = { Date: class extends Date { static now() { return now; } } };
+  const storage = new Map([['session', 'first']]);
+  const original = { periodStart, periodEnd, version: 1, badges: [{ id: 'games', equipped: true }] };
+  let response = original;
+  const { p } = page('badges', { ...apiBase, request: async () => response }, { storage, timers });
+  const reopened = { ...p, data: structuredClone(p.data) };
+  await p.onShow();
+  p.onHide();
+  const firstRender = p.data.badgeCollection;
+  response = structuredClone(original);
+  await p.onShow();
+  assert.equal(p.data.badgeCollection, firstRender);
+  p.onUnload();
+
+  const refresh = deferred();
+  response = refresh.promise;
+  const returning = reopened.onShow();
+  assert.equal(reopened.data.badgeCollection.slots[0].id, 'games');
+  assert.equal(reopened.data.badgeManagerLoading, true);
+  reopened.showBadgeDetail({ currentTarget: { dataset: { id: 'games' } } });
+  refresh.resolve({ ...original, badges: [] });
+  await returning;
+  assert.equal(reopened.data.badgeCollection.ownedCount, 0);
+  assert.equal(reopened.data.selectedBadge.owned, false);
+
+  reopened.onHide();
+  storage.set('session', 'second');
+  response = original;
+  const switched = reopened.onShow();
+  assert.equal(reopened.data.badgeCollection, null);
+  await switched;
+  reopened.onHide();
+  const lastMonth = deferred(), nextMonth = deferred();
+  response = lastMonth.promise;
+  const crossingMidnight = reopened.onShow();
+  now = periodEnd;
+  response = nextMonth.promise;
+  lastMonth.resolve(original);
+  await new Promise(setImmediate);
+  assert.equal(reopened.data.badgeCollection, null);
+  nextMonth.resolve({ ...original, periodStart: periodEnd, periodEnd: Date.parse('2027-01-01T00:00:00+08:00'), badges: [] });
+  await crossingMidnight;
+  assert.equal(reopened.data.badgeCollection.monthLabel, '2026年12月');
+});
+
+test('佩戴途中返回先等写入完成再刷新，短暂断网保留结果，登录失效清空', async () => {
+  const now = Date.now(), storage = new Map([['session', 'first']]);
+  const initial = { periodStart: now - 60000, periodEnd: now + 60000, version: 1, badges: [{ id: 'games', equipped: false }] };
+  const saved = { ...initial, version: 2, badges: [{ id: 'games', equipped: true, slotIndex: 0 }] };
+  const save = deferred(), reads = [];
+  let response = initial, error;
+  const { p } = page('badges', { ...apiBase, request: async (_, method) => {
+    if (method === 'POST') return save.promise;
+    reads.push(storage.get('session'));
+    if (error) throw error;
+    return response;
+  } }, { storage });
+  await p.onShow();
+  const saving = p.toggleOwnedBadge({ currentTarget: { dataset: { id: 'games', slotIndex: 0 } } });
+  p.onHide();
+  const returning = p.onShow();
+  await new Promise(setImmediate);
+  assert.equal(reads.length, 1);
+  response = saved;
+  save.resolve(saved);
+  await Promise.all([saving, returning]);
+  assert.equal(reads.length, 2);
+  assert.equal(p.data.badgeCollection.slots[0].id, 'games');
+  p.onHide();
+  error = Error('断网');
+  const offline = p.onShow();
+  assert.equal(p.data.badgeCollection.version, 2);
+  await offline;
+  assert.equal(p.data.badgeCollection.slots[0].id, 'games');
+  error = Object.assign(Error('请重新登录'), { status: 401 });
+  await p.loadBadgeManager();
+  assert.equal(p.data.badgeCollection, null);
 });
 
 test('小程序满额替换等待确认，提交后按服务端返回的位置更新名片', async () => {

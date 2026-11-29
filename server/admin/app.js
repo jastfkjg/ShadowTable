@@ -1,6 +1,8 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const labels = {
+  "score-on": "开启本局计分",
+  "score-off": "关闭本局计分",
   "test-on": "开启陪测",
   "test-off": "关闭陪测",
   "clear-testers": "清理陪测座位",
@@ -202,6 +204,12 @@ function renderRoom(room) {
   details.append(title, el("p", room.boardName, "room-board"));
   const state = el("div", "", "room-state");
   const ended = ["ended", "terminated"].includes(room.phase);
+  const game = room.phase === "lobby" ? room.game + 1 : room.game;
+  if (room.scoring) {
+    title.append(el("span", room.scoring.enabled ? "本局计分已开启" : "本局计分已关闭", "badge"));
+    if (!ended && room.recordPurpose === "test")
+      details.append(el("p", "本局设为不计战绩，积分不计入正式统计。"));
+  }
   state.append(
     el(
       "span",
@@ -211,7 +219,7 @@ function renderRoom(room) {
     ),
     el(
       "p",
-      `${room.players}/${room.capacity} 人 · 第 ${room.game} 局`,
+      `${room.players}/${room.capacity} 人 · 第 ${game} 局`,
       "room-counts",
     ),
   );
@@ -257,6 +265,13 @@ function renderRoom(room) {
   const primary = actionButton(mainAction);
   primary.classList.add("room-main-action");
   actions.append(primary);
+  if (room.scoring && !ended) {
+    const scoringButton = actionButton(room.scoring.enabled ? "score-off" : "score-on");
+    scoringButton.disabled = !room.scoring.enabled && !!room.scoring.unavailableReason;
+    menu.append(scoringButton);
+    if (room.scoring.unavailableReason)
+      menu.append(el("p", room.scoring.unavailableReason, "room-menu-hint"));
+  }
   menu.append(el("p", "陪测管理", "room-menu-label"));
   for (const action of [
     room.testRoom ? "test-off" : "test-on",
@@ -575,6 +590,7 @@ function renderAudit({ groups, total, pageSize }) {
             "p",
             [
               entry.details.label || labels[entry.action] || entry.action,
+              ["score-on", "score-off"].includes(entry.action) ? `第 ${change.game} 局` : "",
               entry.reason,
             ]
               .filter(Boolean)
@@ -650,6 +666,17 @@ function openAction(room, action) {
     "test-on": "允许管理员创建的陪测账号加入现有房间。所有玩家将看到测试标记。",
     "test-off": "关闭后陪测账号不能再访问该房间；需先清空陪测玩家。",
   }[action];
+  if (action === "score-on" || action === "score-off") {
+    const lobby = room.phase === "lobby";
+    const game = lobby ? room.game + 1 : room.game;
+    const enabled = action === "score-on";
+    pending.scoring = { enabled, target: room.scoring.target, revision: room.scoring.revision,
+      confirm: true, requestId: crypto.randomUUID() };
+    const effect = enabled ? "本局将按开局规则计分。" : "本局将关闭积分统计。";
+    const notice = room.recordPurpose === "test" ? "本局设为不计战绩，积分不计入正式统计。" : "";
+    $("action-description").textContent = `第 ${game} 局 · ${room.phaseName}。${effect}${notice}` +
+      (lobby ? "玩家需要重新准备。" : "玩家可以继续当前操作。");
+  }
   $("action-form").reset();
   $("action-error").textContent = "";
   $("submit-action").textContent = labels[action];
@@ -693,11 +720,12 @@ async function executeAction(room, action, confirmed) {
   $("action-error").textContent = "";
   feedback(`正在${labels[action]} · ${room.code}`);
   try {
-    await api("rooms/" + room.code, {
-      action,
-      stage: room.stage,
-      ...(confirmed ? { confirm: true } : {}),
-    });
+    const path = "rooms/" + room.code;
+    if (pending?.scoring) {
+      await api(path + "/scoring", pending.scoring);
+    } else {
+      await api(path, { action, stage: room.stage, ...(confirmed ? { confirm: true } : {}) });
+    }
     if (confirmed) $("confirm-dialog").close();
     pending = null;
     await refresh();

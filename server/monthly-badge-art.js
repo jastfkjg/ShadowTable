@@ -3,6 +3,7 @@ const { join } = require('node:path');
 const sharp = require('sharp');
 const { monthRange } = require('../miniprogram/monthly-report');
 const { FIRST_MONTH } = require('./badge-awards');
+const { versionedArtPath } = require('../miniprogram/badges');
 
 const asset = filename => join(__dirname, 'web', 'assets', filename);
 const glyphWidth = 24, glyphHeight = 36;
@@ -56,7 +57,7 @@ async function serve(req, res, path, now) {
   if (month < FIRST_MONTH || monthRange(month).end > now) return false;
   const image = await render(month, rank);
   res.setHeader('Content-Type', 'image/png');
-  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.setHeader('Cache-Control', req.url === versionedArtPath(path) ? 'public, max-age=31536000, immutable' : 'public, max-age=86400');
   res.writeHead(200);
   res.end(image);
   return true;

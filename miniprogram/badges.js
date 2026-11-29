@@ -103,6 +103,8 @@
     return placement ? rankedBadge(placement, rank) : permanent.find(b => b.id === id);
   }
   const MAX_EQUIPPED = 3;
+  // tests/badges.test.js computes this revision from hosted images and the monthly renderer.
+  const versionedArtPath = path => path + '?v=885cf42ac9b1';
   const usesServerArt = badge => !!(badge.achievement || badge.permanent || ['good_shield', 'honor_svp'].includes(badge.id) || Object.hasOwn(copy.roleRecords, badge.id));
   const badgeImageUrl = (badge, assetUrl) => usesServerArt(badge) ? assetUrl(badge.imageUrl) : badge.imageUrl;
   // Match the painted area inside each slot. The October thumbnails have extra
@@ -203,5 +205,5 @@
       equipmentNote: equipped.length ? '展示在玩家名片上，点徽章可查看或摘下' : '佩戴后的徽章会展示在玩家名片上',
       monthLabel: month.getUTCFullYear() + '年' + String(month.getUTCMonth() + 1).padStart(2, '0') + '月' };
   }
-  return { badgeCriteria, playerCollectionPath, presentPlayerCollection, catalogue, categories, rules, MAX_EQUIPPED, usesServerArt, rankedBadge, badgeImageUrl, badgeArtStyle, presentPlayerBadge, presentCollection, awardDefinition, monthlyAward };
+  return { badgeCriteria, playerCollectionPath, presentPlayerCollection, catalogue, categories, rules, MAX_EQUIPPED, versionedArtPath, usesServerArt, rankedBadge, badgeImageUrl, badgeArtStyle, presentPlayerBadge, presentCollection, awardDefinition, monthlyAward };
 });

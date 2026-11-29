@@ -191,8 +191,9 @@ test('首月徽章使用同源 PNG，调整年月只改变飘带内的日期', a
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('content-type'), 'image/png');
   const november = Buffer.from(await res.arrayBuffer());
-  const cup = await request(cupUrl);
+  const cup = await request(require('../miniprogram/badges').versionedArtPath(cupUrl));
   assert.equal(cup.headers.get('content-type'), 'image/png');
+  assert.equal(cup.headers.get('cache-control'), 'public, max-age=31536000, immutable');
   const cupNovember = Buffer.from(await cup.arrayBuffer());
   assert.equal((await request(noticePath, { through: notice.through })).status, 200);
   assert.equal((await (await request(noticePath)).json()).notice, null);

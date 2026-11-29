@@ -281,9 +281,12 @@ function actionClient(api) {
     $,
     api,
     actionBusy: false,
+    crypto: require("node:crypto"),
     loading: false,
     pending: null,
     labels: {
+      "score-on": "开启本局计分",
+      "score-off": "关闭本局计分",
       "test-on": "开启陪测",
       "clear-testers": "清理陪测座位",
       "test-off": "关闭陪测",
@@ -312,6 +315,33 @@ function actionClient(api) {
     submit: () => $("action-form").handlers.submit({ preventDefault() {} }),
   };
 }
+
+test("本局计分确认框显示房间、局号和统计影响，重试沿用原请求", async () => {
+  const calls = [];
+  const c = actionClient(async (path, body) => {
+    calls.push({ path, body });
+    if (calls.length === 1) throw new Error("超时");
+  });
+  const room = { code: "123456", phase: "teamVote", phaseName: "投票", game: 2,
+    recordPurpose: "test", scoring: { target: "match-2", revision: 3 } };
+  c.open(room, "score-on");
+  assert.match(c.$("action-title").textContent, /开启本局计分.*123456/);
+  assert.match(c.$("action-description").textContent, /第 2 局.*不计入正式统计/);
+  assert.equal(calls.length, 0);
+  await c.submit();
+  assert.equal(c.$("confirm-dialog").open, true);
+  await c.submit();
+  assert.equal(c.$("confirm-dialog").open, false);
+  assert.deepEqual(calls[1], calls[0]);
+  assert.equal(calls[0].path, "rooms/123456/scoring");
+  assert.equal(calls[0].body.target, "match-2");
+  assert.equal(calls[0].body.enabled, true);
+  assert.equal(calls[0].body.revision, 3);
+  c.open({ ...room, phase: "lobby", phaseName: "准备中" }, "score-off");
+  assert.match(c.$("action-description").textContent, /第 3 局.*重新准备/);
+  await c.submit();
+  assert.equal(calls[2].body.enabled, false);
+});
 
 test("开启和清理直接发送，不弹确认；请求中拦截重复点击并恢复状态", async () => {
   for (const action of ["test-on", "clear-testers"]) {
