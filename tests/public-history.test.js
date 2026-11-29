@@ -149,6 +149,18 @@ test('新阶段保留阅读状态；同房重开、换房、回到准备阶段�
   }
 });
 
+test('公开记录按任务或投票区分同一结果的行首图标', () => {
+  const state = model();
+  state.history = [
+    { key: 0, category: 'vote', resultTone: 'failure' },
+    { key: 1, category: 'quest', resultTone: 'failure' },
+    { key: 2, category: 'vote', resultTone: 'success' },
+    { key: 3, category: 'quest', resultTone: 'success' },
+  ];
+  assert.deepEqual(historyUI.open(state).visibleHistory.map(row => row.eventIcon),
+    ['quest-success', 'success', 'quest-failure', 'failure']);
+});
+
 test('记录图标和技能座位只派生公开内容，保留复活过程、空值和原始文本', () => {
   const state = model();
   state.history = [
