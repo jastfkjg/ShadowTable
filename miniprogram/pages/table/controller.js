@@ -301,6 +301,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     swapSeats: [],
     swapPlayers: [],
     toolType: "",
+    toolFromVote: false,
     toolSeats: [],
     toolThreshold: 1,
     showRoomSettings: false,
@@ -1016,12 +1017,14 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
         identityProfileUpdate.secret = { ...this.data.secret, info };
     }
     const actionEntryLabel = ({ identity: "查看身份", teamVote: "参与表决", quest: "提交任务牌" })[room.phase] || "完成本轮操作";
+    const reusableTeamSize = roomSheet.reusableQuestTeam(room).length;
+    const staleQuestEditor = this.data.toolFromVote && (stageChanged || !reusableTeamSize);
     this.updateChangedData({
       ...privacyUpdate, ...identityProfileUpdate, honors, ...honorState,
       honorPendingExpanded: this.data.honorPendingExpanded && honors?.status === "open" && !!honors.canClose
         && !!honors.pendingPlayers?.length && honors.matchId === this.data.honorMatchId,
       ...(stageChanged ? { resultDialog: false } : {}),
-      ...(room.phase === "quest" && this.data.toolType ? { toolType: "" } : {}),
+      ...((room.phase === "quest" || staleQuestEditor) && this.data.toolType ? { toolType: "", toolFromVote: false } : {}),
       ...(this.data.resultDialog && !stageChanged ? resultFlow({ ...this.data, room }) : {}),
       actionEntryLabel,
       seatsExpanded: room.phase !== "lobby" && this.data.room?.code === room.code ? this.data.seatsExpanded : true,
@@ -1034,7 +1037,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
         index, completed: index < room.operationProgress.completed,
       })),
       ...historyUpdate,
-      latestResult, questTickets, questReveal,
+      latestResult, questTickets, questReveal, reusableTeamSize,
       notice:
         this.data.notice === "请求较多，冷却后会自动刷新"
           ? ""
@@ -2013,7 +2016,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
         content,
         confirmText,
         ...options,
-        success: (r) => resolve(r.confirm),
+        success: (r) => resolve(r.action === "adjustDeal" ? r.action : r.confirm),
         fail: () => resolve(false),
       }),
     );
@@ -2045,13 +2048,16 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
   openTool(e) {
     const room = this.data.room;
     if (!room?.canUseTools || room.phase === "quest" || this.data.busy || this.pending) return;
-    const toolType = e.currentTarget.dataset.kind;
-    const toolSeats = ["vote", "quest"].includes(toolType)
-      ? [...room.team]
-      : [];
+    const { kind: toolType, voteStage } = e.currentTarget.dataset;
+    const toolFromVote = voteStage !== undefined;
+    if (!toolFromVote && this.data.toolType === toolType) return;
+    if (toolFromVote && (voteStage !== room.stage || toolType !== "quest")) return;
+    const toolSeats = toolFromVote ? roomSheet.reusableQuestTeam(room)
+      : ["vote", "quest"].includes(toolType) ? [...room.team] : [];
+    if (toolFromVote && !toolSeats.length) return;
     this.toolStage = room.stage;
     this.setProcessData({
-      toolType,
+      toolType, toolFromVote,
       toolTitle:
         {
           skills: "使用技能",
@@ -2076,7 +2082,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     });
   },
   closeTool() {
-    this.setData({ toolType: "" });
+    this.setData({ toolType: "", toolFromVote: false });
   },
   toggleToolSeat(e) {
     if (this.data.busy) return;
@@ -2101,9 +2107,9 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     if ([1, 2].includes(value)) this.setProcessData({ toolThreshold: value });
   },
   async launchTool() {
-    if (this.data.busy || this.pending) return;
+    if (!this.data.toolType || this.data.busy || this.pending || !this.data.network) return;
     const room = this.data.room;
-    if (!room || room.stage !== this.toolStage) {
+    if (!room || room.stage !== this.toolStage || (this.data.toolFromVote && !roomSheet.reusableQuestTeam(room).length)) {
       this.closeTool();
       this.setData({ error: "阶段已变化，请重新选择操作" });
       return;
@@ -2247,12 +2253,22 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
   },
 
   async start() {
-    return this.confirmCommand(
-      "开始这一局？",
-      "按当前人数随机分配身份，之后由房主按需发起投票、任务或刀人。",
-      "start",
-      { flexible: true },
-    );
+    const room = this.data.room;
+    const deal = roomSheet.dealConfirmation(room);
+    if (!deal || this.data.busy || this.pending || this.dealConfirming) return;
+    this.dealConfirming = true;
+    try {
+      const action = await this.confirm(deal.title, deal.hint, "确认发牌", { variant: "deal-confirm", deal, cancelText: "返回调整" });
+      if (!action || !this.foreground || !this.data.network) return;
+      const current = this.data.room;
+      if (current?.code !== room.code || current?.phase !== "lobby" || !current.me.isHost) return;
+      if (action === "adjustDeal") return this.toggleRoomSettings();
+      if (current.stage !== room.stage || JSON.stringify(roomSheet.dealConfirmation(current)) !== JSON.stringify(deal)) {
+        this.setData({ error: "房间信息已变化，请重新核对后发牌" });
+        return;
+      }
+      return this.cmd("start", { flexible: true });
+    } finally { this.dealConfirming = false; }
   },
   propose() {
     this.cmd("propose", { team: this.data.selected });

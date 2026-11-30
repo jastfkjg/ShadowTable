@@ -68,3 +68,12 @@
 .vote-result-panel .phase-symbol img { width: 15px; height: 15px; }
 .vote-result-panel.result-first .phase-name { font-size: 13px; }
 .latest-vote-result + .phase-strip .phase-heading-copy { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
+
+.latest-vote-result button.reuse-team {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; min-height: 44px; margin: 13px 0 0; padding: 8px 12px;
+  border: 0; border-radius: 12px; background: var(--accent, #e5c68b);
+  color: #19231f; font-size: 15px; font-weight: 600;
+}
+.reuse-team text, .reuse-team::after { font-size: 20px; line-height: 1; }
+.table-sheet-backdrop .process-tool.reused-quest { background: #172832; }

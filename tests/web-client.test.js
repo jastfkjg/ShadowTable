@@ -3002,3 +3002,24 @@ test('网页混沌计分表单要求离线结果，核对后提交盗贼胜负�
   assert.deepEqual(writes[0].boardChoices,{thieves:'win',trickster:'mixed'});
   assert.equal(writes[0].scoreTarget,1);
 });
+
+test("网页房主从通过的投票打开任务并修改队员，旧阶段的入口失效", async () => {
+  const room = dealtWebRoom({ stage: "passed", phase: "tools", canUseTools: true,
+    history: [{ kind: "toolVote", approved: true, team: [1, 3] }],
+    players: [1, 2, 3].map(seat => ({ seat, name: "玩家" + seat })), team: [] });
+  const c = client();
+  c.state.room = room;
+  const open = voteStage => c.ACTIONS.openTool({ dataset: { kind: "quest", voteStage } });
+  open("older");
+  assert.equal(c.state.toolType, "");
+  open("passed");
+  assert.deepEqual(Array.from(c.state.toolSeats), [1, 3]);
+  c.ACTIONS.toggleToolSeat({ dataset: { seat: "2" } });
+  c.ACTIONS.pickToolThreshold({ dataset: { value: "2" } });
+  assert.equal(c.state.toolThreshold, 2);
+  assert.deepEqual(Array.from(c.state.toolSeats), [1, 3, 2]);
+  room.stage = "another";
+  await c.ACTIONS.launchTool();
+  assert.equal(c.state.toolType, "");
+  assert.match(c.state.error, /阶段已变化/);
+});

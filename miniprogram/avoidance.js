@@ -47,7 +47,8 @@
     const clearSaved = !!savedIds.length && (unchanged || !total);
     let detail = null;
     if (focus) {
-      const { count, used, maxCards = 1, perCard = count } = focus;
+      const { count, used, perCard = focus.id === "servant" ? 2 : count } = focus;
+      const maxCards = focus.maxCards ?? Math.ceil(count / perCard);
       const covered = Math.min(count, used * perCard);
       detail = { ...focus, maxCards, covered, remaining: count - covered, factionLabel: factionNames[focus.faction],
         rule: "每张回避卡可回避 " + perCard + " 张" + focus.label,

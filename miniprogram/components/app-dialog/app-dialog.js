@@ -48,14 +48,15 @@ Component({
       if (!(this.data.dialog?.content || this.data.dialog?.lead) || !this.createSelectorQuery) return;
       const id = this.data.dialog.id;
       const grant = this.data.dialog.variant === "avoidance-grant";
-      const heading = this.data.dialog.hasPasswordHelp ? '.room-password-heading' :
+      const deal = this.data.dialog.variant === "deal-confirm";
+      const heading = deal ? '.deal-heading' : this.data.dialog.hasPasswordHelp ? '.room-password-heading' :
         this.data.dialog.variant === "about" ? '.app-about-header' : grant ? '.app-dialog-grant-header' : '.app-dialog-title';
       const query = this.createSelectorQuery();
       for (const selector of ['.app-dialog-backdrop', heading, '.app-dialog-context', '.app-dialog-actions', '.app-dialog-message']) query.select(selector).boundingClientRect();
       query.exec(rects => {
         if (this.data.dialog?.id !== id || !rects?.[0] || !rects[4]) return;
         const [backdrop, title, context, actions, message] = rects;
-        const available = Math.max(44, backdrop.height - 160 - (title?.height || 0) - (context ? context.height + (grant ? 22 : 16) : 0) - (actions?.height || 48));
+        const available = Math.max(44, backdrop.height - (deal ? 126 : 160) - (title?.height || 0) - (context ? context.height + (grant ? 22 : 16) : 0) - (actions?.height || 48));
         this.setData({ bodyHeight: Math.min(message.height, available) });
       });
     },
@@ -108,7 +109,11 @@ Component({
       this.currentDialog.action = 'badges';
       this.finish(true, e.currentTarget.dataset.id);
     },
-    cancel(e) { this.finish(false, e.currentTarget.dataset.id); },
+    cancel(e) {
+      const id = e.currentTarget.dataset.id;
+      if (this.data.dialog?.id === id && this.currentDialog?.options.variant === "deal-confirm") this.currentDialog.action = "adjustDeal";
+      this.finish(false, id);
+    },
     blockScroll() {},
   },
 });

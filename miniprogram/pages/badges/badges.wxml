@@ -97,7 +97,7 @@
             <view wx:else class="badge-swap-empty" aria-hidden="true"></view>
             <view class="badge-swap-copy"><text class="badge-caption">换下</text><text class="badge-swap-name">{{pickerDetails.outgoing ? pickerDetails.outgoing.title : '待选择'}}</text></view>
           </view>
-          <view class="badge-swap-arrow" aria-hidden="true"></view>
+          <view class="badge-swap-arrow" aria-hidden="true"><image class="badge-swap-chevron" src="/assets/chevron-left.svg" mode="aspectFit" /></view>
           <view class="badge-swap-item badge-swap-incoming">
             <image wx:if="{{pickerDetails.incoming}}" style="{{pickerDetails.incoming.artStyle}}" src="{{pickerDetails.incoming.imageUrl}}" mode="aspectFit" aria-hidden="true" />
             <view wx:else class="badge-swap-empty" aria-hidden="true"></view>

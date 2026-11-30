@@ -147,11 +147,35 @@ function presentPrivateIdentity(secret, factionTone, players) {
     visionText: split ? split[1] : information, abilityText: split ? split[2] : "",
     info: identityVision.presentIdentity(secret, players) };
 }
+function reusableQuestTeam(room) {
+  if (!room?.canUseTools || room.phase !== "tools" || room.hasActiveOperation || room.result) return [];
+  const vote = room.history?.[room.history.length - 1];
+  if (vote?.kind !== "toolVote" || vote.approved !== true || !Array.isArray(vote.team) || !vote.team.length) return [];
+  const seated = room.players.filter(p => p.alive !== false).map(p => p.seat);
+  if (new Set(vote.team).size !== vote.team.length || !vote.team.every(seat => seated.includes(seat))) return [];
+  return [...vote.team];
+}
+
+function dealConfirmation(room) {
+  if (room?.phase !== "lobby" || !room.me?.isHost || room.players.length !== room.capacity ||
+      !room.players.every(p => p.ready)) return null;
+  return {
+    title: `给 ${room.capacity} 位玩家发牌？`,
+    subtitle: `${shortBoardName(room.boardName)} · ${room.players.length} 人已准备`,
+    facts: [
+      { label: "湖中仙女", icon: "lake-fairy", enabled: !!room.fairyEnabled },
+      { label: "本局计分", icon: "record-coin", enabled: !!room.scoreSettings?.enabled },
+      { label: "徽章进度", icon: "record-medal", enabled: !!room.badgeSettings?.enabled },
+    ],
+    hint: "发牌后，本局的计分和徽章设置将固定。",
+  };
+}
+
 function presentFairyResult(result) {
   const summary = result.summary || result.information || "";
   const match = summary.match(/^(\d+)号(?: · |查验结果：)(好人|坏人|盗贼阵营)(?:（第\d+轮）)?$/);
   return { ...result, displaySeat: match ? Number(match[1]) : null,
     displayFaction: match ? match[2] : "", factionTone: match ? ({好人:"good",坏人:"evil",盗贼阵营:"third"})[match[2]] : "unknown" };
 }
-return { shortBoardName, phaseIcon, playerActionCard, presentBoardOption, presentRoleGroups, fitBody, presentPrivateIdentity, presentFairyResult, presentVision: identityVision.present, presentIdentityInformation: identityVision.presentIdentity };
+return { shortBoardName, phaseIcon, playerActionCard, reusableQuestTeam, dealConfirmation, presentBoardOption, presentRoleGroups, fitBody, presentPrivateIdentity, presentFairyResult, presentVision: identityVision.present, presentIdentityInformation: identityVision.presentIdentity };
 });

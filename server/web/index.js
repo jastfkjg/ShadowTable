@@ -79,7 +79,7 @@ const assets = {
   "/monthly-roster.css": ["../../miniprogram/pages/monthly/roster.wxss", "text/css; charset=utf-8"],
   "/monthly.css": ["monthly.css", "text/css; charset=utf-8"],
   "/assets/room-share-background.jpg": ["../../miniprogram/assets/room-share-background.jpg", "image/jpeg"],
-  "/assets/monthly-report-background.jpg": ["../../miniprogram/assets/monthly-report-background.jpg", "image/jpeg"],
+  "/assets/monthly-report-background.jpg": ["../../miniprogram/pages/share/assets/monthly-report-background.jpg", "image/jpeg"],
 };
 for (const name of ["crown", "sword", "moon", "shield", "star", "laurel-1", "laurel-2", "laurel-3"])
   assets["/assets/monthly-" + name + ".svg"] = ["../../miniprogram/assets/monthly-" + name + ".svg", "image/svg+xml"];

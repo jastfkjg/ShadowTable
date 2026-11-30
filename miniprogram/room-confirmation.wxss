@@ -17,3 +17,35 @@
 .is-room-confirm .app-dialog-confirm.is-danger, .is-room-confirm .dialog-actions .primary.is-danger { border-color:var(--evil,#f2b6ae); background:var(--evil,#f2b6ae); }
 @media(max-width:350px) { .is-room-confirm-backdrop { padding:20px; }.app-dialog.is-room-confirm, .error-dialog.is-room-confirm { padding:20px; } }
 @media(max-height:500px) { .is-room-confirm-backdrop { padding:16px; }.app-dialog.is-room-confirm, .error-dialog.is-room-confirm { max-height:calc(100vh - 32px); padding:20px 22px; }.is-room-confirm .app-dialog-body, .is-room-confirm .dialog-message { max-height:35vh; margin-top:12px; }.is-room-confirm .app-dialog-actions, .is-room-confirm .dialog-actions { margin-top:16px; } }
+
+.app-dialog.confirm-deal, .error-dialog.confirm-deal {
+  max-width: 350px; width: 100%; box-sizing: border-box; padding: 22px 20px 18px;
+  display: flex; flex-direction: column; border: 1px solid #40515a; border-radius: 20px;
+  background: #1c2d37; text-align: left;
+}
+.confirm-deal .deal-heading, .confirm-deal .modal-heading {
+  display: flex; flex-shrink: 0; align-items: center; gap: 10px;
+  padding-bottom: 9px; border-bottom: 1px solid #726d5e;
+}
+.confirm-deal .deal-glyph, .confirm-deal .modal-heading::before {
+  display: flex; flex: none; align-items: center; justify-content: center;
+  width: 34px; height: 34px; border-radius: 11px; background-color: #294253;
+}
+.confirm-deal .modal-heading::before { content: ""; background: #294253 url('/assets/table-cards.svg') center/22px no-repeat; }
+.confirm-deal .deal-glyph image { width: 22px; height: 22px; }
+.confirm-deal .dialog-title, .confirm-deal .app-dialog-title { margin: 0; padding: 0; border: 0; color: #f2eee4; font-size: 21px; line-height: 1.3; font-weight: 600; }
+.confirm-deal .dialog-message, .confirm-deal .app-dialog-body { min-height: 0; margin: 10px 0 0; max-height: 52vh; }
+.confirm-deal .dialog-message { overflow-y: auto; }
+.deal-board { color: #c3cfd1; font-size: 13px; line-height: 1.5; }
+.deal-facts { margin-top: 15px; padding: 4px 12px; border: 1px solid #3b4d56; border-radius: 12px; background: #182832; }
+.deal-fact, .deal-fact .fact-name { display: flex; align-items: center; }
+.deal-fact { min-height: 39px; justify-content: space-between; }
+.deal-fact + .deal-fact { border-top: 1px solid #34444c; }
+.deal-fact .fact-name { gap: 8px; color: #dce4e4; font-size: 14px; font-weight: 500; }
+.fact-name image, .fact-name img { width: 17px; height: 17px; }
+.deal-fact .fact-state { color: #b5c2c7; font-size: 13px; font-weight: 600; }
+.deal-fact .fact-state.on { color: #a8d6b8; }
+.deal-hint { margin-top: 11px; color: #b4c4c8; font-size: 12px; line-height: 1.5; }
+.confirm-deal .app-dialog-actions, .confirm-deal .dialog-actions { display: flex; flex-shrink: 0; gap: 8px; margin-top: 15px; }
+.confirm-deal .app-dialog-actions button, .confirm-deal .dialog-actions button { flex: 1; min-height: 44px; margin: 0; padding: 8px; font-size: 14px; font-weight: 600; border-radius: 11px; }
+.confirm-deal .app-dialog-actions .app-dialog-cancel, .confirm-deal .dialog-actions .secondary { background: #253842; color: #d9e3e3; border: 1px solid #4c616c; }

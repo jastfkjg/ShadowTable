@@ -15,6 +15,24 @@ const renderHistoryShell = data => factory('pages/matches/matches.wxml')({tab:'m
 const renderTable = factory("pages/table/table.wxml");
 const renderLobby = data => factory("pages/lobby/lobby.wxml")({ activeTab: 0, lobby: data, personal: {} });
 const render = data => (data.room ? renderTable : renderLobby)({ ...data, isLobby: !data.room });
+test('旧接口只返回角色牌数时，忠臣仍按每张卡两张身份牌分档', () => {
+  const cards = require('../miniprogram/avoidance');
+  const room = { phase: 'lobby', capacity: 10, players: [], team: [], history: [], me: { seat: 1 } };
+  const value = { balance: 3, editable: true, options: [
+    { id: 'servant', name: '亚瑟的忠臣', faction: 'good', count: 4, portrait: '/assets/roles/servant.png' },
+  ] };
+  const opened = cards.panel(value, 'avoidance');
+  const one = cards.setAmount(opened.avoidance, 1);
+  const screen = renderTable({ ...base, room, avoidanceOpen: true, ...one });
+  assert.match(JSON.stringify(screen), /每张回避卡可回避 2 张忠臣/);
+  assert.match(JSON.stringify(screen), /计划回避 2 \/ 4 张/);
+  assert.match(JSON.stringify(screen), /仍有 2 张可能抽到/);
+  assert.deepEqual(one.avoidance.detail.levels.map(level => level.n), [0, 1, 2]);
+  const two = cards.setAmount(one.avoidance, 2);
+  assert.equal(two.avoidance.detail.covered, 4);
+  assert.deepEqual(cards.saveChoice(two.avoidance), { allocations: { servant: 2 } });
+  assert.equal(cards.setAmount(two.avoidance, 3), null);
+});
 test('已准备仍能选择回避，无卡提示优先；发牌后隐藏入口', () => {
   const room = { code: '123456', phase: 'lobby', capacity: 6, players: [], team: [], history: [], me: { seat: 1, ready: true, avoidance: { balance: 1 } } };
   const cards = require('../miniprogram/avoidance');

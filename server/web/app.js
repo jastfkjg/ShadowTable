@@ -1194,7 +1194,7 @@
       html += '<div class="badge-swap" role="status"><div class="badge-swap-item">' +
         (outgoing ? badgeArt(outgoing) : '<span class="badge-swap-empty" aria-hidden="true"></span>') +
         '<span class="badge-swap-copy"><span class="badge-caption">换下</span><span class="badge-swap-name">' + (outgoing ? esc(outgoing.title) : '待选择') + '</span></span></div>' +
-        '<span class="badge-swap-arrow" aria-hidden="true"></span><div class="badge-swap-item badge-swap-incoming">' +
+        '<span class="badge-swap-arrow" aria-hidden="true"><img class="badge-swap-chevron" src="/assets/chevron-left.svg" alt="" /></span><div class="badge-swap-item badge-swap-incoming">' +
         (incoming ? badgeArt(incoming) : '<span class="badge-swap-empty" aria-hidden="true"></span>') +
         '<span class="badge-swap-copy"><span class="badge-caption">换上</span><span class="badge-swap-name">' + (incoming ? esc(incoming.title) : '待选择') + '</span></span></div></div>';
     }
@@ -1613,10 +1613,11 @@
   }
   function confirm(title, content, showCancel, confirmLabel, receipt, roomContext, danger = false, info = null) {
     const about = info?.variant === 'about' ? info : null;
+    const deal = info?.variant === "deal-confirm" ? info.deal : null;
     const password = info?.variant === 'room-password' ? document.getElementById('modal-password') : null;
     const helpToggle = password && document.getElementById("modal-password-help-toggle");
     const helpDialog = password && document.getElementById("modal-password-help");
-    if (info && !about && !password) return showFunRecord(info);
+    if (info && !about && !password && !deal) return showFunRecord(info);
     if (!modal.hidden) return Promise.resolve(false);
     return new Promise(function (resolve) {
       var opener = document.activeElement;
@@ -1626,6 +1627,7 @@
       aboutEmblem.hidden = aboutSubtitle.hidden = aboutDivider.hidden = !about;
       aboutSubtitle.textContent = about?.subtitle || '';
       if (about) box?.classList.add('is-about');
+      if (deal) box?.classList.add('confirm-deal');
       const context = document.getElementById('modal-room-context');
       context.hidden = !roomContext;
       if (roomContext) {
@@ -1643,6 +1645,11 @@
         document.getElementById('modal-grant-amount').textContent = '+' + receipt.amount + ' 张';
         modalMessage.innerHTML = (receipt.lead ? '<div class="dialog-grant-lead">' + esc(receipt.lead) + '</div>' : '')
           + '<div class="dialog-grant-hint' + (receipt.lead ? ' has-lead' : '') + '">' + esc(content) + '</div>';
+      } else if (deal) {
+        modalMessage.innerHTML = '<div class="deal-board">' + esc(deal.subtitle) + '</div><div class="deal-facts">' +
+          deal.facts.map(fact => '<div class="deal-fact"><span class="fact-name"><img alt="" src="/assets/' + esc(fact.icon) +
+            '.svg">' + esc(fact.label) + '</span><span class="fact-state ' + (fact.enabled ? 'on">已开启' : 'off">未开启') +
+            '</span></div>').join('') + '</div><div class="deal-hint">' + esc(deal.hint) + '</div>';
       } else {
         box?.classList.remove('is-avoidance-grant');
         const emphasis = roomContext?.emphasis || about?.emphasis;
@@ -1652,6 +1659,7 @@
       }
       modalOk.textContent = confirmLabel || "确定";
       modalCancel.hidden = showCancel === false;
+      modalCancel.textContent = deal ? "返回调整" : "取消";
       modal.hidden = false;
       if (password) {
         helpToggle.hidden = false;
@@ -1688,11 +1696,13 @@
         modalOk.onclick = null; modalCancel.onclick = null;
         box?.classList.remove('is-avoidance-grant'); box?.classList.remove('is-room-confirm');
         box?.classList.remove('is-about');
+        box?.classList.remove('confirm-deal');
+        modalCancel.textContent = "取消";
         aboutEmblem.hidden = aboutSubtitle.hidden = aboutDivider.hidden = true;
         modal.classList.remove('is-room-confirm-backdrop'); modalOk.classList.remove('is-danger');
         context.hidden = true; grantContext.hidden = true; resolve(val);
       }
-      modalOk.onclick = () => done(true); modalCancel.onclick = () => done(false);
+      modalOk.onclick = () => done(true); modalCancel.onclick = () => done(deal ? "adjustDeal" : false);
     });
   }
   function confirmRoomAction(kind, room) {
@@ -2234,7 +2244,10 @@ function roomListItems(rooms) {
       }).length,
     };
     patch.teamText = room.team.join("、") || "尚未选择";
-    if (!room.me.isHost || stageChanged) patch.toolType = "";
+    if (!room.me.isHost || stageChanged || (state.toolFromVote && !roomSheets.reusableQuestTeam(room).length)) {
+      patch.toolType = "";
+      patch.toolFromVote = false;
+    }
     if (state.settings && state.settings.authorized && state.settings.room?.code === room.code)
       state.settings.room = room;
     if (state.settings && !room.me.isHost) {
@@ -3623,14 +3636,18 @@ function roomListItems(rooms) {
   }
 
   // ===== host tools =====
-  function openTool(kind) {
+  function openTool(kind, voteStage) {
     var room = state.room;
-    if (!room || !room.canUseTools || room.phase === "quest" || state.busy) return;
-    var toolSeats =
-      ["vote", "quest"].indexOf(kind) !== -1 ? room.team.slice() : [];
+    if (!room || !room.canUseTools || room.phase === "quest" || state.busy || pending) return;
+    const toolFromVote = voteStage !== undefined;
+    if (!toolFromVote && state.toolType === kind) return;
+    if (toolFromVote && (voteStage !== room.stage || kind !== "quest")) return;
+    const toolSeats = toolFromVote ? roomSheets.reusableQuestTeam(room)
+      : ["vote", "quest"].includes(kind) ? room.team.slice() : [];
+    if (toolFromVote && !toolSeats.length) return;
     toolStage = room.stage;
     setState({
-      toolType: kind,
+      toolType: kind, toolFromVote,
       toolTitle:
         {
           skills: "使用技能",
@@ -3659,9 +3676,15 @@ function roomListItems(rooms) {
           };
         }),
     });
+    if (kind === "vote" || kind === "quest") app.querySelector('.team-tool-tabs [aria-pressed="true"]')?.focus({ preventScroll: true });
   }
   function closeTool() {
-    setState({ toolType: "", toolTitle: "", toolDescription: "" });
+    const { toolFromVote, toolType } = state;
+    setState({ toolType: "", toolFromVote: false, toolTitle: "", toolDescription: "" });
+    if (toolType === "vote" || toolType === "quest") {
+      const opener = toolFromVote ? '.reuse-team' : '.tool-actions [data-kind="' + toolType + '"]';
+      app.querySelector(opener)?.focus({ preventScroll: true });
+    }
   }
   function toggleToolSeat(seatNum) {
     if (state.busy) return;
@@ -3691,9 +3714,9 @@ function roomListItems(rooms) {
     if ([1, 2].indexOf(value) !== -1) setState({ toolThreshold: value });
   }
   async function launchTool() {
-    if (state.busy || pending) return;
+    if (!state.toolType || state.busy || pending || !state.network) return;
     var room = state.room;
-    if (!room || room.stage !== toolStage) {
+    if (!room || room.stage !== toolStage || (state.toolFromVote && !roomSheets.reusableQuestTeam(room).length)) {
       closeTool();
       setState({ error: "阶段已变化，请重新选择操作" });
       return;
@@ -4466,22 +4489,25 @@ function roomListItems(rooms) {
             : kind === "offline"
               ? "线下刀人"
               : "刀梅林";
-    var html =
-      '<div class="dialog-backdrop"><div class="error-dialog" role="dialog" aria-modal="true">' +
-      '<div class="dialog-title">' +
-      esc(title) +
-      "</div>";
+    const teamTool = kind === "vote" || kind === "quest";
+    var html = teamTool
+      ? '<div class="dialog-backdrop team-tool-backdrop"><div class="error-dialog team-tool-sheet" role="dialog" aria-modal="true" aria-labelledby="team-tool-title">' +
+        '<div class="team-tool-heading"><img src="/assets/' + (kind === "vote" ? "process-vote" : "table-cards") + '.svg" alt="">' +
+        '<strong id="team-tool-title">' + esc(title) + '</strong><button type="button" data-action="closeTool" aria-label="取消发起操作">×</button></div><div class="team-tool-body">' +
+        '<div class="team-tool-tabs" role="group" aria-label="房主操作">' +
+        ["vote", "quest"].map(k => '<button type="button" data-action="openTool" data-kind="' + k + '" aria-pressed="' + (k === kind) + '">' +
+          (k === "vote" ? "发起投票" : "发起任务") + '</button>').join('') + '</div>'
+      : '<div class="dialog-backdrop"><div class="error-dialog" role="dialog" aria-modal="true"><div class="dialog-title">' + esc(title) + '</div>';
     if (kind === "vote" || kind === "quest" || (r.knights && kind === "assassination")) {
       var hint =
         r.knights && kind === "assassination"
           ? "选择线下多数决议的红方带刀人（平票先猜拳）；由本人录入目标或空刀。提前起刀只能在发言环节。"
           : kind === "vote"
             ? "可选队伍，也可直接发起全员投票。"
-            : "选择任务队员。";
-      html +=
-        '<div class="small muted">' +
-        esc(hint) +
-        '</div><div class="tool-seat-scroll"><div class="tool-seat-grid">';
+            : state.toolFromVote ? "已沿用刚通过的队伍，可点座号调整。" : "再次点击可取消选择。";
+      html += teamTool ? '<div class="team-tool-label"><strong>' + (kind === "quest" ? "选择任务队员" : "选择投票队伍") +
+        '</strong><span class="small muted">已选 ' + state.toolSeats.length + ' 人</span></div>' : '<div class="small muted">' + esc(hint) + '</div>';
+      html += '<div class="tool-seat-scroll"><div class="tool-seat-grid">';
       for (var i = 0; i < state.toolPlayers.length; i++) {
         var p = state.toolPlayers[i];
         html +=
@@ -4489,15 +4515,13 @@ function roomListItems(rooms) {
           (p.selected ? " active" : "") +
           '" data-action="toggleToolSeat" data-seat="' +
           p.seat +
-          '"' +
+          '" aria-pressed="' + p.selected + '"' +
           (state.busy ? " disabled" : "") +
           ">" +
-          p.seat +
-          "号 · " +
-          esc(p.name) +
+          (teamTool ? '<strong>' + p.seat + '<small>号</small></strong><span>' + esc(p.name) + '</span>' : p.seat + "号 · " + esc(p.name)) +
           "</button>";
       }
-      html += "</div></div><div class=\"small muted\">已选 " + state.toolSeats.length + " 人</div>";
+      html += '</div></div><div class="small muted">' + (teamTool ? esc(hint) : "已选 " + state.toolSeats.length + " 人") + '</div>';
       if (kind === "quest") {
         html +=
           '<div class="quest-threshold"><div class="label">失败票门槛</div><div class="threshold-options">' +
@@ -4523,11 +4547,13 @@ function roomListItems(rooms) {
     }
     const launchLabel = kind === "quest"
       ? (state.toolSeats.length ? "发起" + state.toolSeats.length + "人任务" : "请选择任务队员")
-      : "发起";
+      : kind === "vote" ? (state.toolSeats.length ? "发起投票" : "发起全员投票") : "发起";
+    if (teamTool) html += '</div>';
     html +=
       '<div class="dialog-actions">' +
-      btn("secondary", "closeTool", "取消", null, state.busy) +
-      btn("primary", "launchTool", launchLabel, null, state.busy || (kind === "quest" && state.toolSeats.length < state.toolThreshold)) +
+      (teamTool ? '' : btn("secondary", "closeTool", "取消", null, state.busy)) +
+      btn("primary", "launchTool", launchLabel, null, state.busy || pending || !state.network || (kind === "quest" && state.toolSeats.length < state.toolThreshold)) +
+      (teamTool ? btn("text-button", "closeTool", "取消", null, state.busy) : '') +
       "</div></div></div>";
     return html;
   }
@@ -4788,6 +4814,8 @@ function roomListItems(rooms) {
       } else if (latest.voteGroups) {
         resultHtml += '<div class="vote-result-groups">' + latest.voteGroups.map(viewVoteResultRow).join('') + '</div>';
       } else resultHtml += '<div class="history-detail">' + esc(latest.latestDetail || latest.detail) + '</div>';
+      const teamSize = latest.voteGroups && roomSheets.reusableQuestTeam(r).length;
+      if (teamSize) resultHtml += btn('reuse-team', 'openTool', '用这 ' + teamSize + ' 人发起任务', { kind: 'quest', 'vote-stage': r.stage }, state.busy || pending || !state.network);
       resultHtml += '</div>';
     }
     const card = roomSheets.playerActionCard(r);
@@ -5646,7 +5674,7 @@ function roomListItems(rooms) {
     },
     acknowledgeIdentity: acknowledgeIdentity,
     openTool: function (el) {
-      openTool(el.dataset.kind);
+      openTool(el.dataset.kind, el.dataset.voteStage);
     },
     closeTool: closeTool,
     toggleToolSeat: function (el) {
@@ -5787,13 +5815,19 @@ function roomListItems(rooms) {
       if (choice && !state.avoidanceLoading) cmd('avoidance', choice);
     },
     cancelAvoidance: function () { if (state.avoidance?.editable) cmd('avoidance', { role: null }); },
-    start: function () {
-      confirmCommand(
-        "开始这一局？",
-        "按当前人数随机分配身份，之后由房主按需发起投票、任务或刀人。",
-        "start",
-        { flexible: true },
-      );
+    start: async function () {
+      const room = state.room, deal = roomSheets.dealConfirmation(room);
+      if (!deal || state.busy || pending) return;
+      const action = await confirm(deal.title, deal.hint, true, "确认发牌", null, null, false, { variant: "deal-confirm", deal });
+      if (!action || !foreground || !state.network) return;
+      const current = state.room;
+      if (current?.code !== room.code || current?.phase !== "lobby" || !current.me.isHost) return;
+      if (action === "adjustDeal") return toggleRoomSettings();
+      if (current.stage !== room.stage || JSON.stringify(roomSheets.dealConfirmation(current)) !== JSON.stringify(deal)) {
+        setState({ error: "房间信息已变化，请重新核对后发牌" });
+        return;
+      }
+      return cmd("start", { flexible: true });
     },
     propose: propose,
     leave: leave,
@@ -6083,6 +6117,17 @@ function roomListItems(rooms) {
       finishProfileNickname();
       if (!state.profileEditingNickname) app.querySelector('[data-action="editProfileNickname"]')?.focus({ preventScroll: true });
     }
+  });
+
+  app.addEventListener("keydown", function (event) {
+    const sheet = event.target.closest?.(".team-tool-sheet");
+    if (!sheet || !modal.hidden || state.error) return;
+    if (event.key === "Escape") { event.preventDefault(); closeTool(); return; }
+    if (event.key !== "Tab") return;
+    const buttons = sheet.querySelectorAll("button:not(:disabled)");
+    const first = buttons[0], last = buttons[buttons.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   });
 
   // ===== lifecycle =====

@@ -2159,3 +2159,33 @@ button.player-collection-link { display: flex; align-items: center; justify-cont
 .score-board-values { display: flex; flex-wrap: wrap; gap: 5px 14px; margin-top: 6px; color: var(--muted); }
 .score-board-values b { color: var(--accent); }
 .score-board-field + .score-board-field { margin-top: 16px; }
+
+button.reuse-team::after { content: "›"; }
+.team-tool-backdrop { align-items: flex-end; padding: 0; }
+.error-dialog.team-tool-sheet {
+  display: flex; flex-direction: column; width: 100%; max-width: 500px;
+  max-height: min(91vh, 850px); max-height: min(91dvh, 850px); overflow: hidden;
+  margin: 0; padding: 12px 18px max(10px, env(safe-area-inset-bottom));
+  border-radius: 20px 20px 0 0; background: #172832; text-align: left;
+}
+.team-tool-sheet::before { content: ""; flex: none; width: 36px; height: 4px; margin: 0 auto 8px; border-radius: 4px; background: #536570; }
+.team-tool-heading, .team-tool-label, .team-tool-tabs { display: flex; align-items: center; gap: 8px; }
+.team-tool-heading { flex: none; margin-bottom: 12px; font-size: 20px; }
+.team-tool-heading img { width: 32px; height: 32px; box-sizing: border-box; padding: 7px; border-radius: 10px; background: #294253; }
+.team-tool-heading button { width: 44px; min-height: 44px; margin: 0 0 0 auto; padding: 0; background: transparent; color: var(--muted); font-size: 23px; }
+.team-tool-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.team-tool-tabs { gap: 4px; padding: 4px; margin: 0 0 16px; border-radius: 13px; background: var(--control-bg); }
+.team-tool-tabs button { flex: 1; min-height: 44px; margin: 0; padding: 6px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); }
+.team-tool-tabs button[aria-pressed="true"] { background: #2b3d47; color: var(--text); }
+.team-tool-label { justify-content: space-between; font-size: 14px; }
+.team-tool-sheet .tool-seat-scroll { max-height: none; overflow: visible; }
+.team-tool-sheet .tool-seat-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.team-tool-sheet .tool-seat-grid button { position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 67px; gap: 3px; border-color: transparent; border-radius: 12px; background: var(--control-bg); }
+.team-tool-sheet .tool-seat-grid button.active { border-color: var(--accent); background: rgba(229,198,139,.07); color: var(--text); }
+.team-tool-sheet .tool-seat-grid button.active::after { content: "✓"; position: absolute; right: 5px; top: 3px; color: var(--accent); }
+.team-tool-sheet .tool-seat-grid strong { font-size: 18px; }
+.team-tool-sheet .tool-seat-grid small { font-size: 10px; font-weight: 400; color: var(--muted); }
+.team-tool-sheet .tool-seat-grid span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-tool-sheet .quest-threshold { padding-top: 12px; border-top: 1px solid var(--border); }
+.team-tool-sheet .dialog-actions { display: flex; flex: none; flex-direction: column; gap: 0; margin-top: 14px; }
+.team-tool-sheet .dialog-actions button { flex: none; width: 100%; margin: 0; }

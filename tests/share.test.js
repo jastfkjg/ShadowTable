@@ -327,7 +327,7 @@ test("分享画布等待所有头像加载并去重，绘制附近玩家头像�
   const rendering = mod.exports.renderImage({alive:true}, card);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(images.length, 4); assert.equal(exported, undefined);
-  images.find(image=>image.url==='/assets/monthly-report-background.jpg').onerror();
+  images.find(image=>image.url==='/pages/share/assets/monthly-report-background.jpg').onerror();
   images.find(image=>image.url.endsWith(neighbor)).onload();
   images.find(image=>image.url.endsWith(failed)).onerror();
   assert.equal(exported, undefined);
