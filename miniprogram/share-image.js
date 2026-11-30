@@ -24,7 +24,9 @@ function avatarFor(canvas, path) {
     image.onload = () => done(image.width && image.height ? image : null);
     image.onerror = () => done(null);
     try {
-      const local = path.startsWith("/pages/personality/assets/") || (path.startsWith("/assets/") && !hostedBadges.has(path));
+      if (path === "/assets/monthly-report-background.jpg") path = "/pages/share" + path;
+      const local = path.startsWith("/pages/personality/assets/") || path.startsWith("/pages/share/assets/") ||
+        (path.startsWith("/assets/") && !hostedBadges.has(path));
       image.src = local || /^https?:\/\//.test(path) ? path : api.assetUrl(path);
     } catch { done(null); }
   });

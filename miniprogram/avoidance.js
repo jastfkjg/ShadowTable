@@ -20,40 +20,86 @@
     } catch (_) { /* The table stays usable and the next poll retries the count. */ }
     return room;
   }
-  function groups(options, selected) {
+  function groups(options) {
     return ["good", "evil", "third"].map(faction => ({ faction,
       label: factionNames[faction],
-      entries: options.filter(o => o.faction === faction).map(o => ({ ...o, selected: o.id === selected, countLabel: o.count > 1 ? "×" + o.count : "" })),
+      entries: options.filter(o => o.faction === faction),
     })).filter(g => g.entries.length);
   }
-  function panel(value, tab, draft) {
+  function panel(value, tab, draft, amounts, focusId) {
+    const saved = value.selectedAllocations || (value.selected ? { [value.selected]: 1 } : {});
+    const savedIds = Object.keys(saved);
+    const options = value.options;
     if (!tab) {
       const preferFaction = value.factionBalance !== undefined && (value.factionBalance > 0 || !value.balance);
-      tab = value.selectedFaction || (!value.selected && preferFaction) ? "faction" : "avoidance";
+      tab = value.selectedFaction || (!savedIds.length && preferFaction) ? "faction" : "avoidance";
     }
-    const faction = tab === "faction";
-    const selected = faction ? value.selectedFaction : value.selected;
-    const id = draft ?? selected ?? "";
-    const roleGroups = groups(value.options, faction ? "" : id);
-    const factions = roleGroups.map(group => ({ id: group.faction, name: factionNames[group.faction].replace("阵营", ""), icon: factionIcons[group.faction] || "" }));
-    const group = roleGroups.find(g => g.faction === id);
-    const examples = faction && group ? group.entries.slice(0, 2) : [];
-    const priorRole = value.options.find(o => o.id === value.selected);
-    const replaces = faction && priorRole ? "回避" + priorRole.name : !faction && value.selectedFaction ? factionNames[value.selectedFaction] : "";
-    return {
-      avoidance: { ...value, tab, factions, examples, replaces, exampleText: examples.length ? group.label + "包含" + examples.map(o => o.name).join("、") + (group.entries.length > examples.length ? "等角色" : "") : "" },
-      avoidanceGroups: roleGroups, avoidanceDraft: id,
-      avoidanceDraftName: faction ? factionNames[id] || "" : value.options.find(o => o.id === id)?.name || "",
+    amounts = amounts || value.amounts || { ...saved };
+    const factionDraft = draft ?? value.factionDraft ?? value.selectedFaction ?? "";
+    const order = ["servant", "merlin", "percival", "oberon", "mordred", "morgana", "assassin"];
+    const priority = id => order.includes(id) ? order.indexOf(id) : order.length;
+    const tiles = options.map(o => ({ ...o, label: o.id === "servant" ? "忠臣" : o.name, used: amounts[o.id] || 0 }))
+      .sort((a, b) => priority(a.id) - priority(b.id));
+    const focus = tiles.find(o => o.id === (focusId || value.focusId || savedIds[0])) || tiles[0];
+    const total = Object.values(amounts).reduce((sum, n) => sum + n, 0);
+    const selectedRoles = Object.keys(amounts).length;
+    const unchanged = savedIds.length === selectedRoles && savedIds.every(id => amounts[id] === saved[id]);
+    const clearSaved = !!savedIds.length && (unchanged || !total);
+    let detail = null;
+    if (focus) {
+      const { count, used, perCard = focus.id === "servant" ? 2 : count } = focus;
+      const maxCards = focus.maxCards ?? Math.ceil(count / perCard);
+      const covered = Math.min(count, used * perCard);
+      detail = { ...focus, maxCards, covered, remaining: count - covered, factionLabel: factionNames[focus.faction],
+        rule: "每张回避卡可回避 " + perCard + " 张" + focus.label + (covered > 0 && covered < count ? "，抽到其余" + focus.label + "仍扣卡" : ""),
+        levels: Array.from({ length: maxCards + 1 }, (_, n) => ({ n, active: n === used,
+          disabled: n > used && total - used + n > value.balance })),
+        slots: Array.from({ length: count }, (_, i) => ({ index: i, covered: i < covered })),
+      };
+    }
+    const roles = groups(options);
+    const factions = roles.map(g => ({ id: g.faction, name: factionNames[g.faction].replace("阵营", ""), icon: factionIcons[g.faction] || "" }));
+    const group = roles.find(g => g.faction === factionDraft);
+    const examples = tab === "faction" && group ? group.entries.slice(0, 2) : [];
+    const priorNames = tiles.filter(o => saved[o.id]).map(o => o.label);
+    const replaces = tab === "faction" && priorNames.length ? "回避" + priorNames.join("、") : tab === "avoidance" && value.selectedFaction ? factionNames[value.selectedFaction] : "";
+    const boardLabel = value.capacity === 12 && options.some(o => o.id === "oberon" && o.count === 2) ? "12 人双奥伯伦局"
+      : value.capacity ? value.capacity + " 人 · " + (value.boardName || "本局").replace(/^阿瓦隆\s*·\s*/, "") : "";
+    return { avoidance: { ...value, tab, boardLabel, tiles, focusId: focus?.id || "", detail, amounts, total, selectedRoles,
+      clearSaved, canSave: value.editable && total > 0 && total <= value.balance, factionDraft, factions, examples, replaces,
+      exampleText: examples.length ? group.label + "包含" + examples.map(o => o.name).join("、") + (group.entries.length > examples.length ? "等角色" : "") : "" },
+      avoidanceDraft: tab === "faction" ? factionDraft : focus?.id || "",
+      avoidanceDraftName: tab === "faction" ? factionNames[factionDraft] || "" : focus?.label || "",
     };
   }
   function choose(value, id) {
+    if (!value?.editable || !value.options) return null;
+    if (value.tab === "faction")
+      return value.factionBalance && value.options.some(o => o.faction === id) ? panel(value, value.tab, id) : null;
+    return value.options.some(o => o.id === id) ? panel(value, value.tab, undefined, value.amounts, id) : null;
+  }
+  function setAmount(value, n) {
+    if (!value?.editable || value.tab !== "avoidance" || !value.detail?.levels.some(level => level.n === n && !level.disabled)) return null;
+    const amounts = { ...value.amounts };
+    if (n) amounts[value.focusId] = n;
+    else delete amounts[value.focusId];
+    return panel(value, value.tab, undefined, amounts);
+  }
+  function saveChoice(value) {
     if (!value?.editable) return null;
-    const faction = value.tab === "faction";
-    if ((faction ? value.factionBalance : value.balance) < 1 || !value.options.some(o => (faction ? o.faction : o.id) === id)) return null;
-    return panel(value, value.tab, id);
+    if (value.tab === "faction") return value.factionDraft && value.factionBalance ? { faction: value.factionDraft } : null;
+    return value.canSave ? { allocations: value.amounts } : null;
   }
   function result(value) {
     if (!value) return null;
+    if (value.items) {
+      const title = value.refunded ? "已返还 " + value.spent + " 张回避卡"
+        : value.status === "unavailable" ? "发牌时回避卡不足，本次未扣卡" : "本局实际扣卡 " + value.spent + " 张";
+      const lines = value.items.map(item => (item.role === "servant" ? "忠臣" : item.roleName || item.role) + " · " +
+        (item.drawnUncovered ? "抽到未覆盖的身份牌，" : "") +
+        (item.status === "effective" ? (value.refunded ? "已退 " : "扣 ") + item.count + " 张" : item.status === "unavailable" ? "未扣卡" : "回避未生效，未扣卡"));
+      return { ...value, title, lines, effective: value.spent > 0 };
+    }
     const effective = value.status === "effective";
     const spent = (value.refunded ? "本局不计战绩，已退还 1 张" : "已消耗 1 张") + (value.faction ? "阵营卡" : "回避卡");
     if (value.faction) return { ...value, effective,
@@ -61,7 +107,7 @@
       detail: effective ? spent : value.status === "unavailable" ? "发牌时阵营卡不足，本次未扣卡" : "未分到所选阵营，本次未扣卡",
     };
     return { ...value, effective,
-      title: effective ? "已回避「" + value.roleName + "」" : "本局回避未生效",
+      title: value.drawnUncovered ? "回避生效，抽到未覆盖的身份牌" : effective ? "已回避「" + value.roleName + "」" : "本局回避未生效",
       detail: effective ? spent : value.status === "unavailable" ? "发牌时回避卡不足，本次未扣卡" : "需保留完整角色配置，本次未扣卡",
     };
   }
@@ -73,7 +119,7 @@
       const avoidanceAmount = value.notice.amount - factionAmount;
       const summary = "阵营卡 ×" + factionAmount + (avoidanceAmount ? "、回避卡 ×" + avoidanceAmount : "");
       return { title: avoidanceAmount ? "收到本局用卡" : "收到阵营卡", lead: [summary, ...new Set(reasons)].join("\n\n"),
-        content: "入座后点「用卡」选择初始阵营或回避角色。每局限用 1 张，生效才扣卡。" };
+        content: "入座后点「用卡」选择初始阵营或分配回避卡。发牌生效时扣卡。" };
     }
     // Keep combined/migrated grants neutral; the win message describes one card.
     const lead = kind === "loss" ? "加油，下局试试避开不想玩的角色！"
@@ -116,5 +162,5 @@
       check,
     };
   }
-  return { needsCardTotal, roomWithCardTotal, groups, panel, choose, result, grantCopy, grantMessage, createGrantNotifier };
+  return { needsCardTotal, roomWithCardTotal, groups, panel, choose, setAmount, saveChoice, result, grantCopy, grantMessage, createGrantNotifier };
 });

@@ -5,7 +5,7 @@
 <view wx:if="{{roomFeedback && !error}}" class="room-feedback {{homeShell?'above-tab':''}}" role="status" aria-live="polite">{{roomFeedback}}</view>
 <import src="../home/role-groups.wxml" />
 <import src="../../avoidance.wxml" />
-<template is="avoidanceSelection" data="{{avoidanceOpen,avoidanceLoading,avoidance,avoidanceGroups,avoidanceDraft,avoidanceDraftName,error,busy,hasPendingRequest,network}}" />
+<template is="avoidanceSelection" data="{{avoidanceOpen,avoidanceLoading,avoidance,avoidanceDraft,avoidanceDraftName,error,busy,hasPendingRequest,network}}" />
 <import src="../home/room-card.wxml" />
 
 <template name="compactHistoryEntry">
@@ -151,6 +151,7 @@
         </view>
       </view>
       <view wx:elif="{{latestResult.latestDetail || latestResult.detail}}" class="history-detail">{{latestResult.latestDetail || latestResult.detail}}</view>
+      <button wx:if="{{latestResult.voteGroups && reusableTeamSize}}" class="reuse-team" hover-class="none" data-kind="quest" data-vote-stage="{{room.stage}}" bindtap="openTool" disabled="{{locked}}">用这 {{reusableTeamSize}} 人发起任务<text aria-hidden="true">›</text></button>
       </block>
     </view>
 </template>
@@ -381,14 +382,14 @@
     </view>
   </view>
   <view wx:if="{{toolType && room.canUseTools && !error}}" class="dialog-backdrop table-sheet-backdrop process-backdrop" catchtouchmove="blockScroll">
-    <view class="error-dialog table-sheet process-sheet process-tool {{processBodyHeight?'has-measured-body':''}}" role="dialog" aria-modal="true" aria-label="发起操作">
+    <view class="error-dialog table-sheet process-sheet process-tool {{toolFromVote?'reused-quest':''}} {{processBodyHeight?'has-measured-body':''}}" role="dialog" aria-modal="true" aria-label="发起操作">
       <view class="process-sheet-top"><view class="table-sheet-handle" aria-hidden="true" /><view class="table-sheet-heading"><view class="table-sheet-title"><view class="table-symbol blue"><image src="/assets/{{toolType==='vote'?'process-vote':toolType==='quest'?'table-cards':'record-spark'}}.svg" aria-hidden="true" /></view><text>{{toolTitle?toolTitle:toolType==='vote'?'发起投票':toolType==='quest'?'发起任务':toolType==='reverseStrike'?'刀逆仆':toolType==='offline'?'线下刀人':'刀梅林'}}</text></view><button class="table-sheet-close" hover-class="none" bindtap="closeTool" disabled="{{busy}}" aria-label="取消发起操作">×</button></view></view>
       <scroll-view class="process-sheet-body" style="{{processBodyHeight?'height:'+processBodyHeight+'px;':''}}" scroll-y enhanced show-scrollbar="{{false}}"><view class="process-sheet-fields">
         <view wx:if="{{toolType==='vote' || toolType==='quest'}}" class="process-tool-tabs" role="tablist" aria-label="房主操作"><button class="{{toolType==='vote'?'is-selected':''}}" hover-class="none" role="tab" aria-selected="{{toolType==='vote'}}" bindtap="openTool" data-kind="vote" disabled="{{hasPendingRequest || busy}}">发起投票</button><button class="{{toolType==='quest'?'is-selected':''}}" hover-class="none" role="tab" aria-selected="{{toolType==='quest'}}" bindtap="openTool" data-kind="quest" disabled="{{hasPendingRequest || busy}}">发起任务</button></view>
         <block wx:if="{{toolType==='vote' || toolType==='quest' || (room.knights && toolType==='assassination')}}">
           <view class="process-target-title"><text>{{toolType==='quest'?'选择任务队员':toolType==='vote'?'选择投票队伍':'选择带刀人'}}</text><text class="small muted">已选 {{toolSeats.length}} 人</text></view>
           <view class="tool-seat-grid process-team-grid"><button hover-class="none" wx:for="{{toolPlayers}}" wx:key="seat" class="tool-seat-option {{item.selected?'active':''}}" bindtap="toggleToolSeat" data-seat="{{item.seat}}" disabled="{{busy}}" aria-pressed="{{item.selected}}" aria-label="{{item.seat+'号 '+item.name+(item.selected?'，已选':'')}}"><view class="process-team-number">{{item.seat}}<text>号</text></view><view>{{item.name}}</view><text wx:if="{{item.selected}}" class="skill-check" aria-hidden="true">✓</text></button></view>
-          <view class="process-help small muted">{{room.knights && toolType==='assassination'?'选择线下多数决议的红方带刀人（平票先猜拳）；由本人录入目标或空刀。提前起刀只能在发言环节。':toolType==='vote'?'可选队伍，也可直接发起全员投票。':'再次点击可取消选择。'}}</view>
+          <view class="process-help small muted">{{room.knights && toolType==='assassination'?'选择线下多数决议的红方带刀人（平票先猜拳）；由本人录入目标或空刀。提前起刀只能在发言环节。':toolType==='vote'?'可选队伍，也可直接发起全员投票。':toolFromVote?'已沿用刚通过的队伍，可点座号调整。':'再次点击可取消选择。'}}</view>
           <view wx:if="{{toolType==='quest'}}" class="quest-threshold"><view class="label">失败票门槛</view><view class="threshold-options"><button hover-class="none" class="tool-seat-option {{toolThreshold===1?'active':''}}" bindtap="pickToolThreshold" data-value="1" disabled="{{busy}}" aria-pressed="{{toolThreshold===1}}" aria-label="{{'1 张失败票'+(toolThreshold===1?'，已选':'')}}">1 张<text wx:if="{{toolThreshold===1}}" aria-hidden="true">✓</text></button><button hover-class="none" class="tool-seat-option {{toolThreshold===2?'active':''}}" bindtap="pickToolThreshold" data-value="2" disabled="{{busy}}" aria-pressed="{{toolThreshold===2}}" aria-label="{{'2 张失败票'+(toolThreshold===2?'，已选':'')}}">2 张<text wx:if="{{toolThreshold===2}}" aria-hidden="true">✓</text></button></view><view class="small muted">至少 {{toolThreshold}} 张失败票，任务才失败</view><view wx:if="{{toolSeats.length>0 && toolSeats.length<toolThreshold}}" class="small threshold-hint">请至少选择 {{toolThreshold}} 名任务队员</view></view>
         </block>
         <view wx:else class="dialog-message">{{toolDescription?toolDescription:toolType==='offline'?'线下刀人后，由房主记录完成。':toolType==='reverseStrike'?'刺客选择逆仆，结果私密。':'刺客选择梅林，结算后公开是否命中。'}}</view>
@@ -555,6 +556,7 @@
           <button wx:if="{{room.me.isHost}}" class="lobby-header-link" hover-class="room-invite-pressed" bindtap="toggleRoomSettings" disabled="{{hasPendingRequest}}" aria-label="打开房间设置"><image class="lobby-header-icon" src="/assets/room-settings.svg" aria-hidden="true" /></button>
         </view>
       </view>
+      <view wx:if="{{room.me.avoidance.refund}}" class="small muted" role="status">已返还 {{room.me.avoidance.refund.amount}} 张{{room.me.avoidance.refund.cardType}}{{room.me.avoidance.refund.cardType==='回避卡'?' · 当前余额 '+room.me.avoidance.balance+' 张':''}}</view>
       <view wx:if="{{room.phase!=='lobby' && room.me.seat===null}}" class="small muted" role="status">{{room.phase==='ended' || room.phase==='terminated'?'本局已结束，你正在旁观；房主重开后可手动入座。':'本局进行中，你正在旁观；下一局可手动入座。'}}</view>
     </view>
     <include src="../home/connection-state.wxml" />
@@ -603,7 +605,7 @@
       </view>
     </block>
     <view wx:if="{{room.phase!=='lobby' && (!playerActionCard || (latestResult && (questTickets || room.phase==='tools')))}}" class="table-dynamics {{room.result && !questReveal ? 'is-final '+(room.result.winner==='good'?'result-good':room.result.winner==='evil'?'result-evil':'result-neutral') : questTickets || room.phase==='tools' || room.phase==='questResult' || room.phase==='ended'?(latestResult.voteGroups?'result-first vote-result-panel':'result-first'):'operation-first'}}">
-      <template wx:if="{{!room.result || questTickets}}" is="tableResult" data="{{room, latestResult, questReveal, questTickets, shown:questReveal?questReveal.revealed:questTickets.cards.length}}" />
+      <template wx:if="{{!room.result || questTickets}}" is="tableResult" data="{{room, latestResult, questReveal, questTickets, reusableTeamSize, locked:hasPendingRequest || busy || !network, shown:questReveal?questReveal.revealed:questTickets.cards.length}}" />
       <template wx:if="{{room.result && !questReveal}}" is="tableFinalResult" data="{{room, honors, honorPendingExpanded, network, hasPendingRequest, busy, winnerLabel:room.winnerLabel || (room.result.winner==='good'?'好人获胜':room.result.winner==='evil'?'坏人获胜':room.result.winner==='third'?'盗贼阵营获胜':'')}}" />
       <template wx:if="{{!room.result && !playerActionCard}}" is="tablePhase" data="{{room, phaseIcon, teamText, actionEntryLabel, hasPendingRequest, busy, actionLoading, actionDialog, network}}" />
     </view>
@@ -708,7 +710,7 @@
               <image src="/assets/table-cards.svg" aria-hidden="true" />
               <text>{{room.me.avoidance.totalBalance!=null?'×'+room.me.avoidance.totalBalance:'…'}}</text>
             </view>
-            <text class="avoidance-entry-state">{{room.me.avoidance.selected?'✓ 已选':'用卡'}}</text>
+            <text class="avoidance-entry-state">{{room.me.avoidance.selectedCount?'已选 '+room.me.avoidance.selectedCount+' 张':room.me.avoidance.selected?'✓ 已选':'用卡'}}</text>
           </button>
           <button wx:if="{{room.me.seat!==null}}" hover-class="none" class="{{room.me.ready?'secondary lobby-cancel':'primary lobby-ready-button'}}" bindtap="ready" disabled="{{hasPendingRequest || busy || !network}}" loading="{{busy && busyAction==='ready'}}">{{room.me.ready?'取消准备':'准备'}}</button>
           <text wx:else class="lobby-spectator-hint">{{seatOccupiedCount < room.capacity?'选择空位入座':'座位已满，正在围观'}}</text>

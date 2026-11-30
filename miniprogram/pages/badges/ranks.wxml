@@ -1,4 +1,20 @@
 <import src="detail-sheet.wxml" />
+<template name="rankHero">
+  <view class="br-hero-art" aria-hidden="true">
+    <image class="br-dial" src="/pages/badges/assets/rank-dial.svg" mode="aspectFit"/>
+    <image class="br-crest" src="{{art}}" mode="aspectFit"/>
+  </view>
+  <view class="br-hero-copy">
+    <view class="br-kicker"><image src="/assets/monthly-crown.svg" aria-hidden="true"/>{{title}}</view>
+    <view wx:if="{{solo}}" class="br-hero-player">
+      <image wx:if="{{leader.avatarUrl}}" class="br-avatar" src="{{leader.avatarUrl}}" mode="aspectFill" aria-hidden="true"/>
+      <text wx:else class="br-avatar" aria-hidden="true">{{leader.initial}}</text>
+      <text class="br-hero-name">{{leader.nickname}}</text><view class="br-chevron"></view>
+    </view>
+    <view wx:else class="br-hero-name">并列第一</view>
+    <view class="br-hero-count">{{leader.count}}<text class="br-hero-unit">枚徽章</text></view>
+  </view>
+</template>
 <app-nav title="{{rank.lookup ? '查徽章' : rank.player ? rank.label : '徽章榜'}}" back="{{true}}" backLabel="{{rank.lookup ? (rank.badgeId ? '返回徽章查询' : '返回排行榜') : rank.player ? '返回徽章榜' : '返回徽章收藏'}}" bindback="back" />
 <view wx:if="{{rank}}" class="br-page br-{{rank.kind}} {{rank.lookup && rank.badgeId?'br-result':''}}">
   <block wx:if="{{rank.lookup}}">
@@ -52,25 +68,38 @@
     </block>
   </block>
   <block wx:elif="{{!rank.player}}">
-    <view class="br-selector">
-      <view class="br-choices" role="group" aria-label="切换徽章榜">
-        <button wx:for="{{rank.choices}}" wx:key="kind" class="br-choice {{rank.kind===item.kind?'selected':''}}" hover-class="badge-pressed" data-kind="{{item.kind}}" bindtap="select" aria-pressed="{{rank.kind===item.kind}}">
-          <image class="br-choice-art" style="{{item.artStyle}}" src="{{item.art}}" mode="aspectFit" aria-hidden="true"/>
-          <text>{{item.title}}</text>
-          <view wx:if="{{rank.kind===item.kind}}" class="br-choice-check" aria-hidden="true"></view>
-        </button>
-      </view>
-      <view class="br-selector-meta">{{rank.countLabel}}<text wx:if="{{rank.board}}"> · {{rank.board.total}} 位玩家上榜</text></view>
+    <view class="br-choices" role="group" aria-label="切换徽章榜">
+      <button wx:for="{{rank.choices}}" wx:key="kind" class="br-choice {{rank.kind===item.kind?'selected':''}}" hover-class="badge-pressed" data-kind="{{item.kind}}" bindtap="select" aria-pressed="{{rank.kind===item.kind}}">
+        <image class="br-choice-icon" src="{{item.icon}}" mode="aspectFit" aria-hidden="true"/>{{item.title}}
+      </button>
     </view>
     <block wx:if="{{rank.board}}">
-      <view wx:if="{{rank.board.total}}" class="br-columns"><text class="br-rank-label">名次</text><text class="br-player-label">玩家</text><text>{{rank.countLabel}}</text></view>
-      <button hover-class="badge-pressed" wx:for="{{rank.board.rows}}" wx:key="publicId" class="br-row {{item.rank===1?'first':''}}" data-id="{{item.publicId}}" bindtap="open">
-        <text class="br-place">{{item.rank}}</text><view class="br-player"><image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" class="br-avatar" mode="aspectFill"/><text wx:else class="br-avatar">{{item.initial}}</text><text class="br-name">{{item.nickname}}</text></view>
-        <view class="br-number">{{item.count}} <text>枚</text></view><view class="br-chevron"></view>
-      </button>
-      <view wx:if="{{!rank.board.total}}" class="br-status">暂无玩家持有{{rank.label}}</view>
+      <block wx:if="{{rank.board.rows.length}}">
+        <button wx:if="{{rank.board.soloLeader}}" class="br-hero" hover-class="badge-pressed" data-id="{{rank.board.rows[0].publicId}}" bindtap="open">
+          <template is="rankHero" data="{{leader:rank.board.rows[0], solo:true, title:rank.leaderTitle, art:rank.leaderArt}}"/>
+        </button>
+        <view wx:else class="br-hero">
+          <template is="rankHero" data="{{leader:rank.board.rows[0], solo:false, title:rank.leaderTitle, art:rank.leaderArt}}"/>
+        </view>
+        <view class="br-list-heading"><text wx:if="{{rank.board.total > 1}}" class="br-list-title">玩家排名</text><text class="br-list-total">{{rank.board.total}} 位玩家上榜</text></view>
+        <block wx:for="{{rank.board.rows}}" wx:key="publicId">
+          <button wx:if="{{index !== 0 || !rank.board.soloLeader}}" class="br-row" hover-class="badge-pressed" data-id="{{item.publicId}}" bindtap="open">
+            <text class="br-place">{{item.rank < 10 ? '0' : ''}}{{item.rank}}</text>
+            <view class="br-player"><image wx:if="{{item.avatarUrl}}" class="br-avatar" src="{{item.avatarUrl}}" mode="aspectFill" aria-hidden="true"/><text wx:else class="br-avatar" aria-hidden="true">{{item.initial}}</text><text class="br-name">{{item.nickname}}</text></view>
+            <view class="br-number">{{item.count}} <text>枚</text></view><view class="br-chevron"></view>
+          </button>
+        </block>
+      </block>
+      <view wx:else class="br-status">暂无玩家持有{{rank.label}}</view>
       <button hover-class="badge-pressed" wx:if="{{rank.board.nextOffset!==null && !rank.error}}" class="br-more" bindtap="more" disabled="{{rank.loading}}">{{rank.loading?'加载中…':'查看更多玩家'}}</button>
-      <button hover-class="badge-pressed" class="br-mine" bindtap="open" data-id="self"><view class="br-me-name"><view>我的排名</view><view class="br-muted">{{rank.board.me.nickname}}</view></view><text>{{rank.board.me.rank?'第 '+rank.board.me.rank+' 名 · '+rank.board.me.count+' 枚':'暂未上榜'}}</text><view class="br-chevron"></view></button>
+      <view wx:if="{{rank.board.me}}" class="br-mine-dock">
+        <button hover-class="badge-pressed" class="br-mine" bindtap="open" data-id="self">
+          <image wx:if="{{rank.board.me.avatarUrl}}" src="{{rank.board.me.avatarUrl}}" class="br-avatar" mode="aspectFill" aria-hidden="true"/><text wx:else class="br-avatar" aria-hidden="true">{{rank.board.me.initial}}</text>
+          <view class="br-me-name"><view>我的排名</view><view class="br-muted">{{rank.board.me.nickname}}</view></view>
+          <view wx:if="{{rank.board.me.rank}}" class="br-me-result">第 <text class="br-me-rank">{{rank.board.me.rank}}</text> 名 · {{rank.board.me.count}} 枚</view>
+          <view wx:else class="br-me-result">暂未上榜</view><view class="br-chevron"></view>
+        </button>
+      </view>
     </block>
   </block>
   <block wx:elif="{{rank.detail}}">

@@ -27,6 +27,7 @@ const assets = {
   "/rank-picker.css": ["../../miniprogram/pages/leaderboard/picker.wxss", "text/css; charset=utf-8"],
   "/badge-ranks.js": ["../../miniprogram/pages/badges/rank-controller.js", "text/javascript; charset=utf-8"],
   "/badge-rank-view.js": ["badge-rank-view.js", "text/javascript; charset=utf-8"],
+  "/pages/badges/assets/rank-dial.svg": ["../../miniprogram/pages/badges/assets/rank-dial.svg", "image/svg+xml"],
   "/player-badges.css": ["../../miniprogram/pages/badges/player.wxss", "text/css; charset=utf-8"],
   "/badge-ranks.css": ["../../miniprogram/pages/badges/ranks.wxss", "text/css; charset=utf-8"],
   "/badges.js": ["../../miniprogram/badges.js", "text/javascript; charset=utf-8"],
@@ -92,7 +93,7 @@ const assets = {
   "/personality/poster.js": ["../../miniprogram/pages/personality/poster.js", "text/javascript; charset=utf-8"],
   "/pages/personality/assets/miniprogram-qrcode.jpg": ["../../miniprogram/pages/personality/assets/miniprogram-qrcode.jpg", "image/jpeg"],
   "/assets/room-share-background.jpg": ["../../miniprogram/assets/room-share-background.jpg", "image/jpeg"],
-  "/assets/monthly-report-background.jpg": ["../../miniprogram/assets/monthly-report-background.jpg", "image/jpeg"],
+  "/assets/monthly-report-background.jpg": ["../../miniprogram/pages/share/assets/monthly-report-background.jpg", "image/jpeg"],
 };
 for (const name of ["crown", "sword", "moon", "shield", "star", "laurel-1", "laurel-2", "laurel-3"])
   assets["/assets/monthly-" + name + ".svg"] = ["../../miniprogram/assets/monthly-" + name + ".svg", "image/svg+xml"];

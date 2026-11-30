@@ -133,7 +133,7 @@ test("全员准备后回避不影响准备、发牌或他人视图；发牌采�
   assert.equal(choices.editable, false); assert.equal(choices.selected, null); assert.deepEqual(choices.options, []);
   assert.equal((await a.request("/api/me/avoidance", tokens[0])).data.history.filter(h => h.source === "spend").length, 1);
 });
-test("全员回避梅林只失败1人，成功才扣，重复发牌不多扣，终止不退，重开清空", async t => {
+test("全员回避梅林只失败1人，成功才扣，重复发牌不多扣，终止后重开返还", async t => {
   const a = await setup(t), tokens = await tokensFor(a), path = await a.room(tokens);
   for (const token of tokens) await a.cmd(path, token, "avoidance", { role: "merlin" });
   assert.equal((await a.cmd(path, tokens[0], "start")).status, 400);
@@ -159,7 +159,12 @@ test("全员回避梅林只失败1人，成功才扣，重复发牌不多扣，�
   assert.equal(a.store.db.prepare("SELECT count(*) AS n FROM avoidance_ledger WHERE source='spend'").get().n, 5);
   assert.equal(a.store.db.prepare("SELECT count(*) AS n FROM avoidance_ledger WHERE source='refund'").get().n, 0);
   await a.cmd(path, tokens[0], "rematch");
-  for (const token of tokens) assert.equal((await a.request(path + "/avoidance", token)).data.selected, null);
+  assert.equal(a.store.db.prepare("SELECT count(*) AS n FROM avoidance_ledger WHERE source='refund'").get().n, 5);
+  for (const token of tokens) {
+    const detail = (await a.request(path + "/avoidance", token)).data;
+    assert.equal(detail.selected, null);
+    assert.equal(detail.balance, 1);
+  }
 });
 test("房主不计战绩结算只退本局实际扣卡，并与归档和结束回执一起提交", async t => {
   const a = await setup(t), tokens = await tokensFor(a), path = await a.room(tokens), code = path.split("/").pop();
@@ -488,4 +493,137 @@ test("混沌契约的第三方由初始牌决定，换板清空选择", () => {
   act("host", "start", {});
   const fulfilled = room.players.filter(p => engine.privateView(room, p.uid).factionCard.status === "effective");
   assert.deepEqual(fulfilled.map(p => room.roles[p.uid]).sort(), ["blueThief", "redThief"]);
+});
+
+test("按抽到的实体牌结算回避，未覆盖的同名牌仍然扣卡", () => {
+  const { roleLimit, choiceResult } = avoidance;
+  assert.deepEqual(roleLimit("servant", 4), { perCard: 2, maxCards: 2 });
+  assert.deepEqual(roleLimit("servant", 5), { perCard: 2, maxCards: 3 });
+  assert.deepEqual(roleLimit("oberon", 2), { perCard: 2, maxCards: 1 });
+  const plan = { allocations: { servant: 2, oberon: 1 } };
+  const partial = choiceResult(plan, "servant", "ineffective");
+  assert.equal(partial.status, "partial");
+  assert.equal(partial.spent, 1);
+  assert.equal(choiceResult(plan, "oberon", "ineffective").spent, 2);
+  assert.equal(choiceResult(plan, "merlin", "effective").spent, 3);
+  assert.equal(choiceResult(plan, "servant", "effective").spent, 3);
+  assert.equal(choiceResult(plan, null, "unavailable").spent, 0);
+
+  // Everyone else excludes Merlin. The first player must take a permissible
+  // loyal servant, or someone incurs a penalty. Seat two alone can take Merlin.
+  const players = Array.from({ length: 5 }, (_, i) => ({ uid: "p" + i }));
+  const cards = ["servant", "servant", "servant", "servant", "merlin"];
+  const choices = { p0: { allocations: { servant: 1, merlin: 1 } }, p1: { allocations: { servant: 2 } },
+    p2: "merlin", p3: "merlin", p4: "merlin" };
+  const shuffled = [], results = {};
+  const result = avoidance.deal(players, cards, choices, copies => { shuffled.push([...copies]); return copies; }, {}, results);
+  assert.deepEqual(shuffled, [[0,1,2,3]]);
+  assert.deepEqual(result, ["servant","merlin","servant","servant","servant"]);
+  assert.equal(results.p0.spent, 2);
+  assert.equal(results.p0.items[0].drawnUncovered, true);
+
+  // Make every player's selection cover the same two slots. Exactly two
+  // hands must hit a covered card and two must draw an uncovered namesake.
+  for (const choice of ["servant", { allocations: { servant: 1 } }]) {
+    const requests = Object.fromEntries(players.map(p => [p.uid, choice]));
+    const outcomes = {};
+    const dealt = avoidance.deal(players, cards, requests, copies => copies, {}, outcomes);
+    const loyal = players.filter((_, i) => dealt[i] === "servant").map(p => outcomes[p.uid]);
+    assert.equal(loyal.filter(r => r.status === "ineffective").length, 2);
+    assert.equal(loyal.filter(r => r.status === "effective" && (r.items?.[0] || r).drawnUncovered).length, 2);
+  }
+});
+
+test("十人局用一张回避卡抽到剩余忠臣，实扣一张，无效局再退一张", async t => {
+  const a = await setup(t), tokens = await tokensFor(a, "physical", false), host = tokens[0], path = await a.room(tokens);
+  assert.equal((await a.cmd(path, host, "configure", { board: "classic-court", capacity: 10 })).status, 200);
+  for (let i = 6; i < 10; i++) {
+    tokens.push(await a.login("physical" + i));
+    assert.equal((await a.request(path + "/join", tokens[i], { name: "玩家" + i })).status, 200);
+  }
+  a.store.transaction(() => avoidance.grant(a.store, { scope: "all", expectedCount: 10, amount: 2 }));
+  // Six other players cover all four servants, leaving the host and three
+  // ordinary seats to receive servants. The host can always draw an uncovered one.
+  for (const token of tokens.slice(0, 7)) {
+    const allocations = { servant: token === host ? 1 : 2 };
+    assert.equal((await a.cmd(path, token, "avoidance", { allocations })).status, 200);
+  }
+  await a.ready(path, tokens);
+  assert.equal((await a.cmd(path, host, "start", { flexible: true })).status, 200);
+  const own = (await a.request(path + "/private", host)).data;
+  assert.equal(own.role, "亚瑟的忠臣");
+  assert.equal(own.avoidance.spent, 1);
+  assert.equal(own.avoidance.balance, 1);
+  const receipt = require("../miniprogram/avoidance").result(own.avoidance);
+  assert.deepEqual(receipt.lines, ["忠臣 · 抽到未覆盖的身份牌，扣 1 张"]);
+  assert.equal((await a.cmd(path, host, "finishTools", { winner: null })).status, 200);
+  const wallet = (await a.request("/api/me/avoidance", host)).data;
+  assert.equal(wallet.balance, 2);
+  assert.deepEqual(wallet.history.filter(h => ["spend","refund"].includes(h.source)).map(h => h.delta), [1,-1]);
+});
+
+test("双奥伯伦局保存组合、校验余额和上限、按局扣四张与幂等全额返还", async t => {
+  const a = await setup(t), tokens = await tokensFor(a), host = tokens[0], path = await a.room(tokens);
+  await a.cmd(path, host, "configure", { board: "classic-court", capacity: 12 });
+  for (let i = 6; i < 12; i++) {
+    tokens.push(await a.login("stack" + i));
+    assert.equal((await a.request(path + "/join", tokens[i], { name: "玩家" + i })).status, 200);
+  }
+  const set = fields => a.cmd(path, host, "avoidance", fields);
+  const plan = { servant: 3, oberon: 1 };
+  assert.equal((await set({ allocations: plan })).status, 400);
+  a.store.transaction(() => avoidance.grant(a.store, { scope: "player", uid: a.store.get(path.slice(-6)).host, amount: 4 }));
+  assert.equal((await set({ allocations: plan })).status, 200);
+  for (const bad of [{ servant: 4 }, { oberon: 2 }, { merlin: 2 }, { witch: 1 }, { merlin: 0 }, { merlin: 0.5 }, {}, [], null])
+    assert.equal((await set({ allocations: bad })).status, 400);
+  assert.equal((await set({ allocations: plan, role: null })).status, 400);
+  assert.equal((await set({ allocations: plan, faction: "good" })).status, 400);
+  assert.deepEqual((await a.request(path + "/avoidance", host)).data.selectedAllocations, plan);
+  assert.deepEqual((await a.request(path + "/avoidance", tokens[1])).data.selectedAllocations, {});
+  assert.equal((await a.request(path, host)).data.me.avoidance.selectedCount, 4);
+  await a.ready(path, tokens);
+  assert.equal((await a.cmd(path, host, "start", { flexible: true })).status, 200);
+  const own = (await a.request(path + "/private", host)).data.avoidance;
+  assert.equal(own.spent, 4);
+  assert.equal(own.balance, 1);
+  assert.deepEqual(own.items.map(r => r.roleName), ["亚瑟的忠臣","奥伯伦"]);
+  assert.equal((await a.request(path + "/private", tokens[1])).data.avoidance, null);
+  assert.equal((await a.cmd(path, host, "finishTools", { winner: null })).status, 200);
+  const ended = (await a.request(path, host)).data;
+  assert.deepEqual(ended.me.avoidance.refund, { amount: 4, cardType: "回避卡" });
+  assert.equal((await a.request(path, tokens[1])).data.me.avoidance.refund, undefined);
+  assert.equal((await a.cmd(path, host, "rematch")).status, 200);
+  const next = (await a.request(path + "/avoidance", host)).data;
+  assert.deepEqual(next.selectedAllocations, {});
+  assert.equal(next.balance, 5);
+  const history = (await a.request("/api/me/avoidance", host)).data.history;
+  assert.deepEqual(history.filter(h => ["spend","refund"].includes(h.source)).map(h => h.delta), [4, -4]);
+});
+
+test("多人选择冲突逐角色扣卡，跨房间余额不足时整组免扣", async t => {
+  const a = await setup(t), tokens = await tokensFor(a);
+  a.store.transaction(() => avoidance.grant(a.store, { scope: "all", expectedCount: tokens.length, amount: 1 }));
+  const first = await a.room(tokens), second = await a.room(tokens);
+  const plan = { allocations: { merlin: 1, assassin: 1 } };
+  for (const path of [first, second]) {
+    for (const token of tokens) assert.equal((await a.cmd(path, token, "avoidance", plan)).status, 200);
+    await a.ready(path, tokens);
+  }
+  await a.cmd(first, tokens[0], "start", { flexible: true });
+  await a.cmd(second, tokens[0], "start", { flexible: true });
+  let partial = 0;
+  for (const token of tokens) {
+    const identity = (await a.request(first + "/private", token)).data;
+    const hit = ["梅林", "刺客"].includes(identity.role);
+    if (hit) partial++;
+    assert.equal(identity.avoidance.spent, hit ? 1 : 2);
+    assert.equal(identity.avoidance.balance, hit ? 1 : 0);
+    const unavailable = (await a.request(second + "/private", token)).data.avoidance;
+    assert.equal(unavailable.spent, 0);
+    assert.equal(unavailable.status, "unavailable");
+    assert.ok(unavailable.items.every(item => item.status === "unavailable"));
+  }
+  assert.equal(partial, 2);
+  await a.cmd(first, tokens[0], "finishTools", { winner: null });
+  for (const token of tokens) assert.equal((await a.request("/api/me/avoidance", token)).data.balance, 2);
 });

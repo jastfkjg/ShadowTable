@@ -10,6 +10,7 @@ const library = ["fun-copy.js", "badges.js", "monthly-report.js", "poster-canvas
 const urls = Object.fromEntries(avatars.map(item => ["/api/avatars/" + item.hash, "/miniprogram" + item.path]));
 const { catalogue, usesServerArt } = require("../miniprogram/badges");
 for (const badge of catalogue.filter(usesServerArt)) urls[badge.imageUrl] = "/server/web/assets/" + path.basename(badge.imageUrl);
+urls["/assets/monthly-report-background.jpg"] = "/miniprogram/pages/share/assets/monthly-report-background.jpg";
 urls[renderer.BACKGROUND_PATH] = "/miniprogram" + renderer.BACKGROUND_PATH;
 const placeholder = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 function homeData(response) {

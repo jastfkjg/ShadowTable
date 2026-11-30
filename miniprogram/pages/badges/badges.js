@@ -1,7 +1,7 @@
 const { measureBadgeDetail } = require("./detail-layout");
 const dialog = require("../../dialog");
 const api = require('../../api');
-const { categories, presentCollection, rules } = require('../../badges');
+const { categories, presentCollection, badgePickerDetails, rules } = require('../../badges');
 const { initialBadgeManager, badgeManagerMethods } = require('./badge-manager');
 const { backToMe } = require('../../profile');
 Page({
@@ -15,9 +15,10 @@ Page({
   onHide() {
     this.alive = false;
     this.badgeManagerSequence++;
+    clearTimeout(this.badgePlacedTimer);
     this.setData({ selectedBadge: null, badgeDetailHeight: 0, badgePicker: '', badgePickerChoice: null, badgePlaced: null, badgeManagerSaving: false });
   },
-  onUnload() { this.alive = false; this.badgeManagerSequence++; },
+  onUnload() { this.alive = false; this.badgeManagerSequence++; clearTimeout(this.badgePlacedTimer); },
   onResize() { if (this.data.badgePicker) this.measureBadgePicker(); else this.measureBadgeDetail(); },
   async onPullDownRefresh() {
     try {
@@ -49,13 +50,17 @@ Page({
     const { badgeCollection, badgeManagerSaving, badgeManagerLoading } = this.data;
     const badgePickerSlot = Number(e.currentTarget.dataset.slot);
     if (badgeManagerSaving || badgeManagerLoading || !badgeCollection?.slots[badgePickerSlot]?.empty) return;
-    this.setData({ badgePicker: 'add', badgePickerSlot, badgePickerChoice: null, badgePickerHeight: 0 }, () => this.measureBadgePicker());
+    this.startBadgePicker('add', badgePickerSlot);
   },
   openBadgeReplacement() {
     const { selectedBadge, badgeCollection, badgeManagerSaving, badgeManagerLoading } = this.data;
-    if (badgeManagerSaving || badgeManagerLoading || !badgeCollection || !selectedBadge?.owned || selectedBadge.equipped ||
-        badgeCollection.equippedCount < badgeCollection.maxEquipped) return;
-    this.setData({ badgePicker: 'replace', badgePickerChoice: null, badgePickerHeight: 0 }, () => this.measureBadgePicker());
+    if (badgeManagerSaving || badgeManagerLoading || !selectedBadge?.owned || !badgeCollection?.availableBadges.length) return;
+    if (!selectedBadge.equipped && badgeCollection.equippedCount < badgeCollection.maxEquipped) return;
+    this.startBadgePicker(selectedBadge.equipped ? 'replace-equipped' : 'replace');
+  },
+  startBadgePicker(badgePicker, badgePickerSlot = null) {
+    const pickerDetails = badgePickerDetails(badgePicker, this.data.selectedBadge, null);
+    this.setData({ badgePicker, badgePickerSlot, pickerDetails, badgePickerChoice: null, badgePickerHeight: 0 }, () => this.measureBadgePicker());
   },
   measureBadgePicker() {
     const { badgePicker, badgePickerChoice } = this.data;
@@ -73,16 +78,16 @@ Page({
   chooseBadgePickerItem(e) {
     const { badgePicker, badgeCollection, badgeManagerSaving, badgeManagerLoading } = this.data;
     if (!badgePicker || !badgeCollection || badgeManagerSaving || badgeManagerLoading) return;
-    const choices = badgePicker === 'add' ? badgeCollection.availableBadges : badgeCollection.equippedBadges;
+    const choices = badgePicker === 'replace' ? badgeCollection.equippedBadges : badgeCollection.availableBadges;
     const badgePickerChoice = choices.find(badge => badge.id === e.currentTarget.dataset.id);
-    if (badgePickerChoice) this.setData({ badgePickerChoice }, () => this.measureBadgePicker());
+    if (badgePickerChoice) this.setData({ badgePickerChoice, pickerDetails: badgePickerDetails(badgePicker, this.data.selectedBadge, badgePickerChoice) }, () => this.measureBadgePicker());
   },
   confirmBadgePicker() {
-    const { badgePicker, badgePickerChoice, badgePickerSlot, selectedBadge } = this.data;
+    const { badgePicker, badgePickerChoice, badgePickerSlot, pickerDetails } = this.data;
     if (!badgePicker || !badgePickerChoice) return;
     const dataset = badgePicker === 'add'
       ? { id: badgePickerChoice.id, slotIndex: badgePickerSlot }
-      : { id: selectedBadge.id, replaceId: badgePickerChoice.id };
+      : { id: pickerDetails.incoming.id, replaceId: pickerDetails.outgoing.id };
     return this.toggleOwnedBadge({ currentTarget: { dataset } });
   },
   closeBadgePicker() {

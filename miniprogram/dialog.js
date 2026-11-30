@@ -14,6 +14,7 @@ function present(options = {}) {
   const questLines = options.variant === "quest-settlement" ? (options.content || "").split("\n") : [];
   return {
     ...(["room-confirm", "about"].includes(options.variant) ? { variant: options.variant, emphasis: emphasisAt >= 0 ? options.emphasis : "", contentBefore: emphasisAt >= 0 ? options.content.slice(0, emphasisAt) : "", contentAfter: emphasisAt >= 0 ? options.content.slice(emphasisAt + options.emphasis.length) : "" } : {}),
+    ...(options.variant === "deal-confirm" ? { variant: options.variant, deal: options.deal } : {}),
     ...(options.variant === "about" ? { subtitle: options.subtitle || "" } : {}),
     ...(options.variant === 'badge-awards' ? { variant: 'badge-awards', awards: options.awards } : {}),
     ...(options.variant === "fun-record" ? { variant: options.variant, info: options.info } : {}),

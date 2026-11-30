@@ -4,8 +4,8 @@
   else root.shadowtableBadgeRanks = factory(root.shadowtableBadges);
 })(typeof window === "object" ? window : this, function (badges) {
   const types = {
-    honor: { label: "荣誉徽章", badgeId: "october_2026_crown" },
-    fun: { label: "趣味徽章", badgeId: "good_shield" },
+    honor: { label: "荣誉徽章", badgeId: "october_2026_crown", icon: "/assets/monthly-shield.svg", leaderTitle: "荣誉榜首" },
+    fun: { label: "趣味徽章", badgeId: "good_shield", icon: "/assets/badge-category-mask.svg", leaderTitle: "趣味榜首" },
   };
   const scoreLabels = { "次": "达成次数", "局": "局数", "分": "积分" };
   function create(
@@ -38,10 +38,7 @@
     const state = {
       lookup, badgeId, badge: lookup && badgeId ? lookupBadge(badgeId) : null, query: "", matches: [],
       countLabel: "当前持有",
-      choices: Object.entries(types).map(([kind, type]) => {
-        const badge = badges.presentPlayerBadge({ id: type.badgeId }, assetUrl);
-        return { kind, title: type.label + "榜", art: badge.imageUrl, artStyle: badge.artStyle };
-      }),
+      choices: Object.entries(types).map(([kind, type]) => ({ kind, title: type.label + "榜", icon: type.icon })),
     };
     function patch(values) {
       Object.assign(state, values);
@@ -53,6 +50,8 @@
         kind: category,
         player: id,
         label: type.label,
+        leaderTitle: type.leaderTitle,
+        leaderArt: badges.presentPlayerBadge({ id: type.badgeId }, assetUrl).imageUrl,
         board: null,
         detail: null,
         selectedBadge: null,
@@ -118,7 +117,7 @@
                 showRank: !value.holdersOnly || rows.some(row => row.rank != null),
                 countBars,
                 valueLabel: state.badge?.valueLabel || scoreLabels[unit] || "成绩",
-              } : {}),
+              } : { soloLeader: rows[0]?.rank === 1 && rows[1]?.rank !== 1 }),
               ...(value.me ? { me: present(value.me) } : {}),
             },
           });

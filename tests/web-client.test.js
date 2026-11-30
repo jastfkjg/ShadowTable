@@ -2574,6 +2574,35 @@ test('网页满额替换先选择再确认，返回详情取消选择，保存�
   assert.equal(c.state.badgePicker, '');
 });
 
+test('网页名片上的月榜纪念徽章可原位替换，选项只含未佩戴的已拥有徽章', async () => {
+  const outgoing = 'monthly_points_2026-10_1', incoming = 'october_2026_book';
+  const periodStart = 1, writes = [];
+  const collection = { periodStart, version: 1, badges: [
+    { id: outgoing, equipped: true, slotIndex: 1 }, { id: incoming, equipped: false },
+  ] };
+  const c = client(async (_, options) => {
+    writes.push(JSON.parse(options.body));
+    return response({ ...collection, version: 2, badges: [{ id: incoming, equipped: true, slotIndex: 1 }, { id: outgoing, equipped: false }] });
+  });
+  Object.assign(c.state, { page: 'badges', badgeCollection: collection });
+  c.ACTIONS.showBadgeDetail({ dataset: { id: outgoing, slot: '1' } });
+  assert.match(c.viewBadgeManager(), /data-action="openBadgeReplacement">替换徽章/);
+  c.ACTIONS.openBadgeReplacement();
+  assert.match(c.viewBadgeManager(), /选择要佩戴到位置 2 的徽章/);
+  assert.equal((c.viewBadgeManager().match(/data-action="chooseBadgePickerItem"/g) || []).length, 1);
+  c.ACTIONS.chooseBadgePickerItem({ dataset: { id: outgoing } });
+  await c.ACTIONS.confirmBadgePicker();
+  assert.equal(writes.length, 0);
+  c.ACTIONS.chooseBadgePickerItem({ dataset: { id: incoming } });
+  assert.match(c.viewBadgeManager(), /换上<\/span><span class="badge-swap-name">内测纪念册/);
+  await c.ACTIONS.confirmBadgePicker();
+  assert.deepEqual(writes, [{ id: incoming, equipped: true, replaceId: outgoing, version: 1, periodStart }]);
+  assert.match(c.viewBadgeManager(), /内测纪念册已佩戴到名片位置 2/);
+  assert.equal(c.scheduledDelay(), 2500);
+  c.scheduled()();
+  assert.doesNotMatch(c.viewBadgeManager(), /badge-slot is-updated|已佩戴到名片位置/);
+});
+
 test('网页空位选择用徽章网格，确认前不提交并保留目标位置', async () => {
   const collection = { periodStart: 1, version: 1, badges: [
     { id: 'games', equipped: true, slotIndex: 0 },
@@ -2606,22 +2635,25 @@ test('网页空位选择用徽章网格，确认前不提交并保留目标位�
   assert.equal(c.state.badgePicker, '');
 });
 
-test('网页版回避卡单选、确认、只读和私密结果遮盖，与小程序规则一致', async () => {
-  const value = { code: '123456', stage: 1, phase: 'lobby', balance: 1, selected: null, editable: true,
-    options: [{ id: 'merlin', name: '梅林', faction: 'good', count: 1, portrait: '/assets/roles/merlin.png' }] };
+test('网页版角色回避分别分配和确认，切换角色保留草稿，身份结果仅本人揭示', async () => {
+  const value = { code: '123456', stage: 1, phase: 'lobby', balance: 2, selectedAllocations: { merlin: 1 }, editable: true,
+    options: [{ id: 'merlin', name: '梅林', faction: 'good', count: 1, portrait: '/assets/roles/merlin.png' },
+      { id: 'servant', name: '忠臣', faction: 'good', count: 5, perCard: 2, maxCards: 3, portrait: '/assets/roles/servant.png' }] };
   const c = client(async () => response(value)); c.state.page = 'table';
-  c.state.room = { code: '123456', stage: 1, phase: 'lobby', me: { seat: 1, ready: true, avoidance: { balance: 1 } } };
+  c.state.room = { code: '123456', stage: 1, phase: 'lobby', me: { seat: 1, ready: true, avoidance: { balance: 2 } } };
   try {
-    await c.ACTIONS.openAvoidance(); assert.equal(c.state.avoidanceOpen, true);
-    c.ACTIONS.chooseAvoidance({ dataset: { id: 'merlin' } });
-    assert.equal(c.state.avoidanceDraft, 'merlin');
+    await c.ACTIONS.openAvoidance();
+    assert.match(c.viewAvoidance(), />取消本局回避<\/button>/);
+    c.ACTIONS.chooseAvoidance({ dataset: { id: 'servant' } });
+    assert.equal(c.state.avoidance.total, 1);
+    c.ACTIONS.setAvoidanceAmount({ dataset: { count: '1' } });
+    c.ACTIONS.setAvoidanceAmount({ dataset: { count: '3' } });
+    assert.match(c.viewAvoidance(), /保存选择　\|　2 张/);
+    assert.match(c.viewAvoidance(), /仍有 3 张可能抽到/);
+    c.ACTIONS.switchCardTab({ dataset: { tab: 'faction' } });
+    c.ACTIONS.switchCardTab({ dataset: { tab: 'avoidance' } });
+    assert.deepEqual({ ...c.state.avoidance.amounts }, { merlin: 1, servant: 1 });
     assert.equal(c.state.room.me.ready, true);
-    assert.match(c.viewAvoidance(), /aria-pressed="true"/); assert.match(c.viewAvoidance(), />避开梅林<\/button>/);
-    c.state.avoidance.selected = 'merlin';
-    assert.match(c.viewAvoidance(), />不避开了（不扣卡）<\/button>/); assert.doesNotMatch(c.viewAvoidance(), /data-action="saveAvoidance"/);
-    c.state.avoidance.options.push({ id: 'percival', name: '派西维尔', faction: 'good', count: 1, portrait: '/assets/roles/percival.png' });
-    c.ACTIONS.chooseAvoidance({ dataset: { id: 'percival' } });
-    assert.match(c.viewAvoidance(), />改成避开派西维尔<\/button>/); assert.doesNotMatch(c.viewAvoidance(), /data-action="cancelAvoidance"/);
     c.ACTIONS.closeAvoidance(); assert.equal(c.state.avoidance, null); assert.equal(c.state.avoidanceDraft, '');
     c.state.dealtIdentityDialog = true; c.state.dealtIdentitySecret = null;
     assert.doesNotMatch(c.viewDealtIdentity(), /已回避/);
@@ -2969,4 +3001,25 @@ test('网页混沌计分表单要求离线结果，核对后提交盗贼胜负�
   await c.ACTIONS.saveResult();
   assert.deepEqual(writes[0].boardChoices,{thieves:'win',trickster:'mixed'});
   assert.equal(writes[0].scoreTarget,1);
+});
+
+test("网页房主从通过的投票打开任务并修改队员，旧阶段的入口失效", async () => {
+  const room = dealtWebRoom({ stage: "passed", phase: "tools", canUseTools: true,
+    history: [{ kind: "toolVote", approved: true, team: [1, 3] }],
+    players: [1, 2, 3].map(seat => ({ seat, name: "玩家" + seat })), team: [] });
+  const c = client();
+  c.state.room = room;
+  const open = voteStage => c.ACTIONS.openTool({ dataset: { kind: "quest", voteStage } });
+  open("older");
+  assert.equal(c.state.toolType, "");
+  open("passed");
+  assert.deepEqual(Array.from(c.state.toolSeats), [1, 3]);
+  c.ACTIONS.toggleToolSeat({ dataset: { seat: "2" } });
+  c.ACTIONS.pickToolThreshold({ dataset: { value: "2" } });
+  assert.equal(c.state.toolThreshold, 2);
+  assert.deepEqual(Array.from(c.state.toolSeats), [1, 3, 2]);
+  room.stage = "another";
+  await c.ACTIONS.launchTool();
+  assert.equal(c.state.toolType, "");
+  assert.match(c.state.error, /阶段已变化/);
 });

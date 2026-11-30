@@ -184,6 +184,18 @@
     '趣味徽章': '/assets/badge-category-mask.svg',
   };
   const categories = Object.keys(categoryIcons);
+  const PLACEMENT_NOTICE_MS = 2500;
+  function badgePickerDetails(mode, badge, choice) {
+    if (mode === 'add') return { title: '选择徽章', confirmLabel: choice ? '佩戴' + choice.title : '确认佩戴' };
+    const choosingIncoming = mode === 'replace-equipped';
+    const outgoing = choosingIncoming ? badge : choice;
+    return {
+      title: choosingIncoming ? '替换徽章' : '替换佩戴',
+      hint: choosingIncoming ? '选择要佩戴到位置 ' + (badge.slotIndex + 1) + ' 的徽章' : '选择要换下的名片徽章',
+      outgoing, incoming: choosingIncoming ? choice : badge,
+      confirmLabel: choice ? '确认替换 · 位置 ' + (outgoing.slotIndex + 1) : '确认替换',
+    };
+  }
   function presentCollection(value, filter = 'all', assetUrl = path => path, category = categories[0]) {
     const owned = new Map((value.badges || []).map(b => [b.id, b]));
     const placements = Array.from(owned.keys(), monthlyAward).filter(Boolean);
@@ -211,8 +223,8 @@
       slots: Array.from({ length: MAX_EQUIPPED }, (_, i) => equipped.find(b => b.slotIndex === i) || { id: 'empty-' + i, empty: true, slotIndex: i }),
       ownedCount: badges.length, totalCount: items.length, unownedCount: items.length - badges.length,
       equippedCount: equipped.length, maxEquipped: MAX_EQUIPPED,
-      equipmentNote: equipped.length ? '展示在玩家名片上，点徽章可查看或摘下' : '佩戴后的徽章会展示在玩家名片上',
+      equipmentNote: !equipped.length ? '佩戴后的徽章会展示在玩家名片上' : badges.length > equipped.length ? '点徽章可查看、替换或摘下' : '展示在玩家名片上，点徽章可查看或摘下',
       monthLabel: month.getUTCFullYear() + '年' + String(month.getUTCMonth() + 1).padStart(2, '0') + '月' };
   }
-  return { badgeCriteria, playerCollectionPath, presentPlayerCollection, catalogue, categories, rules, MAX_EQUIPPED, versionedArtPath, usesServerArt, rankedBadge, badgeImageUrl, badgeArtStyle, presentPlayerBadge, presentCollection, awardDefinition, monthlyAward };
+  return { badgeCriteria, playerCollectionPath, presentPlayerCollection, catalogue, categories, rules, MAX_EQUIPPED, PLACEMENT_NOTICE_MS, badgePickerDetails, versionedArtPath, usesServerArt, rankedBadge, badgeImageUrl, badgeArtStyle, presentPlayerBadge, presentCollection, awardDefinition, monthlyAward };
 });

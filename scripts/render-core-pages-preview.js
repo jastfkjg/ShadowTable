@@ -427,13 +427,13 @@ thirteen.players.forEach(p=>p.ready=true);tableFixtures.run(thirteen,'start',{fl
 const thirteenPage=createTable();thirteenPage.data=tableScene(thirteen,'host');thirteenPage.setData=(v,callback)=>{Object.assign(thirteenPage.data,v);callback?.();};thirteenPage.openTool({currentTarget:{dataset:{kind:'quest'}}});tableScenes['host-thirteen']=thirteenPage.data;
 tableScenes['player-card-empty']={...tablePlaying,playerCard:playerSample,playerCardStats:{scoreTotal:0,rateLabel:'—',rateValue:'—',total:0,wins:0,byFaction:[]}};
 const avoidancePresentation = require('../miniprogram/avoidance');
-const avoidanceOptions = require('../server/engine').avoidanceOptions(tableReadySource).map(o => ({ ...o, portrait: portrait(o.name,o.faction).portrait }));
-const avoidanceDraft = { ...tableReady, avoidanceOpen: true, avoidanceLoading: false,
-  avoidance: { balance: 1, selected: null, editable: true, options: avoidanceOptions }, avoidanceDraft:'merlin',avoidanceDraftName:'梅林',
-  avoidanceGroups:avoidancePresentation.groups(avoidanceOptions,'merlin') };
-tableScenes['avoidance-select'] = avoidanceDraft;
-tableScenes['avoidance-loading'] = { ...avoidanceDraft, avoidanceLoading: true, avoidance: { balance: 1 }, avoidanceGroups: [], avoidanceDraft:'', avoidanceDraftName:'' };
-tableScenes['avoidance-empty'] = { ...avoidanceDraft, avoidance: { ...avoidanceDraft.avoidance, balance: 0 }, avoidanceDraft:'',avoidanceDraftName:'',avoidanceGroups:avoidancePresentation.groups(avoidanceOptions,null) };
+const cardRoom = newRoom('201375','host','子龙','classic-court',12);
+const cardOptions = require('../server/engine').avoidanceOptions(cardRoom).map(o => ({ ...o, portrait: portrait(o.name,o.faction).portrait }));
+const cardValue = { capacity: 12, balance: 5, factionBalance: 1, editable: true, options: cardOptions };
+const cardScene = { ...tableScene(cardRoom, 'host'), avoidanceOpen: true };
+tableScenes['avoidance-select'] = { ...cardScene, ...avoidancePresentation.panel(cardValue,'avoidance',undefined,{ servant:1, oberon:1 },'servant') };
+tableScenes['avoidance-loading'] = { ...cardScene, avoidanceLoading: true, avoidance: { balance: 5 } };
+tableScenes['avoidance-empty'] = { ...cardScene, ...avoidancePresentation.panel({ ...cardValue, balance: 0 },'avoidance') };
 tableScenes['avoidance-effective'] = { ...tablePlaying, dealtIdentityDialog:true, dealtIdentitySecret:{...privateData,avoidance:avoidancePresentation.result({status:'effective',roleName:'梅林'})} };
 tableScenes['avoidance-ineffective'] = { ...tablePlaying, dealtIdentityDialog:true, dealtIdentitySecret:{...privateData,avoidance:avoidancePresentation.result({status:'ineffective',roleName:privateData.role})} };
 // Project the same native four-rectangle fit used by the controller.

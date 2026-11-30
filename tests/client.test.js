@@ -947,6 +947,8 @@ test("11人红蓝兰斯经HTTP发牌和转换，只有两名兰斯收到私密�
     const refresh = () => Promise.all(players.map(player => player.refresh()));
     await refresh();
     for (const player of players) await cmd(player, "ready", { ready: true });
+    await host.refresh();
+    assert.equal(host.data.canStart, true);
     await host.start(); await settle(host); await refresh();
     const cards = [];
     for (const player of players) {
@@ -1245,6 +1247,8 @@ test("小程序经HTTP发身份后自由发起任务、投票、刀梅林，并�
     const refresh = () => Promise.all(ps.map((p) => p.refresh()));
     await refresh();
     for (const p of ps) await cmd(p, "ready", { ready: true });
+    await host.refresh();
+    assert.equal(host.data.canStart, true);
     await host.start();
     await settle(host);
     await refresh();
@@ -1489,6 +1493,8 @@ test("十二骑士手机端经HTTP同时提交技能、结算复活并进入下�
     const refresh = () => Promise.all(ps.map((p) => p.refresh()));
     await refresh();
     for (const p of ps) await cmd(p, "ready", { ready: true });
+    await host.refresh();
+    assert.equal(host.data.canStart, true);
     await host.start();
     await settle(host);
     await refresh();
@@ -2639,7 +2645,9 @@ test('回避角色先本地选择再确认，关闭和切后台清空私密草�
   p.chooseAvoidance({ currentTarget: { dataset: { id: 'merlin' } } });
   assert.equal(p.data.avoidanceDraft, 'merlin'); assert.equal(commands.length, 0);
   assert.equal(p.data.room.me.ready, true);
-  p.saveAvoidance(); assert.deepEqual(JSON.parse(JSON.stringify(commands)), [['avoidance', { role: 'merlin' }, 'avoidance']]);
+  p.saveAvoidance(); assert.equal(commands.length, 0);
+  p.setAvoidanceAmount({ currentTarget: { dataset: { count: '1' } } });
+  p.saveAvoidance(); assert.deepEqual(JSON.parse(JSON.stringify(commands)), [['avoidance', { allocations: { merlin: 1 } }, 'avoidance']]);
   p.mask(); assert.equal(p.data.avoidance, null); assert.equal(p.data.avoidanceDraft, '');
   const delayed = page({ request: () => new Promise(r => resolve = r) }); delayed.roomCode = '123456'; delayed.data.room = p.data.room;
   const loading = delayed.openAvoidance(); delayed.onHide(); resolve(value); await loading;
@@ -2764,4 +2772,79 @@ test('小程序内奸计分表单提交带刀方与房主确认的独赢条件',
   await p.saveResult();
   assert.deepEqual({...sent.boardChoices},{knife:'traitor',blueSolo:'yes'});
   assert.equal(sent.scoreTarget,1);
+});
+
+test("沿用刚通过的队伍只预选座号，任务按房主最后的选择发起", async () => {
+  const p = page({});
+  const picks = [1, 3, 5, 7];
+  const vote = { kind: "toolVote", approved: true, team: picks };
+  const room = dealtRoom({ stage: "vote-end", canUseTools: true, history: [vote],
+    players: Array.from({ length: 8 }, (_, i) => ({ seat: i + 1, alive: true })) });
+  p.data.room = room;
+  const sent = [];
+  p.cmd = (kind, body) => sent.push({ kind, body });
+  const tap = dataset => ({ currentTarget: { dataset } });
+  const reuse = () => p.openTool(tap({ kind: "quest", voteStage: "vote-end" }));
+  reuse();
+  assert.deepEqual(Array.from(p.data.toolSeats), picks);
+  assert.equal(sent.length, 0);
+  p.toggleToolSeat(tap({ seat: 3 }));
+  p.toggleToolSeat(tap({ seat: 2 }));
+  p.pickToolThreshold(tap({ value: 2 }));
+  await p.launchTool();
+  assert.deepEqual(Array.from(sent[0].body.team), [1, 5, 7, 2]);
+  assert.equal(sent[0].body.threshold, 2);
+  assert.deepEqual(vote.team, picks);
+  p.openTool(tap({ kind: "quest" }));
+  assert.equal(p.data.toolSeats.length, 0);
+  p.closeTool();
+  reuse();
+  room.stage = "skill-round";
+  await p.launchTool();
+  assert.equal(sent.length, 1);
+  assert.equal(p.data.toolType, "");
+  reuse();
+  assert.equal(p.data.toolType, "");
+  const { reusableQuestTeam } = require("../miniprogram/room-sheet-presentation");
+  for (const patch of [
+    { history: [{ ...vote, approved: false }] }, { history: [{ ...vote, team: [] }] },
+    { history: [vote, { kind: "skillResult" }] }, { history: [vote, { kind: "toolCanceled" }] },
+    { hasActiveOperation: true }, { canUseTools: false }, { result: {} },
+    { players: room.players.filter(p => p.seat !== 3) },
+    { players: room.players.map(p => ({ ...p, alive: p.seat !== 5 })) },
+  ]) assert.deepEqual(reusableQuestTeam({ ...room, ...patch }), []);
+});
+
+test("发牌前核对实际设置，返回调整、离开和设置变化均不发牌", async () => {
+  const p = page({});
+  const room = { code: "123456", stage: "ready", phase: "lobby", boardName: "十二骑士", capacity: 12,
+    players: Array.from({ length: 12 }, () => ({ ready: true })), me: { isHost: true },
+    fairyEnabled: true, scoreSettings: { enabled: true }, badgeSettings: { enabled: false } };
+  p.data.room = room;
+  const commands = [], prompts = [];
+  let choice = false, adjust = 0;
+  p.cmd = (...args) => commands.push(args);
+  p.toggleRoomSettings = () => adjust++;
+  p.confirm = async (...args) => { prompts.push(args); return choice; };
+  await p.start();
+  const [title, , primary, options] = prompts[0];
+  assert.equal(title, "给 12 位玩家发牌？");
+  assert.equal(primary, "确认发牌");
+  assert.deepEqual(options.deal.facts.map(f => f.enabled), [true, true, false]);
+  assert.equal(adjust, 0);
+  choice = "adjustDeal";
+  await p.start();
+  assert.equal(adjust, 1);
+  p.confirm = async () => { room.badgeSettings.enabled = true; return true; };
+  await p.start();
+  assert.match(p.data.error, /重新核对/);
+  assert.equal(commands.length, 0);
+  p.confirm = async () => true;
+  await p.start();
+  assert.equal(commands.length, 1);
+  assert.equal(commands[0][0], "start");
+  assert.equal(commands[0][1].flexible, true);
+  room.players[1].ready = false;
+  await p.start();
+  assert.equal(commands.length, 1);
 });

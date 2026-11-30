@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" fill="none" stroke="#c5a76d" stroke-width=".65">
+  <circle cx="90" cy="90" r="77"/>
+  <circle cx="90" cy="90" r="71.5" stroke-width="3" stroke-dasharray=".65 5.59"/>
+  <circle cx="90" cy="90" r="69.5" stroke-width="7" stroke-dasharray=".65 35.74"/>
+  <circle cx="90" cy="90" r="65"/>
+  <circle cx="90" cy="90" r="53"/>
+  <path d="m90 4 4 5-4 5-4-5z m0 162 3 5-3 5-3-5z M4 90l5-3 5 3-5 3z m162 0 5-3 5 3-5 3z"/>
+</svg>

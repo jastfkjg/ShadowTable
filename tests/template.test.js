@@ -57,28 +57,48 @@ test("我的资料行独立导航到资料和人格页，并按进度显示简�
   assert.equal(fallback.attr.ariaLabel, "奥伯伦 · 孤影观察者");
   assert.doesNotMatch(fallback.attr.class, /me-personality-compact/);
 });
+test('旧接口只返回角色牌数时，忠臣仍按每张卡两张身份牌分档', () => {
+  const cards = require('../miniprogram/avoidance');
+  const room = { phase: 'lobby', capacity: 10, players: [], team: [], history: [], me: { seat: 1 } };
+  const value = { balance: 3, editable: true, options: [
+    { id: 'servant', name: '亚瑟的忠臣', faction: 'good', count: 4, portrait: '/assets/roles/servant.png' },
+  ] };
+  const opened = cards.panel(value, 'avoidance');
+  const one = cards.setAmount(opened.avoidance, 1);
+  const screen = renderTable({ ...base, room, avoidanceOpen: true, ...one });
+  assert.match(JSON.stringify(screen), /每张回避卡可回避 2 张忠臣/);
+  assert.match(JSON.stringify(screen), /计划回避 2 \/ 4 张/);
+  assert.match(JSON.stringify(screen), /仍有 2 张可能抽到/);
+  assert.deepEqual(one.avoidance.detail.levels.map(level => level.n), [0, 1, 2]);
+  const two = cards.setAmount(one.avoidance, 2);
+  assert.equal(two.avoidance.detail.covered, 4);
+  assert.deepEqual(cards.saveChoice(two.avoidance), { allocations: { servant: 2 } });
+  assert.equal(cards.setAmount(two.avoidance, 3), null);
+});
 test('已准备仍能选择回避，无卡提示优先；发牌后隐藏入口', () => {
   const room = { code: '123456', phase: 'lobby', capacity: 6, players: [], team: [], history: [], me: { seat: 1, ready: true, avoidance: { balance: 1 } } };
-  const data = { ...base, room, avoidanceOpen: true, avoidanceLoading: false,
-    avoidance: { balance: 1, editable: true }, avoidanceDraft: 'merlin', avoidanceDraftName: '梅林',
-    avoidanceGroups: [{ faction: 'good', label: '好人阵营', entries: [{ id: 'merlin', name: '梅林', portrait: '/assets/roles/merlin.png', selected: true }] }] };
-  const tree = renderTable(data);
+  const cards = require('../miniprogram/avoidance');
+  const value = { balance: 2, editable: true, options: [
+    { id: 'servant', name: '亚瑟的忠臣', faction: 'good', count: 4, perCard: 2, maxCards: 2, portrait: '/assets/roles/servant.png' },
+    { id: 'merlin', name: '梅林', faction: 'good', count: 1, perCard: 1, maxCards: 1, portrait: '/assets/roles/merlin.png' },
+  ] };
+  const data = { ...base, room, avoidanceOpen: true, avoidanceLoading: false };
+  const panel = cards.panel(value);
+  const tree = renderTable({ ...data, ...panel });
   assert.equal(byHandler(tree, 'chooseAvoidance').attr.disabled, false);
-  assert.equal(byHandler(tree, 'saveAvoidance').attr.disabled, false);
+  assert.equal(byHandler(tree, 'saveAvoidance').attr.disabled, true);
   const actionRow = nodes(tree).find(n => n.attr?.class === 'lobby-action-inner');
   assert.equal(actionRow.children[0].attr.bindtap, 'openAvoidance');
   assert.ok(byHandler(actionRow, 'ready'));
   assert.equal(nodes(tree).some(n => n.attr?.class === 'lobby-action-meta'), false);
-  assert.deepEqual(Array.from(byHandler(tree, 'saveAvoidance').children), ['避开梅林']);
-  const saved = { ...data, avoidance: { ...data.avoidance, selected: 'merlin' } };
-  const unchanged = renderTable(saved);
-  assert.deepEqual(Array.from(byHandler(unchanged, 'cancelAvoidance').children), ['不避开了（不扣卡）']);
-  assert.equal(byHandler(unchanged, 'saveAvoidance'), undefined);
-  const modified = renderTable({ ...saved, avoidanceDraft: 'percival', avoidanceDraftName: '派西维尔' });
-  assert.deepEqual(Array.from(byHandler(modified, 'saveAvoidance').children), ['改成避开派西维尔']);
-  assert.equal(byHandler(modified, 'cancelAvoidance'), undefined);
-  assert.equal(byHandler(renderTable({ ...data, avoidanceDraft: '', avoidanceDraftName: '' }), 'saveAvoidance').attr.disabled, true);
-  const empty = renderTable({ ...data, avoidance: { balance: 0, editable: false } });
+  const allocated = renderTable({ ...data, ...cards.setAmount(panel.avoidance, 1) });
+  assert.match(JSON.stringify(allocated), /计划回避 2 \/ 4 张/);
+  assert.match(JSON.stringify(allocated), /仍有 2 张可能抽到/);
+  assert.equal(byHandler(allocated, 'saveAvoidance').attr.disabled, false);
+  const saved = renderTable({ ...data, ...cards.panel({ ...value, selectedAllocations: { servant: 1, merlin: 1 } }) });
+  assert.equal(byHandler(saved, 'cancelAvoidance').children.join(''), '取消本局回避');
+  assert.equal(byHandler(saved, 'saveAvoidance'), undefined);
+  const empty = renderTable({ ...data, ...cards.panel({ ...value, balance: 0, editable: false }) });
   const note = nodes(empty).find(n => n.attr?.class === 'avoidance-note');
   assert.deepEqual(Array.from(note.children), ['暂无回避卡']);
   assert.equal(byHandler(empty, 'chooseAvoidance').attr.disabled, true);
@@ -2387,6 +2407,10 @@ test('徽章收藏通过佩戴位进入详情摘下徽章，详情保留获取�
   assert.doesNotMatch(text,/常驻牌桌|按北京时间本月|摘下后仍保留/);
   assert.match(byHandler(detail,'toggleOwnedBadge').attr.class,/secondary/);
   assert.match(text,/摘下徽章/);
+  assert.equal(byHandler(detail, 'openBadgeReplacement'), undefined);
+  const withSpare = presentCollection({ badges: [{ id: 'games', equipped: true }, { id: 'points' }] });
+  const equippedDetail = render({ ...data, badgeCollection: withSpare, selectedBadge: withSpare.slots[0] });
+  assert.deepEqual(byHandler(equippedDetail, 'openBadgeReplacement').children.join(''), '替换徽章');
   const locked=render({...data,selectedBadge:badgeCollection.items.find(b=>!b.owned)});
   assert.equal(byHandler(locked,'toggleOwnedBadge'),undefined);
   const permanent=render({...data,selectedBadge:badgeCollection.items.find(b=>b.id==='october_2026_book')});
@@ -2604,6 +2628,31 @@ test('趣味榜进入徽章查询后按名称或描述选徽章，达成名单�
   assert.match(JSON.stringify(list), /公开获得者/);
   assert.match(JSON.stringify(list), /玩家甲/);
   assert.ok(!nodes(list).some(n => n.attr?.class === 'br-place'));
+});
+
+test('徽章榜独占榜首只出现一次，跨页并列第一的每位玩家都可进入明细', async () => {
+  const { create } = require('../miniprogram/pages/badges/rank-controller');
+  const row = (id, rank) => ({ publicId: id, nickname: id, rank, count: rank === 1 ? 19 : 10 });
+  const me = { nickname: '我', rank: null, count: 0 };
+  const pages = [
+    { rows: [row('甲', 1), row('乙', 2), row('丙', 2)], total: 3, nextOffset: null },
+    { rows: [row('甲', 1), row('乙', 1)], total: 3, nextOffset: 2 },
+    { rows: [row('丙', 1)], total: 3, nextOffset: null },
+    { rows: [], total: 0, nextOffset: null },
+  ];
+  const controller = create({ request: async () => ({ ...pages.shift(), me, version: 'v1' }), update() {} });
+  const tree = () => factory('pages/badges/ranks.wxml')({ rank: controller.state });
+  const links = () => nodes(tree()).filter(n => n.attr?.bindtap === 'open').map(n => [n.attr.class, n.attr['data-id']]);
+  await controller.load();
+  assert.deepEqual(links(), [['br-hero','甲'], ['br-row','乙'], ['br-row','丙'], ['br-mine','self']]);
+  assert.match(JSON.stringify(tree()), /荣誉榜首/);
+  await controller.select('fun');
+  await controller.load(true);
+  assert.match(JSON.stringify(tree()), /并列第一/);
+  assert.deepEqual(links(), [['br-row','甲'], ['br-row','乙'], ['br-row','丙'], ['br-mine','self']]);
+  await controller.load();
+  assert.deepEqual(links(), [['br-mine','self']]);
+  assert.match(JSON.stringify(tree()), /暂未上榜/);
 });
 
 test('本局用卡按板子显示阵营，底栏显示本人总张数与选择状态', () => {

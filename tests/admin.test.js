@@ -965,7 +965,8 @@ for (const finalEnabled of [true, false]) {
     assert.deepEqual(entries.map(e => [e.action, e.details.game, e.details.before, e.details.after]),
       [[finalEnabled ? "badge-on" : "badge-off", 1, !finalEnabled, finalEnabled]]);
     await a.action(code, "rematch");
-    assert.equal((await a.api(roomPath)).badges.enabled, false);
+    assert.equal((await a.api(roomPath)).badges.enabled, finalEnabled);
+    assert.equal((await a.api("/api/rooms/" + code, undefined, a.auth(token))).badgeSettings.enabled, finalEnabled);
     await assert.rejects(a.api(badgePath, nextChange), { status: 409 });
   });
 }

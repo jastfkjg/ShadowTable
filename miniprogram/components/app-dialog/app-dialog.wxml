@@ -1,8 +1,12 @@
 <view wx:if="{{dialog}}" class="app-dialog-backdrop {{dialog.variant==='room-confirm'?'is-room-confirm-backdrop':dialog.variant==='quest-settlement'?'is-quest-settlement-backdrop':''}}" catchtouchmove="blockScroll" catchtap="blockScroll">
   <block wx:if="{{dialog.variant==='badge-awards'}}"><include src="./awards.wxml" /></block>
   <block wx:elif="{{dialog.variant==='fun-record'}}"><include src="./fun.wxml" /></block>
-  <view wx:else class="app-dialog {{passwordHelpOpen?'is-covered':''}} {{dialog.variant==='about'?'is-about':dialog.variant==='avoidance-grant'?'is-avoidance-grant':dialog.variant==='room-confirm'?'is-room-confirm':dialog.variant==='quest-settlement'?'is-quest-settlement':''}}" role="dialog" aria-modal="true" aria-label="{{dialog.title}}" catchtap="blockScroll">
-    <view wx:if="{{dialog.variant==='about'}}" class="app-about-header">
+  <view wx:else class="app-dialog {{passwordHelpOpen?'is-covered':''}} {{dialog.variant==='deal-confirm'?'confirm-deal':dialog.variant==='about'?'is-about':dialog.variant==='avoidance-grant'?'is-avoidance-grant':dialog.variant==='room-confirm'?'is-room-confirm':dialog.variant==='quest-settlement'?'is-quest-settlement':''}}" role="dialog" aria-modal="true" aria-label="{{dialog.title}}" catchtap="blockScroll">
+    <view wx:if="{{dialog.deal}}" class="deal-heading">
+      <view class="deal-glyph"><image src="/assets/table-cards.svg" aria-hidden="true" /></view>
+      <view class="app-dialog-title">{{dialog.title}}</view>
+    </view>
+    <view wx:elif="{{dialog.variant==='about'}}" class="app-about-header">
       <view class="app-about-emblem" aria-hidden="true"><image src="{{dialog.contextIcon}}" mode="aspectFit" /></view>
       <view class="app-dialog-title">{{dialog.title}}</view>
       <view class="app-about-subtitle">{{dialog.subtitle}}</view>
@@ -23,7 +27,12 @@
       <text wx:if="{{dialog.contextMeta}}" class="app-dialog-context-meta">{{dialog.contextMeta}}</text>
     </view>
     <scroll-view wx:if="{{dialog.content||dialog.lead}}" class="app-dialog-body" style="{{bodyHeight?'height:'+bodyHeight+'px;':''}}" scroll-y enhanced show-scrollbar="{{false}}">
-      <view wx:if="{{dialog.variant==='avoidance-grant'}}" class="app-dialog-message">
+      <view wx:if="{{dialog.deal}}" class="app-dialog-message">
+        <view class="deal-board">{{dialog.deal.subtitle}}</view>
+        <view class="deal-facts"><view wx:for="{{dialog.deal.facts}}" wx:key="label" class="deal-fact"><view class="fact-name"><image src="/assets/{{item.icon}}.svg" aria-hidden="true" />{{item.label}}</view><text class="fact-state {{item.enabled?'on':'off'}}">{{item.enabled?'已开启':'未开启'}}</text></view></view>
+        <view class="deal-hint">{{dialog.content}}</view>
+      </view>
+      <view wx:elif="{{dialog.variant==='avoidance-grant'}}" class="app-dialog-message">
         <view wx:if="{{dialog.lead}}" class="app-dialog-lead">{{dialog.lead}}</view>
         <view wx:if="{{dialog.content}}" class="app-dialog-hint {{dialog.lead?'has-lead':''}}">{{dialog.content}}</view>
       </view>
