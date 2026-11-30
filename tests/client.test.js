@@ -2639,7 +2639,9 @@ test('回避角色先本地选择再确认，关闭和切后台清空私密草�
   p.chooseAvoidance({ currentTarget: { dataset: { id: 'merlin' } } });
   assert.equal(p.data.avoidanceDraft, 'merlin'); assert.equal(commands.length, 0);
   assert.equal(p.data.room.me.ready, true);
-  p.saveAvoidance(); assert.deepEqual(JSON.parse(JSON.stringify(commands)), [['avoidance', { role: 'merlin' }, 'avoidance']]);
+  p.saveAvoidance(); assert.equal(commands.length, 0);
+  p.setAvoidanceAmount({ currentTarget: { dataset: { count: '1' } } });
+  p.saveAvoidance(); assert.deepEqual(JSON.parse(JSON.stringify(commands)), [['avoidance', { allocations: { merlin: 1 } }, 'avoidance']]);
   p.mask(); assert.equal(p.data.avoidance, null); assert.equal(p.data.avoidanceDraft, '');
   const delayed = page({ request: () => new Promise(r => resolve = r) }); delayed.roomCode = '123456'; delayed.data.room = p.data.room;
   const loading = delayed.openAvoidance(); delayed.onHide(); resolve(value); await loading;

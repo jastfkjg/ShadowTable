@@ -3101,6 +3101,53 @@ test('小程序满额替换等待确认，提交后按服务端返回的位置�
   assert.equal(p.data.selectedBadge, null);
 });
 
+test('从名片徽章快速替换会保留原位，连续替换只保留最新反馈', async () => {
+  const timers = feedbackClock(), writes = [];
+  const periodStart = 1;
+  let badges = [{ id: 'games', equipped: true, slotIndex: 2 }, { id: 'points', equipped: false }];
+  const { p } = page('badges', { ...apiBase, request: async (_, method, body) => {
+    if (method === 'POST') {
+      writes.push({ ...body });
+      badges = [{ id: body.id, equipped: true, slotIndex: 2 }, { id: body.replaceId, equipped: false }];
+    }
+    return { periodStart, version: writes.length, badges };
+  } }, { timers });
+  const event = id => ({ currentTarget: { dataset: { id } } });
+  await p.onShow();
+  try {
+    for (const [from, to] of [['games', 'points'], ['points', 'games']]) {
+      p.showBadgeDetail(event(from));
+      p.openBadgeReplacement();
+      p.chooseBadgePickerItem(event(from));
+      assert.equal(p.data.badgePickerChoice, null);
+      p.chooseBadgePickerItem(event(to));
+      p.closeBadgePicker();
+      assert.equal(p.data.selectedBadge.id, from);
+      p.openBadgeReplacement();
+      await p.confirmBadgePicker();
+      p.chooseBadgePickerItem(event(to));
+      assert.equal(p.data.pickerDetails.outgoing.id, from);
+      assert.equal(p.data.pickerDetails.incoming.id, to);
+      assert.equal(p.data.pickerDetails.confirmLabel, '确认替换 · 位置 3');
+      await Promise.all([p.confirmBadgePicker(), p.confirmBadgePicker()]);
+      assert.equal(p.data.badgePlaced.id, to);
+      assert.equal(p.data.badgeCollection.slots[2].id, to);
+      assert.equal(timers.jobs.size, 1);
+    }
+    assert.deepEqual(writes, [
+      { id: 'points', equipped: true, replaceId: 'games', periodStart, version: 0 },
+      { id: 'games', equipped: true, replaceId: 'points', periodStart, version: 1 },
+    ]);
+    const [notice] = timers.jobs.values();
+    assert.equal(notice.delay, 2500);
+    notice.callback();
+    assert.equal(p.data.badgePlaced, null);
+  } finally {
+    p.onUnload();
+    assert.equal(timers.jobs.size, 0);
+  }
+});
+
 test('小程序选择徽章先选中再佩戴，取消后清除选择，确认时写入指定空位', async () => {
   const collection = { periodStart: 1, version: 1, badges: [
     { id: 'games', equipped: true, slotIndex: 1 },

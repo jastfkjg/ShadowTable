@@ -5,7 +5,7 @@
 <view wx:if="{{roomFeedback && !error}}" class="room-feedback {{homeShell?'above-tab':''}}" role="status" aria-live="polite">{{roomFeedback}}</view>
 <import src="../home/role-groups.wxml" />
 <import src="../../avoidance.wxml" />
-<template is="avoidanceSelection" data="{{avoidanceOpen,avoidanceLoading,avoidance,avoidanceGroups,avoidanceDraft,avoidanceDraftName,error,busy,hasPendingRequest,network}}" />
+<template is="avoidanceSelection" data="{{avoidanceOpen,avoidanceLoading,avoidance,avoidanceDraft,avoidanceDraftName,error,busy,hasPendingRequest,network}}" />
 <import src="../home/room-card.wxml" />
 
 <template name="compactHistoryEntry">
@@ -555,6 +555,7 @@
           <button wx:if="{{room.me.isHost}}" class="lobby-header-link" hover-class="room-invite-pressed" bindtap="toggleRoomSettings" disabled="{{hasPendingRequest}}" aria-label="打开房间设置"><image class="lobby-header-icon" src="/assets/room-settings.svg" aria-hidden="true" /></button>
         </view>
       </view>
+      <view wx:if="{{room.me.avoidance.refund}}" class="small muted" role="status">已返还 {{room.me.avoidance.refund.amount}} 张{{room.me.avoidance.refund.cardType}}{{room.me.avoidance.refund.cardType==='回避卡'?' · 当前余额 '+room.me.avoidance.balance+' 张':''}}</view>
       <view wx:if="{{room.phase!=='lobby' && room.me.seat===null}}" class="small muted" role="status">{{room.phase==='ended' || room.phase==='terminated'?'本局已结束，你正在旁观；房主重开后可手动入座。':'本局进行中，你正在旁观；下一局可手动入座。'}}</view>
     </view>
     <include src="../home/connection-state.wxml" />
@@ -708,7 +709,7 @@
               <image src="/assets/table-cards.svg" aria-hidden="true" />
               <text>{{room.me.avoidance.totalBalance!=null?'×'+room.me.avoidance.totalBalance:'…'}}</text>
             </view>
-            <text class="avoidance-entry-state">{{room.me.avoidance.selected?'✓ 已选':'用卡'}}</text>
+            <text class="avoidance-entry-state">{{room.me.avoidance.selectedCount?'已选 '+room.me.avoidance.selectedCount+' 张':room.me.avoidance.selected?'✓ 已选':'用卡'}}</text>
           </button>
           <button wx:if="{{room.me.seat!==null}}" hover-class="none" class="{{room.me.ready?'secondary lobby-cancel':'primary lobby-ready-button'}}" bindtap="ready" disabled="{{hasPendingRequest || busy || !network}}" loading="{{busy && busyAction==='ready'}}">{{room.me.ready?'取消准备':'准备'}}</button>
           <text wx:else class="lobby-spectator-hint">{{seatOccupiedCount < room.capacity?'选择空位入座':'座位已满，正在围观'}}</text>

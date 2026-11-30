@@ -547,7 +547,7 @@ test('服务端配置支持负分，记录与规则说明使用正确符号且�
   }finally{configured.awards[0].points=original;}
 });
 
-test('徽章单独开启后随对局归档，发牌后不能修改，同房重开关闭徽章', () => {
+test('徽章单独开启后随对局归档，发牌后房主不能修改，同房重开沿用最终开关', () => {
   const room = newRoom('123456', 'wx:1', '房主');
   for (let i = 2; i <= room.capacity; i++) enter(room, 'wx:' + i, '玩家' + i);
   const settings = { board: room.board, capacity: room.capacity, visible: false };
@@ -562,8 +562,19 @@ test('徽章单独开启后随对局归档，发牌后不能修改，同房重�
   assert.equal(room.matchRecord.badgeEnabled, true);
   assert.ok(room.matchRecord.players.every(p => p.score.status === 'excluded'));
   run(room, 'rematch');
-  assert.equal(room.badgeEnabled, false);
+  assert.equal(publicView(room, room.host).badgeSettings.enabled, true);
   assert.equal(room.scoreEnabled, false);
+  room.players.forEach(p => (p.ready = true));
+  run(room, 'start', { flexible: true });
+  run(room, 'finishTools', { winner: 'good' });
+  assert.equal(room.matchRecord.badgeEnabled, true);
+  run(room, 'rematch');
+  run(room, 'updateSettings', { ...settings, badgeEnabled: false });
+  room.players.forEach(p => (p.ready = true));
+  run(room, 'start', { flexible: true });
+  run(room, 'terminate');
+  run(room, 'rematch');
+  assert.equal(publicView(room, room.host).badgeSettings.enabled, false);
 });
 
 test('升级旧准备房间清空默认授权，已发牌房间保留资格，改密与新局设置能跨重启保存', t => {

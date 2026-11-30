@@ -354,7 +354,7 @@ test("徽章开关使用独立的确认和请求，取消、重试及同房重�
   const room = { code: "123456", phase: "lobby", phaseName: "准备中", game: 1, badges: { target: "lobby-2", revision: 0 } };
   c.open(room, "badge-on");
   assert.match(c.$("action-title").textContent, /开启徽章获取.*123456/);
-  assert.match(c.$("action-description").textContent, /第 2 局.*重开.*默认关闭.*重新准备/);
+  assert.match(c.$("action-description").textContent, /第 2 局.*同房重开时沿用此设置.*重新准备/);
   c.$("cancel").handlers.click();
   await c.submit();
   assert.equal(calls.length, 0);

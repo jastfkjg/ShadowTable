@@ -76,7 +76,26 @@ function acknowledgeGrant(store, uid, input, includeFaction = false) {
   });
 }
 
-function choiceResult(choice, role, roles) {
+function roleLimit(role, copies) {
+  const perCard = role === "servant" ? 2 : copies;
+  return { perCard, maxCards: Math.ceil(copies / perCard) };
+}
+function allocations(choice) {
+  return typeof choice === "string" ? { [choice]: 1 } : choice?.allocations;
+}
+function choiceSize(choice) {
+  if (!choice) return 0;
+  return choice.faction ? 1 : Object.values(allocations(choice)).reduce((sum, count) => sum + count, 0);
+}
+function choiceResult(choice, role, roles, unavailable = false) {
+  if (choice.allocations) {
+    const items = Object.entries(choice.allocations).map(([id, count]) => ({
+      role: id, count, status: unavailable ? "unavailable" : role === id ? "ineffective" : "effective",
+    }));
+    const spent = items.reduce((sum, item) => sum + (item.status === "effective" ? item.count : 0), 0);
+    return { items, spent, status: unavailable ? "unavailable" : !spent ? "ineffective" : spent === choiceSize(choice) ? "effective" : "partial" };
+  }
+  if (unavailable) return { ...(choice.faction ? choice : { role: choice }), status: "unavailable" };
   const faction = choice.faction;
   const effective = faction ? roles[role][1] === faction : role !== choice;
   return { ...(faction ? { faction } : { role: choice }), status: effective ? "effective" : "ineffective" };
@@ -86,8 +105,25 @@ function choiceResult(choice, role, roles) {
 // probability, including decks containing several copies of the same role.
 function deal(players, cards, choices, shuffle, roles) {
   if (!players.some(p => choices?.[p.uid])) return shuffle(cards);
-  const penalties = players.map(p => cards.map(role =>
-    choices[p.uid] && choiceResult(choices[p.uid], role, roles).status === "ineffective" ? 1 : 0));
+  const slots = new Map();
+  cards.forEach((role, index) => {
+    if (!slots.has(role)) slots.set(role, []);
+    slots.get(role).push(index);
+  });
+  const penalties = players.map(p => {
+    const choice = choices[p.uid];
+    if (choice?.faction) return cards.map(role => Number(roles[role][1] !== choice.faction));
+    const costs = cards.map(() => 0);
+    for (const [role, count] of Object.entries(allocations(choice) || {})) {
+      const copies = slots.get(role);
+      const covered = count * roleLimit(role, copies.length).perCard;
+      // Draw each player's excluded physical copies independently. An uncovered
+      // loyal servant is still eligible on the same footing as other cards.
+      const excluded = covered < copies.length ? shuffle([...copies]).slice(0, covered) : copies;
+      for (const index of excluded) costs[index] = 1;
+    }
+    return costs;
+  });
   const n = cards.length, full = (1 << n) - 1, memo = new Map();
   function solve(mask, index) {
     if (mask === full) return { cost: 0, count: 1 };
@@ -117,20 +153,21 @@ function prepare(store, room) {
   room.avoidanceUnavailable = {};
   for (const [uid, choice] of Object.entries(room.avoidanceChoices || {})) {
     if (!room.players.some(p => p.uid === uid)) { delete room.avoidanceChoices[uid]; continue; }
-    if (balance(store, uid, !!choice.faction) < 1) {
-      room.avoidanceUnavailable[uid] = { ...(choice.faction ? choice : { role: choice }), status: "unavailable" };
+    if (balance(store, uid, !!choice.faction) < choiceSize(choice)) {
+      room.avoidanceUnavailable[uid] = choiceResult(choice, null, null, true);
       delete room.avoidanceChoices[uid];
     }
   }
 }
 function settle(store, room) {
   for (const [uid, result] of Object.entries(room.avoidanceResults || {})) {
-    if (result.status !== "effective") continue;
+    const amount = result.spent ?? (result.status === "effective" ? 1 : 0);
+    if (!amount) continue;
     const column = result.faction ? "faction_balance" : "balance";
-    const changed = store.db.prepare(`UPDATE avoidance_accounts SET ${column}=${column}-1 WHERE uid=? AND ${column}>0`).run(uid);
+    const changed = store.db.prepare(`UPDATE avoidance_accounts SET ${column}=${column}-? WHERE uid=? AND ${column}>=?`).run(amount, uid, amount);
     fail(changed.changes === 1, "用卡余额已变化，请重新发放身份", 409);
     store.db.prepare("INSERT INTO avoidance_ledger VALUES(?,?,?,?,?,?,?,?)")
-      .run(randomUUID(), uid, -1, balance(store, uid, !!result.faction), result.faction ? "faction_spend" : "spend",
+      .run(randomUUID(), uid, -amount, balance(store, uid, !!result.faction), result.faction ? "faction_spend" : "spend",
         result.faction ? "本局阵营卡生效" : "本局回避生效", room.matchId, store.clock());
   }
 }
@@ -148,20 +185,18 @@ function refundUnrecordedMatch(store, room) {
     store.db.prepare(`UPDATE avoidance_accounts SET ${column}=? WHERE uid=?`).run(after, uid);
     store.db.prepare("INSERT INTO avoidance_ledger VALUES(?,?,?,?,?,?,?,?)")
       .run(refundId, uid, amount, after, faction ? "faction_refund" : "refund", "本局不计战绩，退还用卡", room.matchId, store.clock());
+    room.previousCardRefunds ||= {};
+    room.previousCardRefunds[uid] = { amount, cardType: faction ? "阵营卡" : "回避卡", matchId: room.matchId };
     if (room.avoidanceResults?.[uid]) room.avoidanceResults[uid].refunded = true;
   }
-}
-function resultView(store, room, uid) {
-  const result = room.avoidanceResults?.[uid];
-  if (!result) return null;
-  return { ...result, ...(result.role ? { roleName: require("./engine").roleName(result.role) } : {}), balance: balance(store, uid, !!result.faction) };
 }
 function roomView(store, room, uid) {
   const { publicView, avoidanceOptions } = require("./engine");
   const view = publicView(room, uid); // Check membership before reading private data.
   const choice = room.phase === "lobby" ? room.avoidanceChoices?.[uid] : null;
   return { code: room.code, stage: room.stage, game: room.game, phase: room.phase,
-    ...balances(store, uid),
+    ...balances(store, uid), capacity: room.capacity, boardName: view.boardName,
+    selectedAllocations: allocations(choice) || {},
     selected: typeof choice === "string" ? choice : null, selectedFaction: choice?.faction || null,
     editable: room.phase === "lobby" && view.me.seat !== null,
     options: room.phase === "lobby" ? avoidanceOptions(room).map(o => ({ ...o, portrait: require("../miniprogram/role-portraits").portrait(o.name, o.faction).portrait })) : [] };
@@ -208,4 +243,4 @@ function grant(store, input) {
   }
   return { batchId, recipients: targets.length, amount: input.amount, cardType };
 }
-module.exports = { initialize, eligible, ensureAccount, balance, entryBalances, wallet, grantNotice, acknowledgeGrant, choiceResult, deal, prepare, settle, refundUnrecordedMatch, resultView, roomView, players, grant };
+module.exports = { initialize, eligible, ensureAccount, balance, entryBalances, wallet, grantNotice, acknowledgeGrant, roleLimit, choiceSize, choiceResult, deal, prepare, settle, refundUnrecordedMatch, roomView, players, grant };

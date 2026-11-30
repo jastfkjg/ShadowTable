@@ -277,7 +277,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     roomRulesMeasuring: false,
     roomRulesBodyHeight: 0,
     roomRoleGroups: [],
-    avoidanceOpen: false, avoidanceLoading: false, avoidance: null, avoidanceGroups: [], avoidanceDraft: "", avoidanceDraftName: "",
+    avoidanceOpen: false, avoidanceLoading: false, avoidance: null, avoidanceDraft: "", avoidanceDraftName: "",
     actionDialog: false,
     actionSecret: null,
     dealtIdentityDialog: false,
@@ -468,7 +468,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     this.generation = (this.generation || 0) + 1;
     this.actionGeneration = (this.actionGeneration || 0) + 1;
     this.updateChangedData({
-      avoidanceOpen: false, avoidanceLoading: false, avoidance: null, avoidanceGroups: [], avoidanceDraft: "", avoidanceDraftName: "",
+      avoidanceOpen: false, avoidanceLoading: false, avoidance: null, avoidanceDraft: "", avoidanceDraftName: "",
       historyOpen: false,
       dealtIdentityDialog: false,
       dealtIdentitySecret: null,
@@ -889,7 +889,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     const selected = stageChanged ? [] : this.data.selected;
     const privacyUpdate = privacyChanged
       ? {
-          avoidanceOpen: false, avoidanceLoading: false, avoidance: null, avoidanceGroups: [], avoidanceDraft: "", avoidanceDraftName: "",
+          avoidanceOpen: false, avoidanceLoading: false, avoidance: null, avoidanceDraft: "", avoidanceDraftName: "",
           dealtIdentityDialog: false,
           dealtIdentitySecret: null,
           dealClosing: false,
@@ -1984,7 +1984,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       this.setData({ ...avoidancePresentation.panel(value), avoidanceLoading: false });
     } catch (error) { if (generation === this.generation && this.foreground) { this.closeAvoidance(); this.handleError(error); } }
   },
-  closeAvoidance() { this.generation++; this.setData({ avoidanceOpen: false, avoidanceLoading: false, avoidance: null, avoidanceGroups: [], avoidanceDraft: "", avoidanceDraftName: "" }); },
+  closeAvoidance() { this.generation++; this.setData({ avoidanceOpen: false, avoidanceLoading: false, avoidance: null, avoidanceDraft: "", avoidanceDraftName: "" }); },
   switchCardTab(e) {
     const tab = e.currentTarget.dataset.tab, value = this.data.avoidance;
     if (!value?.options || tab === value.tab || this.data.busy || this.pending || !["faction", "avoidance"].includes(tab)) return;
@@ -1995,10 +1995,14 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     const patch = avoidancePresentation.choose(this.data.avoidance, e.currentTarget.dataset.id);
     if (patch) this.setData(patch);
   },
+  setAvoidanceAmount(e) {
+    if (this.data.busy || this.pending) return;
+    const patch = avoidancePresentation.setAmount(this.data.avoidance, Number(e.currentTarget.dataset.count));
+    if (patch) this.setData(patch);
+  },
   saveAvoidance() {
-    const value = this.data.avoidance, id = this.data.avoidanceDraft;
-    if (value?.editable && id && !this.data.avoidanceLoading)
-      return this.cmd("avoidance", value.tab === "faction" ? { faction: id } : { role: id }, "avoidance");
+    const choice = avoidancePresentation.saveChoice(this.data.avoidance);
+    if (choice && !this.data.avoidanceLoading) return this.cmd("avoidance", choice, "avoidance");
   },
   cancelAvoidance() { if (this.data.avoidance?.editable) return this.cmd("avoidance", { role: null }, "avoidance"); },
   async confirm(title, content, confirmText = "确定", options = {}) {
@@ -2259,7 +2263,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
   async terminate() {
     return this.confirmCommand(
       "终止本局？",
-      "本局不判胜负。结束后可以在同一房间重新准备。",
+      "本局不判胜负。同房重开时将退还本局实际扣除的卡。",
       "terminate",
     );
   },

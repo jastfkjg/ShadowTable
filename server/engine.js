@@ -436,7 +436,6 @@ for (const b of BOARDS) {
 function clearGame(room) {
   // Older games derive the switch from scorePolicy, which is cleared below.
   room.scoreEnabled = scoring.enabled(room);
-  room.badgeEnabled = false;
   room.fairyEnabled = fairy.enabled(room);
   if (room.lastStartingFairySeat === undefined && room.fairyEnabled) {
     // Older saves only tracked the holder and the seats that passed the fairy.
@@ -491,6 +490,7 @@ function start(room, flexible = false) {
     "需要所有座位入座且全员准备",
   );
   board(room.board, room.capacity);
+  delete room.previousCardRefunds;
   room.fairyEnabled = fairy.enabled(room);
   room.players.sort((a, b) => a.seat - b.seat);
   const roles = avoidance.deal(room.players, roleDeck(room.board, room.capacity), room.avoidanceChoices, shuffle, ROLES);
@@ -836,6 +836,7 @@ function privateView(room, uid) {
   view.cardArt = `/assets/role-cards/${room.roles[uid]}-${variant ? "b" : "a"}.jpg`;
   const cardResult = room.avoidanceResults?.[uid];
   if (cardResult?.faction) view.factionCard = cardResult;
+  else if (cardResult?.items) view.avoidance = { ...cardResult, items: cardResult.items.map(item => ({ ...item, roleName: ROLES[item.role][0] })) };
   else if (cardResult) view.avoidance = { ...cardResult, roleName: ROLES[cardResult.role]?.[0] };
   view.action = actionSpec(room, uid);
   if (!room.knights) return view;
@@ -1838,13 +1839,24 @@ function applyCommand(room, uid, input) {
     requireRule(p.seat !== null, "请先入座再使用本局用卡");
     const deck = roleDeck(room.board, room.capacity);
     if (input.faction !== undefined) {
-      requireRule(input.role === undefined, "每局限用一张卡");
+      requireRule(input.role === undefined && input.allocations === undefined, "阵营卡和回避卡请选择一种");
       requireRule(deck.some(role => ROLES[role][1] === input.faction), "请选择本局初始牌中的阵营");
+    } else if (input.allocations !== undefined) {
+      const plan = input.allocations;
+      requireRule(input.role === undefined && plan && typeof plan === "object" && !Array.isArray(plan), "回避卡选择无效");
+      const entries = Object.entries(plan);
+      requireRule(entries.length > 0 && entries.length <= deck.length, "请选择想回避的角色");
+      for (const [role, count] of entries) {
+        const copies = deck.filter(id => id === role).length;
+        requireRule(copies > 0, "请选择本局初始牌中的角色");
+        requireRule(Number.isSafeInteger(count) && count >= 1 && count <= avoidance.roleLimit(role, copies).maxCards, "该角色的回避卡张数无效");
+      }
     } else {
       requireRule(input.role === null || deck.includes(input.role), "请选择本局初始牌中的角色");
     }
     room.avoidanceChoices ||= {};
     if (input.role === null) delete room.avoidanceChoices[uid];
+    else if (input.allocations) room.avoidanceChoices[uid] = { allocations: { ...input.allocations } };
     else room.avoidanceChoices[uid] = input.faction ? { faction: input.faction } : input.role;
     return;
   }
@@ -2123,5 +2135,11 @@ module.exports = {
   actionSpec,
   roleIds: Object.keys(ROLES),
   roleName: (role) => ROLES[role]?.[0] || null,
-  avoidanceOptions: room => [...new Set(roleDeck(room.board, room.capacity))].map(id => ({ id, name: ROLES[id][0], faction: ROLES[id][1], count: roleDeck(room.board, room.capacity).filter(role => role === id).length })),
+  avoidanceOptions(room) {
+    const deck = roleDeck(room.board, room.capacity);
+    return [...new Set(deck)].map(id => {
+      const count = deck.filter(role => role === id).length;
+      return { id, name: ROLES[id][0], faction: ROLES[id][1], count, ...avoidance.roleLimit(id, count) };
+    });
+  },
 };

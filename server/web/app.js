@@ -707,6 +707,7 @@
     if (restore && route.page === 'monthly') route.month = restore.month;
     ++monthlySequence;
     ++badgeManagerSequence;
+    clearTimeout(badgePlacedTimer);
     if (badgeRankController) { badgeRankController.pause(); badgeRankController = null; }
     currentRoute = ['badge-ranks', 'player-badges'].includes(route.page) ? hash : '#/' + route.page + (route.code ? '/' + route.code : '');
     clearTimeout(timer); refreshSequence++; mask();
@@ -1038,10 +1039,12 @@
   }
   let badgeRankController = null;
   let badgeManagerSequence = 0;
+  let badgePlacedTimer;
   async function loadBadgeManager() {
     if (state.badgeManagerSaving) return;
     const sequence = ++badgeManagerSequence, route = routeSequence;
     const active = () => alive && state.page === 'badges' && sequence === badgeManagerSequence && route === routeSequence;
+    clearTimeout(badgePlacedTimer);
     setState({ badgeManagerLoading: true, badgeManagerError: '', selectedBadgeId: '', badgePicker: '', badgePickerChoice: null, badgePlaced: null });
     try {
       const value = await request('/api/me/badges');
@@ -1059,13 +1062,15 @@
     }
     const sequence = badgeManagerSequence, route = routeSequence;
     const active = () => alive && state.page === 'badges' && sequence === badgeManagerSequence && route === routeSequence;
+    clearTimeout(badgePlacedTimer);
     setState({ badgeManagerSaving: true, badgeManagerError: '', badgePlaced: null });
     try {
       const value = await request('/api/me/badges', 'POST', { id, equipped: !badge.equipped, version: collection.version, periodStart: collection.periodStart, ...(replaceId ? { replaceId } : {}), ...(Number.isInteger(slotIndex) ? { slotIndex } : {}) }, requestId());
       if (active()) {
-        const badgePlaced = replaceId || Number.isInteger(slotIndex)
+        const badgePlaced = !badge.equipped
           ? badgePresentation.presentCollection(value).slots.find(slot => slot.id === id) || null : null;
         setState({ badgeCollection: value, badgePlaced });
+        if (badgePlaced) badgePlacedTimer = setTimeout(() => setState({ badgePlaced: null }), badgePresentation.PLACEMENT_NOTICE_MS);
         closeBadgeDetail();
       }
     } catch (e) {
@@ -1073,20 +1078,20 @@
     } finally { if (active()) setState({ badgeManagerSaving: false }); }
   }
   function closeBadgeDetail() {
-    const id = state.selectedBadgeId, slot = state.badgePicker === 'add' ? state.badgePickerSlot : null;
-    setState({ selectedBadgeId: '', badgePicker: '', badgePickerChoice: null });
+    const id = state.selectedBadgeId, slot = state.badgePickerSlot;
+    setState({ selectedBadgeId: '', badgePicker: '', badgePickerSlot: null, badgePickerChoice: null });
     if (state.page === 'player-badges') {
       if (id) app.querySelector('[data-action="showCollectionBadge"][data-id="' + id + '"]')?.focus({ preventScroll: true });
       return;
     }
-    if (id) (app.querySelector('.badge-tile[data-id="' + id + '"]') || app.querySelector('.badge-slot-open[data-id="' + id + '"]'))?.focus({ preventScroll: true });
-    else if (slot !== null) app.querySelector('.badge-slot-open[data-slot="' + slot + '"]')?.focus({ preventScroll: true });
+    if (Number.isInteger(slot)) app.querySelector('.badge-slot-open[data-slot="' + slot + '"]')?.focus({ preventScroll: true });
+    else if (id) (app.querySelector('.badge-tile[data-id="' + id + '"]') || app.querySelector('.badge-slot-open[data-id="' + id + '"]'))?.focus({ preventScroll: true });
   }
   function closeBadgePicker() {
     if (state.badgeManagerSaving) return;
     if (state.badgePicker === 'add') { closeBadgeDetail(); return; }
     setState({ badgePicker: '', badgePickerChoice: null });
-    app.querySelector('.badge-detail-action')?.focus({ preventScroll: true });
+    app.querySelector('[data-action="openBadgeReplacement"]')?.focus({ preventScroll: true });
   }
   function badgeArt(badge, className = '') {
     return '<img' + (className ? ' class="' + className + '"' : '') + ' style="' + esc(badge.artStyle || '') + '" src="' + esc(badge.imageUrl) + '" alt="" />';
@@ -1136,7 +1141,16 @@
     const full = !readOnly && badge.owned && !badge.equipped && collection.equippedCount >= collection.maxEquipped;
     const metadata = [badge.periodLabel || collection?.monthLabel, badge.kindLabel, badge.category].filter(Boolean).join(' · ');
     const status = readOnly ? '' : '<span class="badge-detail-status' + (badge.owned ? ' is-owned' : '') + '">' + esc(badge.status) + '</span>';
-    const action = readOnly ? '' : badge.owned ? btn((badge.equipped ? 'secondary' : 'primary') + ' badge-detail-action',full ? 'openBadgeReplacement' : 'toggleOwnedBadge',state.badgeManagerSaving ? '正在保存…' : badge.equipped ? '摘下徽章' : full ? '替换佩戴' : '佩戴徽章',{id:badge.id},busy) : btn('secondary badge-detail-action','closeBadgeDetail','知道了');
+    let action = '';
+    if (!readOnly) {
+      if (badge.equipped) {
+        action = '<div class="badge-detail-actions">' +
+          btn('secondary badge-detail-action', 'toggleOwnedBadge', state.badgeManagerSaving ? '正在保存…' : '摘下徽章', { id: badge.id }, busy) +
+          (collection.availableBadges.length ? btn('primary badge-detail-action', 'openBadgeReplacement', '替换徽章', null, busy) : '') + '</div>';
+      } else if (badge.owned) {
+        action = btn('primary badge-detail-action', full ? 'openBadgeReplacement' : 'toggleOwnedBadge', state.badgeManagerSaving ? '正在保存…' : full ? '替换佩戴' : '佩戴徽章', { id: badge.id }, busy);
+      } else action = btn('secondary badge-detail-action', 'closeBadgeDetail', '知道了');
+    }
     return '<div class="badge-backdrop"' + (readOnly ? ' data-rank-dismiss="' + closeAction + '"' : '') + '><section class="badge-detail" role="dialog" aria-modal="true" aria-labelledby="badge-detail-title"><div class="badge-detail-content badge-detail-compact">' +
       '<div class="badge-detail-handle" aria-hidden="true"></div><button type="button" class="badge-detail-close" data-action="' + closeAction + '" aria-label="关闭徽章详情"' + (state.badgeManagerSaving ? ' disabled' : '') + '><span aria-hidden="true">×</span></button>' +
       '<div class="badge-detail-art">' + badgeArt(badge, readOnly || badge.owned ? 'badge-detail-image' : 'badge-detail-image is-locked') + '</div>' +
@@ -1150,8 +1164,9 @@
   }
   function viewBadgePicker(collection, badge, busy) {
     const adding = state.badgePicker === 'add', picked = state.badgePickerChoice;
-    const title = adding ? '选择徽章' : '替换佩戴';
-    const choices = adding ? collection.availableBadges : collection.slots.filter(slot => !slot.empty);
+    const { title, hint, outgoing, incoming, confirmLabel } = badgePresentation.badgePickerDetails(state.badgePicker, badge, picked);
+    const choosingOutgoing = state.badgePicker === 'replace';
+    const choices = choosingOutgoing ? collection.slots.filter(slot => !slot.empty) : collection.availableBadges;
     const disabled = busy ? ' disabled' : '';
     let html = '<div class="badge-backdrop"><section class="badge-detail badge-picker-sheet" role="dialog" aria-modal="true" aria-labelledby="badge-picker-heading">' +
       '<header class="badge-picker-header"><div class="badge-detail-handle" aria-hidden="true"></div>' +
@@ -1159,17 +1174,17 @@
         '<button type="button" class="badge-detail-back" data-action="closeBadgePicker" aria-label="返回徽章详情"' + disabled + '><span class="badge-chevron" aria-hidden="true"></span>详情</button>') +
       '<button type="button" class="badge-detail-close" data-action="closeBadgeDetail" aria-label="关闭"' + disabled + '><span aria-hidden="true">×</span></button>' +
       '<h2 class="badge-picker-heading" id="badge-picker-heading">' + title + '</h2>' +
-      (adding ? '' : '<div class="badge-picker-hint">选择要换下的名片徽章</div>') +
+      (hint ? '<div class="badge-picker-hint">' + esc(hint) + '</div>' : '') +
       '</header><div class="badge-picker-body"><div class="badge-picker-content">';
     if (!choices.length) {
       html += '<div class="badge-empty-message">暂无可佩戴的徽章</div>';
     } else {
-      html += '<div class="badge-picker-grid" role="group" aria-label="' + (adding ? '可佩戴的徽章' : '已佩戴的徽章') + '">';
+      html += '<div class="badge-picker-grid" role="group" aria-label="' + (choosingOutgoing ? '已佩戴的徽章' : '可佩戴的徽章') + '">';
       for (const choice of choices) {
         const selected = picked?.id === choice.id;
-        const label = adding ? (choice.permanent ? '永久纪念' : '月榜') : (selected ? '将换下' : '已佩戴');
+        const label = choosingOutgoing ? (selected ? '将换下' : '已佩戴') : choice.kindLabel;
         html += '<button type="button" class="badge-picker-item' + (selected ? ' is-selected' : '') + '" data-action="chooseBadgePickerItem" data-id="' + esc(choice.id) + '" aria-pressed="' + selected + '"' + disabled + '>' +
-          (adding ? '' : '<span class="badge-picker-slot">位置 ' + (choice.slotIndex + 1) + '</span>') +
+          (choosingOutgoing ? '<span class="badge-picker-slot">位置 ' + (choice.slotIndex + 1) + '</span>' : '') +
           (selected ? '<span class="badge-picker-mark" aria-hidden="true"><span class="badge-check"></span></span>' : '') +
           badgeArt(choice, 'badge-picker-art') + '<span class="badge-picker-title">' + esc(choice.title) + '</span><span class="badge-picker-label">' + label + '</span></button>';
       }
@@ -1177,14 +1192,14 @@
     }
     if (!adding) {
       html += '<div class="badge-swap" role="status"><div class="badge-swap-item">' +
-        (picked ? badgeArt(picked) : '<span class="badge-swap-empty" aria-hidden="true"></span>') +
-        '<span class="badge-swap-copy"><span class="badge-caption">换下</span><span class="badge-swap-name">' + (picked ? esc(picked.title) : '待选择') + '</span></span></div>' +
-        '<span class="badge-swap-arrow" aria-hidden="true"></span><div class="badge-swap-item badge-swap-incoming">' + badgeArt(badge) +
-        '<span class="badge-swap-copy"><span class="badge-caption">换上</span><span class="badge-swap-name">' + esc(badge.title) + '</span></span></div></div>';
+        (outgoing ? badgeArt(outgoing) : '<span class="badge-swap-empty" aria-hidden="true"></span>') +
+        '<span class="badge-swap-copy"><span class="badge-caption">换下</span><span class="badge-swap-name">' + (outgoing ? esc(outgoing.title) : '待选择') + '</span></span></div>' +
+        '<span class="badge-swap-arrow" aria-hidden="true"></span><div class="badge-swap-item badge-swap-incoming">' +
+        (incoming ? badgeArt(incoming) : '<span class="badge-swap-empty" aria-hidden="true"></span>') +
+        '<span class="badge-swap-copy"><span class="badge-caption">换上</span><span class="badge-swap-name">' + (incoming ? esc(incoming.title) : '待选择') + '</span></span></div></div>';
     }
-    const label = adding ? (picked ? '佩戴' + picked.title : '确认佩戴') : (picked ? '确认替换 · 位置 ' + (picked.slotIndex + 1) : '确认替换');
     return html + '</div></div><footer class="badge-picker-footer">' +
-      (choices.length ? btn('primary badge-detail-action', 'confirmBadgePicker', state.badgeManagerSaving ? '正在保存…' : label, null, busy || !picked) : '') +
+      (choices.length ? btn('primary badge-detail-action', 'confirmBadgePicker', state.badgeManagerSaving ? '正在保存…' : confirmLabel, null, busy || !picked) : '') +
       '</footer></section></div>';
   }
   var collectionOrigin = null, collectionSequence = 0;
@@ -1783,7 +1798,7 @@
     generation++;
     actionGeneration++;
     setState({
-      avoidanceOpen: false, avoidance: null, avoidanceGroups: [], avoidanceDraft: "", avoidanceDraftName: "",
+      avoidanceOpen: false, avoidance: null, avoidanceDraft: "", avoidanceDraftName: "",
       dealtIdentityDialog: false,
       dealtIdentitySecret: null,
       identityHintVisible: false,
@@ -2074,7 +2089,6 @@ function roomListItems(rooms) {
       patch.dealtIdentityDialog = false;
       patch.avoidanceOpen = false;
       patch.avoidance = null;
-      patch.avoidanceGroups = [];
       patch.avoidanceDraft = "";
       patch.avoidanceDraftName = "";
       patch.dealtIdentitySecret = null;
@@ -2962,7 +2976,8 @@ function roomListItems(rooms) {
   function viewAvoidanceResult(raw) {
     if (!raw) return "";
     const value = avoidancePresentation.result(raw);
-    return '<div class="avoidance-result' + (value.effective ? ' is-effective' : '') + '"><div>' + esc(value.title) + '</div><span>' + esc(value.detail) + '</span></div>';
+    const lines = value.lines || [value.detail];
+    return '<div class="avoidance-result' + (value.effective ? ' is-effective' : '') + '"><div>' + esc(value.title) + '</div>' + lines.map(line => '<span>' + esc(line) + '</span>').join('') + '</div>';
   }
   async function openAvoidance() {
     const room = state.room;
@@ -2978,8 +2993,23 @@ function roomListItems(rooms) {
   }
   function closeAvoidance() {
     generation++;
-    setState({ avoidanceOpen: false, avoidanceLoading: false, avoidance: null, avoidanceGroups: [], avoidanceDraft: '', avoidanceDraftName: '' });
+    setState({ avoidanceOpen: false, avoidanceLoading: false, avoidance: null, avoidanceDraft: '', avoidanceDraftName: '' });
     app.querySelector('[data-action="openAvoidance"]')?.focus({ preventScroll: true });
+  }
+  function viewAllocation(value, locked) {
+    if (!value.detail) return '';
+    const d = value.detail;
+    const tiles = value.tiles.map(role => {
+      const focused = value.focusId === role.id;
+      return `<button type="button" class="avoidance-role${role.used ? ' is-selected' : ''}${focused ? ' is-focused' : ''}" data-action="chooseAvoidance" data-id="${esc(role.id)}" aria-pressed="${focused}" aria-label="${esc(role.name)}，已分配 ${role.used} 张"${locked ? ' disabled' : ''}>
+        ${role.used ? '<span class="avoidance-choice-mark">' + role.used + '</span>' : ''}<img src="${esc(role.portrait)}" alt=""><div>${esc(role.label)}</div></button>`;
+    }).join('');
+    const levels = d.levels.map(level => `<button type="button" data-action="setAvoidanceAmount" data-count="${level.n}" class="${level.active ? 'active' : ''}" aria-pressed="${level.active}"${level.disabled || locked ? ' disabled' : ''}>${level.n} 张</button>`).join('');
+    return `<div class="avoidance-grid">${tiles}</div><div class="card-allocation">
+      <div class="allocation-hero"><img class="allocation-portrait" src="${esc(d.portrait)}" alt=""><div class="allocation-description"><span class="allocation-faction faction-${esc(d.faction)}">${esc(d.factionLabel)}</span><div class="allocation-name">${esc(d.label)}</div><span>${esc(d.rule)}</span></div></div>
+      <div class="allocation-caption"><div>使用张数</div><span>本局最多 ${d.maxCards} 张</span></div>
+      <div class="allocation-levels">${levels}</div><div class="allocation-meter" aria-hidden="true">${d.slots.map(slot => '<div class="' + (slot.covered ? 'covered' : '') + '"></div>').join('')}</div>
+      <div class="allocation-coverage" role="status"><div>计划回避 ${d.covered} / ${d.count} 张</div><span>${d.remaining ? '仍有 ' + d.remaining + ' 张可能抽到' : '已选回避全部身份牌'}</span></div></div>`;
   }
   function viewAvoidance() {
     if (!state.avoidanceOpen || state.page !== 'table' || state.room?.phase !== 'lobby' || state.error || !modal.hidden) return '';
@@ -2994,10 +3024,11 @@ function roomListItems(rooms) {
       const locked = !value.editable || !balance || state.busy || !!pending;
       tabs = '<div class="card-tabs">' + ['faction', 'avoidance'].map(tab => {
         const active = tab === 'faction' ? faction : !faction;
-        const label = tab === 'faction' ? '阵营卡 ×' + (value.factionBalance || 0) : '回避卡 ×' + value.balance;
-        return '<button type="button" data-action="switchCardTab" data-tab="' + tab + '" class="' + (active ? 'active' : '') + '" aria-pressed="' + active + '">' + esc(label) + '</button>';
+        const label = tab === 'faction' ? '阵营卡' : '<img class="card-tab-icon" src="/assets/table-cards.svg" alt="">回避卡';
+        const stock = tab === 'faction' ? value.factionBalance || 0 : value.balance;
+        return '<button type="button" data-action="switchCardTab" data-tab="' + tab + '" class="' + (active ? 'active' : '') + '" aria-pressed="' + active + '">' + label + ' <span class="card-stock">' + esc(stock) + '</span></button>';
       }).join('') + '</div>';
-      body = '<div class="card-question">' + (faction ? '这局想加入哪个阵营？' : '这局想避开哪个角色？') + '</div>';
+      body = '<div class="card-question">' + (faction ? '这局想加入哪个阵营？' : '点角色，分配回避卡') + '</div>';
       if (!balance || !value.editable) body += '<div class="avoidance-note">' + (!balance ? (faction ? '暂无阵营卡' : '暂无回避卡') : '当前无法使用本局用卡') + '</div>';
       if (faction) {
         body += '<div class="faction-choices">' + value.factions.map(option => {
@@ -3008,21 +3039,21 @@ function roomListItems(rooms) {
         }).join('') + '</div>';
         if (value.exampleText) body += '<div class="faction-examples">' + value.examples.map(o => '<img src="' + esc(o.portrait) + '" alt="">').join('') + '<span>' + esc(value.exampleText) + '</span></div>';
       } else {
-        body += (state.avoidanceGroups || []).map(group => '<div class="avoidance-group"><div class="avoidance-faction faction-' + group.faction + '">' + group.label + '</div><div class="avoidance-grid">' + group.entries.map(role => '<button type="button" class="avoidance-role' + (role.selected ? ' is-selected' : '') + '" data-action="chooseAvoidance" data-id="' + esc(role.id) + '" aria-pressed="' + role.selected + '"' + (locked ? ' disabled' : '') + '><span class="avoidance-choice-mark" aria-hidden="true">' + (role.selected ? '✓' : '') + '</span><img src="' + esc(role.portrait) + '" alt="" /><div>' + esc(role.name) + '<span> ' + esc(role.countLabel) + '</span></div></button>').join('') + '</div></div>').join('');
+        body += viewAllocation(value, !value.editable || state.busy || !!pending);
       }
-      if (draft && value.replaces) footer += '<div class="card-replace">确认后将替换「' + esc(value.replaces) + '」，原卡保留。</div>';
-      footer += '<div class="card-settlement">发牌时尽量满足选择，生效才扣 1 张。</div>';
-      const saved = faction ? value.selectedFaction : value.selected;
-      if (value.editable && saved && saved === draft) {
-        footer += btn('secondary','cancelAvoidance',faction ? '取消阵营选择（不扣卡）' : '不避开了（不扣卡）',null,state.busy || !!pending || !state.network);
+      if ((faction ? draft : value.total) && value.replaces) footer += '<div class="card-replace">确认后将替换「' + esc(value.replaces) + '」，原卡保留。</div>';
+      footer += faction ? '<div class="card-settlement">发牌时尽量满足选择，生效才扣 1 张。</div>'
+        : '<div class="allocation-summary"><div>已选 ' + (value.selectedRoles || 0) + ' 个角色</div><span>发牌生效时扣卡</span></div>';
+      if (value.editable && (faction ? value.selectedFaction && value.selectedFaction === draft : value.clearSaved)) {
+        footer += btn('secondary','cancelAvoidance',faction ? '取消阵营选择（不扣卡）' : '取消本局回避',null,state.busy || !!pending || !state.network);
       } else if (!value.editable || !balance) {
         footer += btn('primary','closeAvoidance','知道了');
       } else {
-        const prefix = faction ? (value.replaces ? '改用阵营卡 · 选择' : '选择') : value.replaces ? '改用回避卡 · 避开' : saved ? '改成避开' : '避开';
-        footer += btn('primary','saveAvoidance',draft ? prefix + state.avoidanceDraftName : faction ? '选择一个阵营' : '点一个角色',null,!draft || locked || !state.network);
+        const label = faction ? (draft ? (value.replaces ? '改用阵营卡 · 选择' : '选择') + state.avoidanceDraftName : '选择一个阵营') : '保存选择　|　' + value.total + ' 张';
+        footer += btn('primary','saveAvoidance',label,null,(faction ? !draft : !value.canSave) || locked || !state.network);
       }
     }
-    return '<div class="avoidance-backdrop" data-avoidance-backdrop><section class="avoidance-sheet" role="dialog" aria-modal="true" aria-labelledby="avoidance-title"><div class="avoidance-top"><div class="avoidance-handle" aria-hidden="true"></div><div class="avoidance-heading"><div class="avoidance-heading-copy"><div id="avoidance-title">本局用卡</div><span>每局限用 1 张 · 仅你可见</span></div><button type="button" class="avoidance-close" data-action="closeAvoidance" aria-label="关闭本局用卡">×</button></div>' + tabs + '</div><div class="avoidance-body' + (faction ? ' card-short-body' : '') + '"><div class="avoidance-fields">' + body + '</div></div><div class="avoidance-footer">' + footer + '</div></section></div>';
+    return '<div class="avoidance-backdrop" data-avoidance-backdrop><section class="avoidance-sheet" role="dialog" aria-modal="true" aria-labelledby="avoidance-title"><div class="avoidance-top"><div class="avoidance-handle" aria-hidden="true"></div><div class="avoidance-heading"><div class="avoidance-heading-copy"><div id="avoidance-title">本局用卡</div><span>' + (value?.boardLabel ? esc(value.boardLabel) + ' · ' : '') + '仅你可见</span></div><button type="button" class="avoidance-close" data-action="closeAvoidance" aria-label="关闭本局用卡">×</button></div>' + tabs + '</div><div class="avoidance-body' + (state.avoidanceLoading ? '' : ' card-short-body') + '"><div class="avoidance-fields">' + body + '</div></div><div class="avoidance-footer">' + footer + '</div></section></div>';
   }
   function ready() {
     cmd("ready", { ready: !state.room.me.ready });
@@ -4644,7 +4675,8 @@ function roomListItems(rooms) {
       <span class="lobby-chip${lobby ? ' lobby-phase-chip' : ended ? '' : ' room-playing-chip'}">${lobby ? '准备中' : room.phase === 'ended' ? '已结束' : ended ? '已终止' : '对局中'}</span>
       ${room.scoreSettings ? `<span class="lobby-chip" title="${esc(room.scoreNotice || '')}">${room.scoreSettings.enabled ? '计分局' : '不计分'}</span>` : ''}
       ${room.testRoom ? '<span class="lobby-chip">测试房间</span>' : ''}
-      ${!lobby && spectator ? '<span class="lobby-chip">围观中</span>' : ''}
+      ${room.me.avoidance?.refund ? '<div class="small muted" role="status">已返还 ' + esc(room.me.avoidance.refund.amount) + ' 张' + esc(room.me.avoidance.refund.cardType) + (room.me.avoidance.refund.cardType === '回避卡' ? ' · 当前余额 ' + esc(room.me.avoidance.balance) + ' 张' : '') + '</div>' : ''}
+    ${!lobby && spectator ? '<span class="lobby-chip">围观中</span>' : ''}
     </div>${lobby ? '' : toolbar}</div>
     ${!lobby && spectator ? '<div class="small muted" role="status">' + (ended ? '本局已结束，你正在旁观；房主重开后可手动入座。' : '本局进行中，你正在旁观；下一局可手动入座。') + '</div>' : ''}</div>`;
   }
@@ -4772,7 +4804,7 @@ function roomListItems(rooms) {
         const label = '用卡' + (hasCount ? '，共 ' + card.totalBalance + ' 张' : '，张数待同步') + (card.selected ? '，本局已选' : '');
         cardEntry = '<button type="button" class="web-avoidance-entry" data-action="openAvoidance" aria-label="' + label + '"' + (blocked ? ' disabled' : '') + '>' +
           '<span class="avoidance-entry-line"><img src="/assets/table-cards.svg" alt="" /><span>' + (hasCount ? '×' + card.totalBalance : '…') + '</span></span>' +
-          '<span class="avoidance-entry-state">' + (card.selected ? '✓ 已选' : '用卡') + '</span></button>';
+          '<span class="avoidance-entry-state">' + (card.selectedCount ? '已选 ' + card.selectedCount + ' 张' : card.selected ? '✓ 已选' : '用卡') + '</span></button>';
       }
       lobbyActionHtml = '<div class="web-lobby-action-bar"><div class="web-lobby-action-inner">' +
         cardEntry +
@@ -5461,15 +5493,16 @@ function roomListItems(rooms) {
     openBadgeReplacement: () => {
       if (!state.badgeCollection || state.badgeManagerLoading || state.badgeManagerSaving) return;
       const collection = badgePresentation.presentCollection(state.badgeCollection);
-      if (collection.equippedCount < collection.maxEquipped || !collection.availableBadges.some(badge => badge.id === state.selectedBadgeId)) return;
-      setState({ badgePicker: 'replace', badgePickerChoice: null });
+      const selected = collection.badges.find(badge => badge.id === state.selectedBadgeId);
+      if (!selected || !collection.availableBadges.length || (!selected.equipped && collection.equippedCount < collection.maxEquipped)) return;
+      setState({ badgePicker: selected.equipped ? 'replace-equipped' : 'replace', badgePickerChoice: null });
       app.querySelector('.badge-detail-close')?.focus({ preventScroll: true });
     },
     closeBadgePicker,
     chooseBadgePickerItem: el => {
       if (!state.badgePicker || !state.badgeCollection || state.badgeManagerSaving || state.badgeManagerLoading) return;
       const collection = badgePresentation.presentCollection(state.badgeCollection);
-      const choices = state.badgePicker === 'add' ? collection.availableBadges : collection.equippedBadges;
+      const choices = state.badgePicker === 'replace' ? collection.equippedBadges : collection.availableBadges;
       const badgePickerChoice = choices.find(badge => badge.id === el.dataset.id);
       if (!badgePickerChoice) return;
       setState({ badgePickerChoice });
@@ -5478,9 +5511,9 @@ function roomListItems(rooms) {
     confirmBadgePicker: () => {
       const { badgePicker, badgePickerChoice, badgePickerSlot, selectedBadgeId } = state;
       if (!badgePicker || !badgePickerChoice) return;
-      return badgePicker === 'add'
-        ? toggleOwnedBadge(badgePickerChoice.id, undefined, badgePickerSlot)
-        : toggleOwnedBadge(selectedBadgeId, badgePickerChoice.id);
+      if (badgePicker === 'add') return toggleOwnedBadge(badgePickerChoice.id, undefined, badgePickerSlot);
+      if (badgePicker === 'replace-equipped') return toggleOwnedBadge(badgePickerChoice.id, selectedBadgeId);
+      return toggleOwnedBadge(selectedBadgeId, badgePickerChoice.id);
     },
     badgeCategory: el => {
       if (!badgePresentation.categories.includes(el.dataset.category)) return;
@@ -5488,7 +5521,11 @@ function roomListItems(rooms) {
       app.querySelector('[data-action="badgeCategory"].selected')?.focus({ preventScroll: true });
     },
     badgeFilter: el => { if (['all', 'owned', 'unowned'].includes(el.dataset.id)) { setState({ badgeFilter: el.dataset.id }); app.querySelector('[data-action="badgeFilter"].selected')?.focus({ preventScroll: true }); } },
-    showBadgeDetail: el => { if (state.badgeCollection && badgePresentation.catalogue.some(b => b.id === el.dataset.id)) { setState({ selectedBadgeId: el.dataset.id }); app.querySelector('.badge-detail-close')?.focus({ preventScroll: true }); } },
+    showBadgeDetail: el => {
+      if (!state.badgeCollection || !badgePresentation.presentCollection(state.badgeCollection).items.some(b => b.id === el.dataset.id)) return;
+      setState({ selectedBadgeId: el.dataset.id, badgePickerSlot: el.dataset.slot === undefined ? null : Number(el.dataset.slot) });
+      app.querySelector('.badge-detail-close')?.focus({ preventScroll: true });
+    },
     closeBadgeDetail,
     badgeRules: () => confirm('徽章规则', badgePresentation.rules + '\n最多佩戴3枚，展示在玩家名片中；佩戴已满时可替换已佩戴的徽章。', false),
     toggleOwnedBadge: el => toggleOwnedBadge(el.dataset.id),
@@ -5740,9 +5777,14 @@ function roomListItems(rooms) {
       const patch = avoidancePresentation.choose(state.avoidance, el.dataset.id);
       if (patch) setState(patch);
     },
+    setAvoidanceAmount: function (el) {
+      if (state.busy || pending) return;
+      const patch = avoidancePresentation.setAmount(state.avoidance, Number(el.dataset.count));
+      if (patch) setState(patch);
+    },
     saveAvoidance: function () {
-      const value = state.avoidance, draft = state.avoidanceDraft;
-      if (value?.editable && draft && !state.avoidanceLoading) cmd('avoidance', value.tab === 'faction' ? { faction: draft } : { role: draft });
+      const choice = avoidancePresentation.saveChoice(state.avoidance);
+      if (choice && !state.avoidanceLoading) cmd('avoidance', choice);
     },
     cancelAvoidance: function () { if (state.avoidance?.editable) cmd('avoidance', { role: null }); },
     start: function () {

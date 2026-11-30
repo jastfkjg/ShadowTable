@@ -17,26 +17,28 @@ const renderLobby = data => factory("pages/lobby/lobby.wxml")({ activeTab: 0, lo
 const render = data => (data.room ? renderTable : renderLobby)({ ...data, isLobby: !data.room });
 test('已准备仍能选择回避，无卡提示优先；发牌后隐藏入口', () => {
   const room = { code: '123456', phase: 'lobby', capacity: 6, players: [], team: [], history: [], me: { seat: 1, ready: true, avoidance: { balance: 1 } } };
-  const data = { ...base, room, avoidanceOpen: true, avoidanceLoading: false,
-    avoidance: { balance: 1, editable: true }, avoidanceDraft: 'merlin', avoidanceDraftName: '梅林',
-    avoidanceGroups: [{ faction: 'good', label: '好人阵营', entries: [{ id: 'merlin', name: '梅林', portrait: '/assets/roles/merlin.png', selected: true }] }] };
-  const tree = renderTable(data);
+  const cards = require('../miniprogram/avoidance');
+  const value = { balance: 2, editable: true, options: [
+    { id: 'servant', name: '亚瑟的忠臣', faction: 'good', count: 4, perCard: 2, maxCards: 2, portrait: '/assets/roles/servant.png' },
+    { id: 'merlin', name: '梅林', faction: 'good', count: 1, perCard: 1, maxCards: 1, portrait: '/assets/roles/merlin.png' },
+  ] };
+  const data = { ...base, room, avoidanceOpen: true, avoidanceLoading: false };
+  const panel = cards.panel(value);
+  const tree = renderTable({ ...data, ...panel });
   assert.equal(byHandler(tree, 'chooseAvoidance').attr.disabled, false);
-  assert.equal(byHandler(tree, 'saveAvoidance').attr.disabled, false);
+  assert.equal(byHandler(tree, 'saveAvoidance').attr.disabled, true);
   const actionRow = nodes(tree).find(n => n.attr?.class === 'lobby-action-inner');
   assert.equal(actionRow.children[0].attr.bindtap, 'openAvoidance');
   assert.ok(byHandler(actionRow, 'ready'));
   assert.equal(nodes(tree).some(n => n.attr?.class === 'lobby-action-meta'), false);
-  assert.deepEqual(Array.from(byHandler(tree, 'saveAvoidance').children), ['避开梅林']);
-  const saved = { ...data, avoidance: { ...data.avoidance, selected: 'merlin' } };
-  const unchanged = renderTable(saved);
-  assert.deepEqual(Array.from(byHandler(unchanged, 'cancelAvoidance').children), ['不避开了（不扣卡）']);
-  assert.equal(byHandler(unchanged, 'saveAvoidance'), undefined);
-  const modified = renderTable({ ...saved, avoidanceDraft: 'percival', avoidanceDraftName: '派西维尔' });
-  assert.deepEqual(Array.from(byHandler(modified, 'saveAvoidance').children), ['改成避开派西维尔']);
-  assert.equal(byHandler(modified, 'cancelAvoidance'), undefined);
-  assert.equal(byHandler(renderTable({ ...data, avoidanceDraft: '', avoidanceDraftName: '' }), 'saveAvoidance').attr.disabled, true);
-  const empty = renderTable({ ...data, avoidance: { balance: 0, editable: false } });
+  const allocated = renderTable({ ...data, ...cards.setAmount(panel.avoidance, 1) });
+  assert.match(JSON.stringify(allocated), /计划回避 2 \/ 4 张/);
+  assert.match(JSON.stringify(allocated), /仍有 2 张可能抽到/);
+  assert.equal(byHandler(allocated, 'saveAvoidance').attr.disabled, false);
+  const saved = renderTable({ ...data, ...cards.panel({ ...value, selectedAllocations: { servant: 1, merlin: 1 } }) });
+  assert.equal(byHandler(saved, 'cancelAvoidance').children.join(''), '取消本局回避');
+  assert.equal(byHandler(saved, 'saveAvoidance'), undefined);
+  const empty = renderTable({ ...data, ...cards.panel({ ...value, balance: 0, editable: false }) });
   const note = nodes(empty).find(n => n.attr?.class === 'avoidance-note');
   assert.deepEqual(Array.from(note.children), ['暂无回避卡']);
   assert.equal(byHandler(empty, 'chooseAvoidance').attr.disabled, true);
@@ -2345,6 +2347,10 @@ test('徽章收藏通过佩戴位进入详情摘下徽章，详情保留获取�
   assert.doesNotMatch(text,/常驻牌桌|按北京时间本月|摘下后仍保留/);
   assert.match(byHandler(detail,'toggleOwnedBadge').attr.class,/secondary/);
   assert.match(text,/摘下徽章/);
+  assert.equal(byHandler(detail, 'openBadgeReplacement'), undefined);
+  const withSpare = presentCollection({ badges: [{ id: 'games', equipped: true }, { id: 'points' }] });
+  const equippedDetail = render({ ...data, badgeCollection: withSpare, selectedBadge: withSpare.slots[0] });
+  assert.deepEqual(byHandler(equippedDetail, 'openBadgeReplacement').children.join(''), '替换徽章');
   const locked=render({...data,selectedBadge:badgeCollection.items.find(b=>!b.owned)});
   assert.equal(byHandler(locked,'toggleOwnedBadge'),undefined);
   const permanent=render({...data,selectedBadge:badgeCollection.items.find(b=>b.id==='october_2026_book')});

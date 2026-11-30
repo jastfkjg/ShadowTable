@@ -518,12 +518,17 @@ function createApp({
         check(!match[2] || match[2] === "private", "接口不存在", 404);
         if (match[2] === "private") {
           const identity = privateView(room, uid);
-          const result = avoidance.resultView(store, room, uid);
+          const card = identity.factionCard || identity.avoidance;
+          const result = card ? { ...card, balance: avoidance.balance(store, uid, !!card.faction) } : null;
           return send(200, { ...identity, avoidance: result?.faction ? null : result, ...(result?.faction ? { factionCard: result } : {}) });
         }
         // Authorize and build the existing allowlisted view before enriching presentation.
         const view = publicView(room, uid);
-        view.me.avoidance = { ...avoidance.entryBalances(store, uid), selected: room.phase === "lobby" && !!room.avoidanceChoices?.[uid] };
+        const choice = room.phase === "lobby" && room.avoidanceChoices?.[uid];
+        const refund = room.previousCardRefunds?.[uid];
+        view.me.avoidance = { ...avoidance.entryBalances(store, uid), selected: !!choice,
+          ...(choice?.allocations ? { selectedCount: avoidance.choiceSize(choice) } : {}),
+          ...(refund ? { refund: { amount: refund.amount, cardType: refund.cardType } } : {}) };
         view.honors = honors.view(store, room, uid);
         const avatars = readAvatarUrls(store, room.players.map(p => p.uid));
         const avatarBySeat = new Map(room.players.map(p => [p.seat, avatars.get(p.uid) || null]));
@@ -640,7 +645,10 @@ function createApp({
             check(b.confirm === true, "请确认本局不计战绩");
             check(b.stage === room.stage, "阶段已变化，请刷新后重新操作", 409);
             const discardedMatch = room.matchId;
+            avoidance.refundUnrecordedMatch(store, room);
+            const refunds = Object.fromEntries(Object.entries(room.previousCardRefunds || {}).filter(([, r]) => r.matchId === discardedMatch));
             restartPlaytest(room);
+            if (Object.keys(refunds).length) room.previousCardRefunds = refunds;
             if (discardedMatch)
               store.db.prepare("DELETE FROM avoidance_reward_matches WHERE match_id=?").run(discardedMatch);
             avoidanceRewards.registerStart(store, room);
@@ -648,11 +656,17 @@ function createApp({
             honors.handle(store, room, uid, b);
             room = store.get(room.code);
           } else {
-            if (b.type === "rematch") { honors.closeForRoom(store, room); room = store.get(room.code); }
+            if (b.type === "rematch") {
+              honors.closeForRoom(store, room);
+              room = store.get(room.code);
+              if (room.phase === "terminated") avoidance.refundUnrecordedMatch(store, room);
+            }
             if (b.type === "avoidance" && b.role !== null && room.phase === "lobby")
               check(avoidance.balance(store, uid, b.faction !== undefined) > 0, b.faction !== undefined ? "暂无阵营卡" : "暂无回避卡");
             if (b.type === "start") avoidance.prepare(store, room);
             command(room, uid, b);
+            if (b.type === "avoidance" && b.allocations)
+              check(avoidance.choiceSize(room.avoidanceChoices[uid]) <= avoidance.balance(store, uid), "回避卡余额不足");
             if (b.type === "updateSettings" && (
               room.badgeEnabled && !auditBefore.badgeEnabled ||
               room.scoreEnabled && (!scoringEnabled(auditBefore) || room.board !== auditBefore.board || room.capacity !== auditBefore.capacity)

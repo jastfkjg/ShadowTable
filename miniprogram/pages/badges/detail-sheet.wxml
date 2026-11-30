@@ -18,8 +18,12 @@
           <view class="badge-caption">{{selectedBadge.holdingRule}}</view>
         </view>
         <block wx:if="{{!readOnly}}">
-          <button wx:if="{{selectedBadge.owned && !selectedBadge.equipped && equippedCount >= maxEquipped}}" class="primary badge-detail-action" bindtap="openBadgeReplacement" disabled="{{badgeManagerSaving || badgeManagerLoading}}" hover-class="badge-pressed">替换佩戴</button>
-          <button wx:elif="{{selectedBadge.owned}}" class="{{selectedBadge.equipped?'secondary':'primary'}} badge-detail-action" bindtap="toggleOwnedBadge" data-id="{{selectedBadge.id}}" disabled="{{badgeManagerSaving || badgeManagerLoading}}" loading="{{badgeManagerSaving}}" hover-class="badge-pressed">{{selectedBadge.equipped?'摘下徽章':'佩戴徽章'}}</button>
+          <view wx:if="{{selectedBadge.equipped}}" class="badge-detail-actions">
+            <button class="secondary badge-detail-action" bindtap="toggleOwnedBadge" data-id="{{selectedBadge.id}}" disabled="{{badgeManagerSaving || badgeManagerLoading}}" loading="{{badgeManagerSaving}}" hover-class="badge-pressed">摘下徽章</button>
+            <button wx:if="{{canReplaceEquipped}}" class="primary badge-detail-action" bindtap="openBadgeReplacement" disabled="{{badgeManagerSaving || badgeManagerLoading}}" hover-class="badge-pressed">替换徽章</button>
+          </view>
+          <button wx:elif="{{selectedBadge.owned && equippedCount >= maxEquipped}}" class="primary badge-detail-action" bindtap="openBadgeReplacement" disabled="{{badgeManagerSaving || badgeManagerLoading}}" hover-class="badge-pressed">替换佩戴</button>
+          <button wx:elif="{{selectedBadge.owned}}" class="primary badge-detail-action" bindtap="toggleOwnedBadge" data-id="{{selectedBadge.id}}" disabled="{{badgeManagerSaving || badgeManagerLoading}}" loading="{{badgeManagerSaving}}" hover-class="badge-pressed">佩戴徽章</button>
           <button wx:else class="secondary badge-detail-action" bindtap="closeBadgeDetail" hover-class="badge-pressed">知道了</button>
         </block>
       </view>

@@ -1,5 +1,5 @@
 const api = require('../../api');
-const { catalogue, presentCollection, MAX_EQUIPPED } = require('../../badges');
+const { catalogue, presentCollection, MAX_EQUIPPED, PLACEMENT_NOTICE_MS } = require('../../badges');
 const initialBadgeManager = { badgeCollection: null, badgeTotalCount: catalogue.length, badgeManagerLoading: false, badgeManagerSaving: false, badgeManagerError: '', badgePickerChoice: null, badgePlaced: null };
 // One in-memory response survives closing the page. Its period is supplied by the server.
 let snapshot = null;
@@ -29,6 +29,7 @@ function badgeManagerMethods(sessionKey = () => wx.getStorageSync('session')) {
       let session = sessionKey();
       const cached = cachedCollection(session);
       this.badgeSession = session;
+      clearTimeout(this.badgePlacedTimer);
       this.setData({ ...collectionPatch(this, cached), badgeManagerLoading: true, badgeManagerError: '', badgePlaced: null });
       try {
         if (!session) {
@@ -74,6 +75,7 @@ function badgeManagerMethods(sessionKey = () => wx.getStorageSync('session')) {
       }
       const sequence = this.badgeManagerSequence;
       snapshot = null;
+      clearTimeout(this.badgePlacedTimer);
       this.setData({ badgeManagerSaving: true, badgeManagerError: '', badgePlaced: null });
       let save;
       try {
@@ -92,8 +94,9 @@ function badgeManagerMethods(sessionKey = () => wx.getStorageSync('session')) {
         if (session) snapshot = { session, value };
         if (this.alive && sequence === this.badgeManagerSequence) {
           const patch = collectionPatch(this, value);
-          const badgePlaced = replaceId || Number.isInteger(slotIndex) ? (patch.badgeCollection || collection).slots.find(slot => slot.id === badge.id) || null : null;
+          const badgePlaced = !badge.equipped ? (patch.badgeCollection || collection).slots.find(slot => slot.id === badge.id) || null : null;
           this.setData({ ...patch, badgePlaced, selectedBadge: null, badgePicker: '', badgePickerChoice: null });
+          if (badgePlaced) this.badgePlacedTimer = setTimeout(() => this.setData({ badgePlaced: null }), PLACEMENT_NOTICE_MS);
         }
       } catch (e) {
         if (this.alive && sequence === this.badgeManagerSequence) {

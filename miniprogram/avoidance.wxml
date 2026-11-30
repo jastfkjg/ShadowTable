@@ -1,6 +1,6 @@
 <template name="avoidanceResult">
   <view wx:if="{{result}}" class="avoidance-result {{result.effective?'is-effective':''}}">
-    <view>{{result.title}}</view><text>{{result.detail}}</text>
+    <view>{{result.title}}</view><text wx:if="{{result.detail}}">{{result.detail}}</text><text wx:for="{{result.lines}}" wx:key="*this">{{item}}</text>
   </view>
 </template>
 <template name="avoidanceSelection">
@@ -9,15 +9,15 @@
       <view class="avoidance-top">
         <view class="avoidance-handle" aria-hidden="true" />
         <view class="avoidance-heading">
-          <view class="avoidance-heading-copy"><view>本局用卡</view><text>每局限用 1 张 · 仅你可见</text></view>
+          <view class="avoidance-heading-copy"><view>本局用卡</view><text>{{avoidance.boardLabel ? avoidance.boardLabel+' · ' : ''}}仅你可见</text></view>
           <button class="avoidance-close" bindtap="closeAvoidance" aria-label="关闭本局用卡" hover-class="none">×</button>
         </view>
         <view wx:if="{{!avoidanceLoading}}" class="card-tabs">
-          <button hover-class="entry-option-pressed" data-tab="faction" bindtap="switchCardTab" class="{{avoidance.tab==='faction'?'active':''}}" aria-pressed="{{avoidance.tab==='faction'}}">阵营卡 ×{{avoidance.factionBalance || 0}}</button>
-          <button hover-class="entry-option-pressed" data-tab="avoidance" bindtap="switchCardTab" class="{{avoidance.tab!=='faction'?'active':''}}" aria-pressed="{{avoidance.tab!=='faction'}}">回避卡 ×{{avoidance.balance}}</button>
+          <button hover-class="entry-option-pressed" data-tab="faction" bindtap="switchCardTab" class="{{avoidance.tab==='faction'?'active':''}}" aria-pressed="{{avoidance.tab==='faction'}}">阵营卡 <text class="card-stock">{{avoidance.factionBalance || 0}}</text></button>
+          <button hover-class="entry-option-pressed" data-tab="avoidance" bindtap="switchCardTab" class="{{avoidance.tab!=='faction'?'active':''}}" aria-pressed="{{avoidance.tab!=='faction'}}"><image class="card-tab-icon" src="/assets/table-cards.svg" aria-hidden="true"/>回避卡 <text class="card-stock">{{avoidance.balance}}</text></button>
         </view>
       </view>
-      <scroll-view class="avoidance-body {{avoidance.tab==='faction'?'card-short-body':''}}" scroll-y enhanced show-scrollbar="{{false}}">
+      <scroll-view class="avoidance-body {{avoidanceLoading?'':'card-short-body'}}" scroll-y enhanced show-scrollbar="{{false}}">
         <view class="avoidance-fields">
           <view wx:if="{{avoidanceLoading}}" class="avoidance-note" role="status">正在读取本局用卡…</view>
           <block wx:elif="{{avoidance.tab==='faction'}}">
@@ -33,22 +33,33 @@
             <view wx:if="{{avoidance.exampleText}}" class="faction-examples"><image wx:for="{{avoidance.examples}}" wx:key="id" src="{{item.portrait}}" aria-hidden="true" /><text>{{avoidance.exampleText}}</text></view>
           </block>
           <block wx:else>
-            <view class="card-question">这局想避开哪个角色？</view>
+            <view class="card-question">点角色，分配回避卡</view>
             <view wx:if="{{!avoidance.balance || !avoidance.editable}}" class="avoidance-note">{{!avoidance.balance?'暂无回避卡':'当前无法使用回避卡'}}</view>
-            <view wx:for="{{avoidanceGroups}}" wx:key="faction" class="avoidance-group">
-              <view class="avoidance-faction faction-{{item.faction}}">{{item.label}}</view>
-              <view class="avoidance-grid"><button wx:for="{{item.entries}}" wx:for-item="role" wx:key="id" class="avoidance-role {{role.selected?'is-selected':''}}" bindtap="chooseAvoidance" data-id="{{role.id}}" disabled="{{!avoidance.editable || avoidance.balance<1 || busy || hasPendingRequest}}" aria-pressed="{{role.selected}}" aria-label="{{'回避'+role.name}}" hover-class="entry-option-pressed"><view class="avoidance-choice-mark" aria-hidden="true">{{role.selected?'✓':''}}</view><image src="{{role.portrait}}" mode="aspectFit" aria-hidden="true" /><view>{{role.name}}<text wx:if="{{role.countLabel}}"> {{role.countLabel}}</text></view></button></view>
+            <view class="avoidance-grid">
+              <button wx:for="{{avoidance.tiles}}" wx:key="id" class="avoidance-role {{item.used?'is-selected':''}} {{item.id===avoidance.focusId?'is-focused':''}}" bindtap="chooseAvoidance" data-id="{{item.id}}" hover-class="entry-option-pressed" disabled="{{!avoidance.editable || busy || hasPendingRequest}}" aria-pressed="{{item.id===avoidance.focusId}}" aria-label="{{item.name+'，已分配 '+item.used+' 张'}}">
+                <text wx:if="{{item.used}}" class="avoidance-choice-mark">{{item.used}}</text>
+                <image src="{{item.portrait}}" mode="aspectFit" aria-hidden="true"/><view>{{item.label}}</view>
+              </button>
+            </view>
+            <view wx:if="{{avoidance.detail}}" class="card-allocation">
+              <view class="allocation-hero"><image class="allocation-portrait" src="{{avoidance.detail.portrait}}" mode="aspectFit" aria-hidden="true"/><view class="allocation-description">
+                <text class="allocation-faction faction-{{avoidance.detail.faction}}">{{avoidance.detail.factionLabel}}</text>
+                <view class="allocation-name">{{avoidance.detail.label}}</view><text>{{avoidance.detail.rule}}</text>
+              </view></view>
+              <view class="allocation-caption"><view>使用张数</view><text>本局最多 {{avoidance.detail.maxCards}} 张</text></view>
+              <view class="allocation-levels"><button hover-class="entry-option-pressed" wx:for="{{avoidance.detail.levels}}" wx:key="n" bindtap="setAvoidanceAmount" data-count="{{item.n}}" class="{{item.active?'active':''}}" disabled="{{item.disabled || !avoidance.editable || busy || hasPendingRequest}}" aria-pressed="{{item.active}}">{{item.n}} 张</button></view>
+              <view class="allocation-meter" aria-hidden="true"><view wx:for="{{avoidance.detail.slots}}" wx:key="index" class="{{item.covered?'covered':''}}"/></view>
+              <view class="allocation-coverage" role="status"><view>计划回避 {{avoidance.detail.covered}} / {{avoidance.detail.count}} 张</view><text>{{avoidance.detail.remaining?'仍有 '+avoidance.detail.remaining+' 张可能抽到':'已选回避全部身份牌'}}</text></view>
             </view>
           </block>
         </view>
       </scroll-view>
       <view class="avoidance-footer">
-        <view wx:if="{{avoidance.replaces && avoidanceDraft}}" class="card-replace">确认后将替换「{{avoidance.replaces}}」，原卡保留。</view>
-        <view wx:if="{{!avoidanceLoading}}" class="card-settlement">发牌时尽量满足选择，生效才扣 1 张。</view>
-        <block wx:if="{{avoidance.editable && (avoidance.tab==='faction'?avoidance.selectedFaction && avoidanceDraft===avoidance.selectedFaction:avoidance.selected && avoidanceDraft===avoidance.selected)}}">
-          <button hover-class="entry-option-pressed" class="secondary" bindtap="cancelAvoidance" disabled="{{busy || hasPendingRequest || !network}}">{{avoidance.tab==='faction'?'取消阵营选择（不扣卡）':'不避开了（不扣卡）'}}</button>
-        </block>
-        <button hover-class="entry-option-pressed" wx:elif="{{avoidance.editable && (avoidance.tab==='faction'?avoidance.factionBalance:avoidance.balance)>0}}" class="primary" bindtap="saveAvoidance" disabled="{{avoidanceLoading || !avoidanceDraft || busy || hasPendingRequest || !network}}">{{avoidance.tab==='faction'?(avoidanceDraft?(avoidance.replaces?'改用阵营卡 · 选择':'选择')+avoidanceDraftName:'选择一个阵营'):(avoidanceDraft?(avoidance.replaces?'改用回避卡 · 避开':avoidance.selected?'改成避开':'避开')+avoidanceDraftName:'点一个角色')}}</button>
+        <view wx:if="{{avoidance.replaces && (avoidance.tab==='faction'?avoidanceDraft:avoidance.total)}}" class="card-replace">确认后将替换「{{avoidance.replaces}}」，原卡保留。</view>
+        <view wx:if="{{!avoidanceLoading && avoidance.tab!=='faction'}}" class="allocation-summary"><view>已选 {{avoidance.selectedRoles || 0}} 个角色</view><text>发牌生效时扣卡</text></view>
+        <view wx:elif="{{!avoidanceLoading}}" class="card-settlement">发牌时尽量满足选择，生效才扣 1 张。</view>
+        <button hover-class="entry-option-pressed" wx:if="{{avoidance.editable && (avoidance.tab==='faction'?avoidance.selectedFaction && avoidanceDraft===avoidance.selectedFaction:avoidance.clearSaved)}}" class="secondary" bindtap="cancelAvoidance" disabled="{{busy || hasPendingRequest || !network}}">{{avoidance.tab==='faction'?'取消阵营选择（不扣卡）':'取消本局回避'}}</button>
+        <button hover-class="entry-option-pressed" wx:elif="{{avoidance.editable && (avoidance.tab==='faction'?avoidance.factionBalance:avoidance.balance)>0}}" class="primary" bindtap="saveAvoidance" disabled="{{avoidanceLoading || (avoidance.tab==='faction'?!avoidanceDraft:!avoidance.canSave) || busy || hasPendingRequest || !network}}">{{avoidance.tab==='faction'?(avoidanceDraft?(avoidance.replaces?'改用阵营卡 · 选择':'选择')+avoidanceDraftName:'选择一个阵营'):'保存选择　|　'+avoidance.total+' 张'}}</button>
         <button hover-class="entry-option-pressed" wx:else class="primary" bindtap="closeAvoidance">知道了</button>
       </view>
     </view>
