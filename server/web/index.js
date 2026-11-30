@@ -58,6 +58,7 @@ const assets = {
   "/builtin-avatars.js": [null, "text/javascript; charset=utf-8"],
   "/public-history.js": ["../../miniprogram/public-history.js", "text/javascript; charset=utf-8"],
   "/quest-team-sizes.js": ["../../miniprogram/quest-team-sizes.js", "text/javascript; charset=utf-8"],
+  "/player-action.css": ["../../miniprogram/pages/table/player-action.wxss", "text/css; charset=utf-8"],
   "/quest-track.css": ["../../miniprogram/pages/table/quest-track.wxss", "text/css; charset=utf-8"],
   "/vote-result.css": ["../../miniprogram/pages/table/vote-result.wxss", "text/css; charset=utf-8"],
   "/room-swipe.js": ["../../miniprogram/room-swipe.js", "text/javascript; charset=utf-8"],
@@ -97,7 +98,7 @@ for (const name of ["crown", "sword", "moon", "shield", "star", "laurel-1", "lau
   assets["/assets/monthly-" + name + ".svg"] = ["../../miniprogram/assets/monthly-" + name + ".svg", "image/svg+xml"];
 for (const name of ["faction-mask-evil", "home-table-blue", "home-refresh", "home-clock", "table-lock", "identity-hide-muted", "record-more", "share-dark", "share", "share-save-dark", "room-menu-remove", "room-menu-leave", "room-menu-delete"])
   assets["/assets/" + name + ".svg"] = ["../../miniprogram/assets/" + name + ".svg", "image/svg+xml"];
-for (const name of ["home-create-outline", "home-join-outline", "home-create-blue", "home-join-gold", "home-help", "room-invite", "room-config", "room-settings", "sheet-book", "sheet-user", "sheet-shield", "sheet-flask", "sheet-copy", "edit", "process-eye", "lake-fairy"])
+for (const name of ["home-create-outline", "home-join-outline", "home-create-blue", "home-join-gold", "home-help", "room-invite", "room-config", "room-settings", "sheet-book", "sheet-user", "sheet-shield", "sheet-flask", "sheet-copy", "edit", "process-vote", "process-eye", "lake-fairy"])
   assets["/assets/" + name + ".svg"] = ["../../miniprogram/assets/" + name + ".svg", "image/svg+xml"];
 for (const name of ["home-wordmark", "home-subtitle", "tab-table", "tab-table-active", "tab-me", "tab-me-active"])
   assets["/assets/" + name + ".png"] = ["../../miniprogram/assets/" + name + ".png", "image/png"];

@@ -916,6 +916,60 @@ for (const finalEnabled of [true, false]) {
   });
 }
 
+for (const finalEnabled of [true, false]) {
+  test(`后台中途${finalEnabled ? "开启" : "关闭"}徽章获取，按结算时的开关评定最强派西`, async t => {
+    const a = await setup(t);
+    const { enter, command } = require("../server/engine");
+    const { code, token } = await a.room();
+    const roomPath = "/api/admin/rooms/" + code, badgePath = roomPath + "/badges";
+    const host = (type, fields = {}) => a.api(`/api/rooms/${code}/commands`,
+      { type, stage: a.app.store.get(code).stage, ...fields }, a.auth(token));
+    const change = ({ target, revision }, enabled) => ({ target, revision, enabled, confirm: true, requestId: randomUUID() });
+    assert.equal((await a.raw(badgePath, {}, a.auth(token))).status, 401);
+    await a.login();
+    await host("configure", { board: "classic-court", capacity: 9 });
+    await host("ready", { ready: true });
+    const list = await a.api("/api/admin/rooms");
+    const initial = change(list.rooms[0].badges, true);
+    await assert.rejects(a.api(badgePath, { ...initial, confirm: false }), { status: 400 });
+    await a.api(badgePath, initial);
+    assert.equal(a.app.store.get(code).players[0].ready, false);
+    if (finalEnabled) await a.api(badgePath, change((await a.api(roomPath)).badges, false));
+    const lobby = a.app.store.get(code);
+    for (let seat = 2; seat <= lobby.capacity; seat++) enter(lobby, "wx:seat" + seat, "玩家" + seat);
+    for (const p of lobby.players) command(lobby, p.uid, { type: "ready", ready: true, stage: lobby.stage });
+    a.app.store.save(lobby);
+    await host("start", { flexible: true });
+    const request = change((await a.api(roomPath)).badges, finalEnabled);
+    await host("beginActivity", { kind: "vote", team: [1, 2, 3] });
+    await host("submit", { value: "approve" });
+    const before = a.app.store.get(code);
+    await assert.rejects(a.api(badgePath, { ...initial, requestId: randomUUID() }), { status: 409 });
+    const receipt = await a.api(badgePath, request);
+    assert.deepEqual(await a.api(badgePath, request), receipt);
+    const after = a.app.store.get(code);
+    assert.deepEqual(after, { ...before, badgeEnabled: finalEnabled, adminBadgeRevision: 1, updatedAt: after.updatedAt });
+    const view = await a.api("/api/rooms/" + code, undefined, a.auth(token));
+    assert.deepEqual(view.badgeSettings, { enabled: finalEnabled, editable: false });
+    const nextChange = change((await a.api(roomPath)).badges, !finalEnabled);
+    await assert.rejects(a.api(badgePath, { ...nextChange, revision: 0 }), { status: 409 });
+    const percival = after.players.find(p => after.roles[p.uid] === "percival");
+    await host("finishTools", { replace: true, funReason: "assassination", funTarget: percival.seat });
+    const board = await a.api("/api/leaderboard?metric=fun_percival_green&period=month", undefined, a.auth(token));
+    assert.equal(board.rows[0].count, 1);
+    const badge = await a.api("/api/leaderboard/badges/percival_green", undefined, a.auth(token));
+    assert.deepEqual(badge.rows.map(r => [r.publicId, r.earned]), finalEnabled ? [[board.rows[0].publicId, true]] : []);
+    await assert.rejects(a.api(badgePath, nextChange), { status: 409 });
+    const audit = await a.api("/api/admin/audit?code=" + code);
+    const entries = audit.entries.filter(e => e.details.phaseAtChange === "teamVote");
+    assert.deepEqual(entries.map(e => [e.action, e.details.game, e.details.before, e.details.after]),
+      [[finalEnabled ? "badge-on" : "badge-off", 1, !finalEnabled, finalEnabled]]);
+    await a.action(code, "rematch");
+    assert.equal((await a.api(roomPath)).badges.enabled, false);
+    await assert.rejects(a.api(badgePath, nextChange), { status: 409 });
+  });
+}
+
 test("后台为进行中的旧局沿用开局规则，终止后锁定", async t => {
   const a = await setup(t);
   await a.login();

@@ -877,13 +877,13 @@ test("网页玩家只有分段进度与自己的提交提示", async () => {
   const room = dealtWebRoom({ phase: "teamVote", team: [1, 2], needsSubmission: true, operationProgress: { total: 7, completed: 4 } });
   const c = client(async () => response(structuredClone(room)));
   await c.refresh();
-  assert.match(c.viewRoom(), /请投票，等待 3 人提交/);
+  assert.match(c.viewRoom(), /轮到你投票[\s\S]*投组队票[\s\S]*aria-valuenow="4"/);
   room.me.submitted = true;
   room.operationProgress.completed++;
   await c.refresh();
   c.ACTIONS.toggleOperationProgress();
   const html = c.viewRoom();
-  assert.match(html, /你已投票，等待其余 2 人提交/);
+  assert.match(html, /你已投票[\s\S]*等待其余 2 人提交/);
   assert.equal((html.match(/class="progress-segment completed"/g) || []).length, 5);
   assert.doesNotMatch(html, /data-action="toggleOperationProgress"|class="progress-players"/);
   room.phase = "hunterTurn";
@@ -892,8 +892,8 @@ test("网页玩家只有分段进度与自己的提交提示", async () => {
   room.me.submitted = false;
   room.operationProgress.completed = 0;
   await c.refresh();
-  assert.match(c.viewRoom(), /class="progress-title">出局技能确认</);
-  assert.match(c.viewRoom(), /请完成本轮操作，等待 7 人提交/);
+  assert.match(c.viewRoom(), /record-swords.svg[\s\S]*出局技能确认</);
+  assert.match(c.viewRoom(), /轮到你提交[\s\S]*选择本轮行动/);
   assert.doesNotMatch(c.viewRoom(), /data-action="toggleOperationProgress"|class="progress-players"/);
 });
 test("网页最近结果与历史记录隐藏空的原牌复活及最终仍出局，保留旧版实际复活", async () => {

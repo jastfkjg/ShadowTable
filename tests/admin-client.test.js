@@ -287,6 +287,8 @@ function actionClient(api) {
     labels: {
       "score-on": "开启本局计分",
       "score-off": "关闭本局计分",
+      "badge-on": "开启徽章获取",
+      "badge-off": "关闭徽章获取",
       "test-on": "开启陪测",
       "clear-testers": "清理陪测座位",
       "test-off": "关闭陪测",
@@ -341,6 +343,32 @@ test("本局计分确认框显示房间、局号和统计影响，重试沿用�
   assert.match(c.$("action-description").textContent, /第 3 局.*重新准备/);
   await c.submit();
   assert.equal(calls[2].body.enabled, false);
+});
+
+test("徽章开关使用独立的确认和请求，取消、重试及同房重开提示正确", async () => {
+  const calls = [];
+  const c = actionClient(async (path, body) => {
+    calls.push({ path, body });
+    if (calls.length === 1) throw new Error("超时");
+  });
+  const room = { code: "123456", phase: "lobby", phaseName: "准备中", game: 1, badges: { target: "lobby-2", revision: 0 } };
+  c.open(room, "badge-on");
+  assert.match(c.$("action-title").textContent, /开启徽章获取.*123456/);
+  assert.match(c.$("action-description").textContent, /第 2 局.*重开.*默认关闭.*重新准备/);
+  c.$("cancel").handlers.click();
+  await c.submit();
+  assert.equal(calls.length, 0);
+  c.open({ ...room, phase: "teamVote", phaseName: "投票", badges: { target: "match-1", revision: 2 } }, "badge-off");
+  assert.match(c.$("action-description").textContent, /第 1 局.*不计入徽章进度.*继续当前操作/);
+  await c.submit();
+  assert.equal(c.$("confirm-dialog").open, true);
+  await c.submit();
+  assert.equal(c.$("confirm-dialog").open, false);
+  assert.deepEqual(calls[0], calls[1]);
+  assert.equal(calls[0].path, "rooms/123456/badges");
+  assert.equal(calls[0].body.target, "match-1");
+  assert.equal(calls[0].body.revision, 2);
+  assert.equal(calls[0].body.enabled, false);
 });
 
 test("开启和清理直接发送，不弹确认；请求中拦截重复点击并恢复状态", async () => {

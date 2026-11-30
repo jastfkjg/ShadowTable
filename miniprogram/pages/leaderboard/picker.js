@@ -16,6 +16,17 @@
         accessibilityLabel: [b.title, roleLabel, conditionLabel].join("，") };
     });
   }
+  function searchOptions(choices, term, badgeMode) {
+    if (!term) return choices;
+    const containsTerm = text => text && text.toLowerCase().includes(term);
+    if (!badgeMode) return choices.filter(item => [item.title, item.roleLabel, item.label].some(containsTerm));
+    const titleMatches = [], descriptionMatches = [];
+    for (const item of choices) {
+      if (containsTerm(item.title)) titleMatches.push(item);
+      else if (containsTerm(item.conditionLabel)) descriptionMatches.push(item);
+    }
+    return titleMatches.concat(descriptionMatches);
+  }
   function create({ options, metric, request, assetUrl, update }) {
     const draft = key => ({ key, category: "all", query: "" });
     const drafts = { metrics: draft(metric), badges: draft("") };
@@ -23,8 +34,7 @@
     function view() {
       const badgeMode = mode === "badges", choices = badgeMode ? catalogue || [] : options;
       const d = drafts[mode], term = d.query.trim().toLowerCase();
-      const matches = ranks.filterFunOptions(choices, d.category).filter(item =>
-        !term || [item.title, ...(badgeMode ? [] : [item.roleLabel, item.label])].some(s => s && s.toLowerCase().includes(term)));
+      const matches = searchOptions(ranks.filterFunOptions(choices, d.category), term, badgeMode);
       // Keep an explicitly chosen metric when browsing other categories. An active
       // search always confirms a visible match, and an empty list has no action.
       const candidates = term || badgeMode ? matches : choices;
@@ -34,7 +44,7 @@
         funCategories: badgeMode ? badgeCategories : ranks.categories, filteredFunOptions: matches,
         pendingFunOption: selected, pendingFunMetric: selected?.key || "",
         pickerCount: "共 " + choices.length + unit + (term || d.category !== "all" ? " · 匹配 " + matches.length + (badgeMode ? " 枚" : " 项") : ""),
-        pickerPlaceholder: badgeMode ? "搜索徽章名称" : "搜索称号或角色",
+        pickerPlaceholder: badgeMode ? "搜索徽章名称或描述" : "搜索称号或角色",
         pickerAction: badgeMode && selected?.holdersOnly ? "查看获得者" : "查看榜单",
         pickerLoading: badgeMode && loading, pickerError: badgeMode ? error : "" };
     }

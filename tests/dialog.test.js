@@ -82,6 +82,21 @@ test('开启说明单独显示，关闭后保留密码，查看说明不会提�
   assert.equal((await next).cancel, true);
 });
 
+test('验密失败后可查看开启说明，关闭说明返回原错误提示', async () => {
+  const { host, tap } = component();
+  const message = '房间设置密码错误，请重新输入';
+  const result = host.show({ variant: 'room-password-error', title: '开启失败', content: message, showCancel: false });
+  host.openPasswordHelp();
+  assert.equal(host.data.passwordHelpOpen, true);
+  host.confirm(tap());
+  host.closePasswordHelp();
+  assert.equal(host.data.passwordHelpOpen, false);
+  assert.equal(host.data.dialog.content, message);
+  assert.equal(host.data.dialog.confirmText, '知道了');
+  host.confirm(tap());
+  assert.equal((await result).confirm, true);
+});
+
 test('长内容按可用空间滚动，过期的测量不覆盖新弹窗', async () => {
   const {host,tap}=component(),callbacks=[];
   host.createSelectorQuery=()=>{const q={select(){return q},boundingClientRect(){return q},exec(cb){callbacks.push(cb)}};return q;};

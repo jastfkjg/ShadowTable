@@ -249,6 +249,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     seatsExpanded: true,
     seatOccupiedCount: 0,
     seatReadyCount: 0,
+    playerActionCard: null,
     operationProgressExpanded: false,
     operationProgressSegments: [],
     questTimeline: [],
@@ -1026,7 +1027,8 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       seatsExpanded: room.phase !== "lobby" && this.data.room?.code === room.code ? this.data.seatsExpanded : true,
       seatOccupiedCount: seats.filter(s => s.occupied).length,
       seatReadyCount: seats.filter(s => s.occupied && s.ready).length,
-      playerProgressCard: roomSheet.playerProgressCard(room),
+      phaseIcon: roomSheet.phaseIcon(room.phase),
+      playerActionCard: roomSheet.playerActionCard(room),
       operationProgressExpanded: !!room.canUseTools && !!room.operationProgress && this.data.room?.code === room.code && this.data.room?.stage === room.stage && this.data.operationProgressExpanded,
       operationProgressSegments: Array.from({ length: room.operationProgress?.total || 0 }, (_, index) => ({
         index, completed: index < room.operationProgress.completed,

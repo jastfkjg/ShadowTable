@@ -1,0 +1,81 @@
+.player-action {
+  box-sizing: border-box;
+  margin: 16px 0;
+  padding: 17px 18px;
+  border: 1px solid #41545d;
+  border-radius: 17px;
+  background: #1b2d37;
+  color: var(--text);
+}
+.player-action.is-done { background: #203332; border-color: #405d55; }
+.player-action.is-idle { background: #1a2932; border-color: #3a4c56; }
+.player-action-head, .player-action-phase, .player-action-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+}
+.player-action-phase { justify-content: flex-start; color: #d8e2e6; font-size: 14px; font-weight: 650; }
+.player-action-symbol { flex: none; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 10px; background: #294253; }
+.player-action-icon { display: block; width: 20px; height: 20px; }
+.player-action-seat { flex: none; color: #bdc9cc; font-size: 12px; }
+.player-action-title { margin-top: 12px; font-size: 25px; line-height: 1.28; font-weight: 700; }
+.player-action-check { color: #afd7bd; margin-right: 6px; }
+.player-action-context { margin-top: 5px; font-size: 14px; line-height: 1.55; color: #bdcbd0; }
+.player-action button.player-action-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  margin: 16px 0 0;
+  padding: 8px 15px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.player-action button.player-action-button[disabled] { opacity: .6; }
+.player-action-progress { margin-top: 15px; }
+.player-action-count { color: #bfccce; font-size: 12px; }
+.player-action-completed { color: var(--text); font-weight: 650; font-size: 16px; font-variant-numeric: tabular-nums; }
+.player-action .progress-meter { display: flex; gap: 4px; margin: 6px 0 0; }
+.player-action .progress-segment { flex: 1; height: 5px; border-radius: 5px; background: #41515a; }
+.player-action .progress-segment.completed { background: #dbbe88; }
+.player-action.is-done .progress-segment.completed { background: #9bc5ae; }
+.player-action.is-idle .progress-segment.completed { background: #91afbd; }
+
+.page.player-table button.room-identity { background-color: #20323d; color: #d3dfe1; box-shadow: inset 0 0 0 1px #53636a; }
+.table-room.player-table .room-identity-icon { filter: brightness(0) invert(.85); }
+.page.player-table .seats button.seat { min-height: 94px; padding: 7px 6px 14px; }
+.page.player-table .seats button.seat.has-fairy { padding-bottom: 29px; }
+.page.player-table .seats .seat-head { flex-wrap: wrap; }
+.page.player-table .seats .seat-head .seat-number { color: #f1e8d8; font-size: 21px; line-height: 26px; font-weight: 700; }
+.page.player-table .seats .seat-player { flex-direction: row; align-items: center; justify-content: center; gap: 4px; margin-top: 4px; }
+.page.player-table .seats .seat-avatar-wrap, .page.player-table .seats .seat-avatar { width: 24px; height: 24px; flex: 0 0 24px; }
+.page.player-table .seats .seat-avatar-fallback { font-size: 13px; }
+.page.player-table .seats button.seat .seat-name { width: auto; min-width: 0; min-height: 0; font-size: 12px; overflow-wrap: anywhere; }
+.page.player-table .seat-avatar-wrap .seat-self { width: 13px; height: 13px; right: -2px; bottom: -4px; font-size: 9px; line-height: 13px; }
+
+button.action-entry-reminder:not([disabled]) { position: relative; overflow: visible; }
+button.action-entry-reminder:not([disabled])::before {
+  content: "";
+  position: absolute;
+  top: -4px; right: -4px; bottom: -4px; left: -4px;
+  border: 1px solid var(--accent);
+  border-radius: 16px;
+  box-shadow: 0 0 7px rgba(229,198,139,.55);
+  pointer-events: none;
+  animation: action-entry-glow 2.6s ease-in-out infinite;
+}
+@keyframes action-entry-glow {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  button.action-entry-reminder:not([disabled])::before { animation: none; opacity: .75; box-shadow: none; }
+}

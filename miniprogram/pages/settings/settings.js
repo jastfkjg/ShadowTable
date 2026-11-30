@@ -246,7 +246,7 @@ Page({
           authorized: e.status === 403 ? false : this.data.authorized,
         });
         if (showPasswordError) {
-          await dialog.show({ title: "开启失败", content: e.message, showCancel: false });
+          await dialog.show({ variant: "room-password-error", title: "开启失败", content: e.message, showCancel: false });
         } else if (e.status === 409) {
           this.setData({ busy: false });
           await this.load();

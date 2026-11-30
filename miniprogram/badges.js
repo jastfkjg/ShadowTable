@@ -39,6 +39,26 @@
     rules: '管理员采纳反馈后发放，每位玩家只获得一次。',
     imageUrl: '/assets/badges/feedback_contributor.png', largeImageUrl: '/assets/badges/feedback_contributor-large.png',
   };
+  const rateBadges = [
+    ['overall', '胜徽巅峰三甲', '总'],
+    ['good', '圣光正义', '好人'],
+    ['evil', '暗影统治', '坏人'],
+    ['merlin', '烛照先知', '梅林'],
+    ['percival', '慧眼金睛', '派西维尔'],
+    ['mordred', '暗夜潜锋', '莫德雷德'],
+    ['morgana', '幻魅先知', '莫甘娜'],
+    ['assassin', '锋刃猎杀', '刺客'],
+    ['oberon', '孤星独行', '奥伯伦'],
+    ['servant', '浩然正气', '忠臣'],
+    ['reverse', '逆刃胜冠', '逆仆'],
+    ['lancelot', '双相胜章', '兰斯洛特'],
+  ].map(([key, title, label]) => {
+    const minGames = 10, minSample = ['overall', 'good', 'evil'].includes(key) ? 1 : 3;
+    const note = key === 'lancelot' ? '蓝兰斯与红兰斯合并' : '';
+    const condition = label + '胜率前三' + (note ? '，' + note : '') + '。当月至少参加 ' + minGames + ' 场有效计分对局'
+      + (minSample > 1 ? '，且至少抽到该角色 ' + minSample + ' 次' : '');
+    return ['rate_' + key, title, 'podium', '荣誉徽章', condition, { key, label, minGames, minSample, note }];
+  });
   const achievements = [
     ['win_streak', '长胜王徽', 'leader', '荣誉徽章', '当月最长连胜局数排名第一（至少两局）'],
     ['headwind_navigator', '逆风领航员', 'leader', '趣味徽章', '当月获得计分局负场最多的玩家'],
@@ -58,24 +78,13 @@
     ['reject_success', '反对大师', 'monthlyGoal', '荣誉徽章', '单局所有反对票均投给最终成功任务'],
     ['unanimous_allies', '一致对外', 'monthlyGoal', '荣誉徽章', '单局与同阵营全部队友投票一致至少两次'],
     ['faction_ballots', '稳稳很贴心', 'monthlyGoal', '荣誉徽章', '连续五次有效投票，均符合己方阵营立场。好人有红反对、全蓝赞成，坏人有红赞成、全蓝反对'],
-    ['rate_overall', '胜徽巅峰三甲', 'podium', '荣誉徽章', '总胜率前三。当月至少参加 10 场有效计分对局'],
-    ['rate_good', '圣光正义', 'podium', '荣誉徽章', '好人胜率前三。当月至少参加 10 场有效计分对局'],
-    ['rate_evil', '暗影统治', 'podium', '荣誉徽章', '坏人胜率前三。当月至少参加 10 场有效计分对局'],
-    ['rate_merlin', '烛照先知', 'podium', '荣誉徽章', '梅林胜率前三。当月至少参加 10 场有效计分对局，且至少抽到该角色 3 次'],
-    ['rate_percival', '慧眼金睛', 'podium', '荣誉徽章', '派西维尔胜率前三。当月至少参加 10 场有效计分对局，且至少抽到该角色 3 次'],
-    ['rate_mordred', '暗夜潜锋', 'podium', '荣誉徽章', '莫德雷德胜率前三。当月至少参加 10 场有效计分对局，且至少抽到该角色 3 次'],
-    ['rate_morgana', '幻魅先知', 'podium', '荣誉徽章', '莫甘娜胜率前三。当月至少参加 10 场有效计分对局，且至少抽到该角色 3 次'],
-    ['rate_assassin', '锋刃猎杀', 'podium', '荣誉徽章', '刺客胜率前三。当月至少参加 10 场有效计分对局，且至少抽到该角色 3 次'],
-    ['rate_oberon', '孤星独行', 'podium', '荣誉徽章', '奥伯伦胜率前三。当月至少参加 10 场有效计分对局，且至少抽到该角色 3 次'],
-    ['rate_servant', '浩然正气', 'podium', '荣誉徽章', '忠臣胜率前三。当月至少参加 10 场有效计分对局，且至少抽到该角色 3 次'],
-    ['rate_reverse', '逆刃胜冠', 'podium', '荣誉徽章', '逆仆胜率前三。当月至少参加 10 场有效计分对局，且至少抽到该角色 3 次'],
-    ['rate_lancelot', '双相胜章', 'podium', '荣誉徽章', '兰斯洛特胜率前三，蓝兰斯与红兰斯合并。当月至少参加 10 场有效计分对局，且至少抽到该角色 3 次'],
+    ...rateBadges,
     ['five_wins', '五连捷徽', 'milestone', '荣誉徽章', '连续五局获胜'],
     ['ten_wins', '十连胜者', 'milestone', '荣誉徽章', '连续十局获胜'],
     ['hundred_wins', '百胜传奇', 'milestone', '荣誉徽章', '累计获得一百局胜利'],
-  ].map(([id, title, metric, category, condition]) => {
+  ].map(([id, title, metric, category, condition, rate]) => {
     const permanent = metric === 'milestone';
-    return { id, title, metric, category, condition, description: condition, permanent, achievement: true,
+    return { id, title, metric, category, condition, description: condition, permanent, achievement: true, ...(rate ? { rate } : {}),
       imageUrl: '/assets/badges/' + id + '.png', periodLabel: permanent ? '永久' : '',
       holdingRule: permanent ? '获得后永久保留' : metric === 'monthlyGoal' ? '按本月有效记录计算，次月重置' : '随本月排名更新，次月重置' };
   });

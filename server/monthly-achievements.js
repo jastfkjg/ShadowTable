@@ -158,13 +158,12 @@ function countGame(players, game, byUid) {
 }
 function achievementStandings(byUid, badge) {
   const rows = [];
-  const rate = badge.metric === 'podium', key = rate && badge.id.slice(5);
+  const { rate } = badge;
   for (const [uid, stats] of byUid) {
     if (!stats.visible || !/^(wx|dev):/.test(uid)) continue;
     if (rate) {
-      const sample = stats.rates.get(key);
-      const minimum = ['overall', 'good', 'evil'].includes(key) ? 1 : 3;
-      if (stats.rates.get('overall')?.total >= 10 && sample?.total >= minimum) rows.push({ uid, ...sample });
+      const sample = stats.rates.get(rate.key);
+      if (stats.rates.get('overall')?.total >= rate.minGames && sample?.total >= rate.minSample) rows.push({ uid, ...sample });
     } else if (stats.counts[badge.id]) {
       rows.push({ uid, count: stats.counts[badge.id] });
     }

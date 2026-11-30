@@ -1113,11 +1113,36 @@ test("身份默认只显示一行入口，进度明细仅房主可见，结束�
   );
   const player = { ...room, canUseTools: false, me: { seat: 2, submitted: true }, operationProgress: { total: 2, completed: 1 } };
   const guest = render({ ...base, room: player, operationProgressExpanded: true,
-    playerProgressCard: require("../miniprogram/room-sheet-presentation").playerProgressCard(player) });
-  assert.match(JSON.stringify(guest), /你已投票，等待其余 1 人提交/);
+    playerActionCard: require("../miniprogram/room-sheet-presentation").playerActionCard(player) });
+  assert.match(JSON.stringify(guest), /你已投票[\s\S]*等待其余 1 人提交/);
   assert.equal(nodes(guest).find(n => n.attr?.role === "progressbar").attr.ariaValuenow, 1);
   assert.ok(!byHandler(guest, "toggleOperationProgress"));
   assert.ok(!nodes(guest).some(n => n.attr?.role === "listitem"));
+});
+
+test("玩家操作卡按操作换图标，单人查验和未上车等待不出现多余入口", () => {
+  const { playerActionCard } = require("../miniprogram/room-sheet-presentation");
+  const room = { phase: "quest", flexible: true, team: [1, 3], needsSubmission: true,
+    history: [{ kind: "toolVote" }, { kind: "toolQuest" }], me: { seat: 3 }, operationProgress: { completed: 1, total: 2 } };
+  const card = playerActionCard(room);
+  assert.equal(card.label, "第 2 次任务");
+  const phases = ["identity", "teamVote", "quest", "skillPrepare", "fairy", "tools"];
+  const icons = phases.map(phase => playerActionCard({ ...room, phase }).icon);
+  assert.equal(new Set(icons).size, phases.length);
+  const draw = (state, extra = {}) => render({ ...base, room: state, playerActionCard: playerActionCard(state), network: true, ...extra });
+  const active = draw(room);
+  assert.match(byHandler(active, "openAction").attr.class, /action-entry-reminder/);
+  assert.equal(nodes(active).filter(n => n.attr?.bindtap === "openAction").length, 1);
+  assert.equal(byHandler(draw(room, { hasPendingRequest: true }), "openAction").attr.disabled, true);
+  const away = { ...room, me: { seat: 8 }, needsSubmission: false };
+  assert.equal(byHandler(draw(away), "openAction"), undefined);
+  assert.equal(playerActionCard(away).title, "本轮你未上车");
+  assert.equal(playerActionCard({ ...away, flexible: false, needsSubmission: true }).button, "确认等待结算");
+  const fairy = draw({ ...away, phase: "fairy", operationProgress: null });
+  assert.match(JSON.stringify(fairy), /等待仙女查验/);
+  assert.ok(!nodes(fairy).some(n => n.attr?.role === "progressbar" || n.attr?.bindtap === "openAction"));
+  assert.equal(playerActionCard({ ...room, me: { seat: null } }), null);
+  assert.equal(playerActionCard({ ...room, canUseTools: true }), null);
 });
 
 test("发身份弹窗默认隐藏，展开后在确认按钮前展示身份和视角", () => {
@@ -2549,18 +2574,21 @@ test('徽章榜卡片打开只读图文详情，隐藏的明细无法打开', as
   assert.equal(controller.state.selectedBadge, null);
 });
 
-test('趣味榜进入徽章查询后按名称选徽章，达成名单只显示获得者', async () => {
+test('趣味榜进入徽章查询后按名称或描述选徽章，达成名单只显示获得者', async () => {
   const board = factory('pages/leaderboard/leaderboard.wxml')({ metric: 'fun_merlin_evade', funSelected: true });
   assert.ok(byHandler(board, 'toggleMetrics'));
   assert.ok(!nodes(board).some(n => n.attr?.url?.includes('kind=lookup')));
   const picker = require('../miniprogram/pages/leaderboard/picker').create({
-    options: [], metric: '', request: async () => ({ ids: ['five_wins', 'ten_wins'] }), update() {},
+    options: [], metric: '', request: async () => ({ ids: ['five_wins', 'ten_wins', 'role_collector', 'rate_servant', 'approve_success'] }), update() {},
   });
   await picker.switchMode('badges');
+  picker.search('忠臣');
+  assert.deepEqual(picker.view().filteredFunOptions.map(b => b.title), ['铁票忠臣', '角色收集者', '浩然正气']);
+  assert.equal(picker.view().pendingFunMetric, 'approve_success');
   picker.search('五连');
   const sheet = factory('pages/leaderboard/leaderboard.wxml')({ metricsExpanded: true, ...picker.view() });
   assert.equal(nodes(sheet).filter(n => n.attr?.bindtap === 'choosePickerMode').length, 2);
-  assert.equal(nodes(sheet).find(n => n.attr?.bindinput === 'searchPicker').attr.placeholder, '搜索徽章名称');
+  assert.equal(nodes(sheet).find(n => n.attr?.bindinput === 'searchPicker').attr.placeholder, '搜索徽章名称或描述');
   assert.equal(byHandler(sheet, 'previewFunMetric').attr['data-id'], 'five_wins');
   assert.match(JSON.stringify(byHandler(sheet, 'confirmFunMetric')), /查看获得者/);
   const { create } = require('../miniprogram/pages/badges/rank-controller');

@@ -6,13 +6,13 @@ window.shadowtableBadgeRankView = function (s, esc, renderDetail) {
   const avatar = (p) =>
     p.avatarUrl
       ? '<img class="br-avatar" alt="" src="' + esc(p.avatarUrl) + '">'
-      : '<span class="br-avatar" aria-hidden="true">' +
+      : '<span class="br-avatar' + (p.initialTone != null ? ' br-tone-' + esc(p.initialTone) : '') + '" aria-hidden="true">' +
         esc(p.initial) +
         "</span>";
   const back = s.lookup ? (s.badgeId && !s.fromLeaderboard ? 'badge-ranks/lookup' : 'leaderboard') : s.player ? 'badge-ranks/' + kind : 'badges';
   const parent = s.lookup ? (s.badgeId ? '徽章查询' : '排行榜') : s.player ? '徽章榜' : '徽章收藏';
   const title = s.lookup ? '查徽章' : s.player ? label : '徽章榜';
-  let html = `<section class="br-page br-${kind}"${s.selectedBadge ? ' inert' : ''}>
+  let html = `<section class="br-page br-${kind}${s.lookup && s.badgeId ? ' br-result' : ''}"${s.selectedBadge ? ' inert' : ''}>
     <header class="badge-web-header">
       <button class="badge-web-back" data-action="brBack" data-page="${back}" aria-label="返回${parent}">‹</button>
       <h1 tabindex="-1" data-page-heading>${title}</h1><span></span>
@@ -29,16 +29,33 @@ window.shadowtableBadgeRankView = function (s, esc, renderDetail) {
     if (!s.loading && !s.error && !s.matches.length) html += '<p class="br-status">没有找到徽章，试试更短的名称。</p>';
   } else if (s.lookup) {
     const b = s.badge;
-    if (b) html += `<div class="br-person"><img class="br-lookup-art" src="${esc(b.imageUrl)}" alt="">
-      <div><h2 class="br-person-name">${esc(b.title)}</h2><div class="br-muted">${esc(b.scope)} · ${esc(b.condition)}</div></div></div>`;
+    if (b) {
+      html += `<div class="br-result-hero"><div class="br-result-intro">
+        <div class="br-result-category">${esc(b.categoryLabel)}</div><h2 class="br-result-title">${esc(b.title)}</h2>
+        <div class="br-result-condition">${esc(b.condition)}</div></div>
+        <div class="br-result-seal" aria-hidden="true"><img src="${esc(b.imageUrl)}" alt=""></div></div>`;
+      if (b.entryRule) html += `<div class="br-result-rules"><span class="br-result-rule-label">入榜条件</span><span>${esc(b.entryRule)}</span>
+        ${b.sampleRule ? `<span class="br-result-role-rule">${esc(b.sampleRule)}</span>` : ''}
+        ${b.note ? `<span>${esc(b.note)}</span>` : ''}</div>`;
+    }
     if (board) {
-      html += `<div class="br-selector-meta">${board.holdersOnly ? '公开获得者' : '公开排名'} · ${board.total} 人</div>`;
+      html += `<div class="br-result-heading"><h3 class="br-result-heading-title">${board.holdersOnly ? '公开获得者' : '公开排名'}</h3><span class="br-muted">${board.total} 位玩家</span></div>`;
+      if (board.total) html += `<div class="br-result-list ${board.holdersOnly ? 'br-result-holders' : ''} ${board.showRank ? 'br-result-ranked' : ''} ${b?.sampleLabel ? 'br-result-rates' : ''} ${board.countBars ? 'br-result-counts' : ''}">
+        <div class="br-result-grid br-result-columns">${board.showRank ? '<span class="br-result-place">名次</span>' : ''}<span>玩家</span>
+        ${b?.sampleLabel ? `<span class="br-result-stat">${esc(b.sampleLabel)}</span>` : ''}
+        ${board.holdersOnly ? '' : `<span class="br-result-stat">${esc(board.valueLabel)}</span>`}</div>`;
       for (const row of board.rows) {
-        const place = row.rank ? `<span class="br-place">${row.rank}</span>` : '';
-        const earned = row.earned && !board.holdersOnly ? '<span class="br-muted">已获得</span>' : '';
-        const score = row.unit ? `<span class="br-number">${esc(row.value)} <small>${esc(row.unit)}</small></span>` : '';
-        html += `<div class="br-lookup-item">${place}${avatar(row)}<span class="br-name">${esc(row.nickname)}</span>${earned}${score}</div>`;
+        const place = board.showRank ? `<span class="br-result-place ${row.earned ? 'br-ribbon-' + esc(row.rank) : ''}">${esc(row.rank || '—')}</span>` : '';
+        const winner = row.earned && !board.holdersOnly;
+        const earned = winner ? '<img class="br-result-earned" src="/assets/record-medal.svg" alt="已获章">' : '';
+        const bar = row.barPercent == null ? '' : `<progress class="br-result-track" value="${esc(row.barPercent)}" max="100" aria-hidden="true"></progress>`;
+        const sample = row.sampleGames == null ? '—' : `${esc(row.sampleGames)}<small class="br-result-unit">场</small>`;
+        html += `<div class="br-result-grid br-result-row ${winner ? 'br-result-winner' : ''}">${place}<div class="br-player">${avatar(row)}
+          <span class="br-name">${esc(row.nickname)}</span>${earned}</div>
+          ${b?.sampleLabel ? `<span class="br-result-stat br-result-sample">${sample}</span>` : ''}
+          ${board.holdersOnly ? '' : `<div class="br-result-metric">${bar}<span class="br-result-value">${esc(row.value)}<small class="br-result-unit">${esc(row.unit)}</small></span></div>`}</div>`;
       }
+      if (board.total) html += '</div>';
       if (!board.total) html += `<p class="br-status">${board.holdersOnly ? '暂无公开获得者' : '暂无符合条件的公开玩家'}</p>`;
       if (board.nextOffset !== null && !s.error) html += `<button class="br-more" data-action="brMore"${s.loading ? ' disabled' : ''}>${s.loading ? '加载中…' : '查看更多玩家'}</button>`;
     }
