@@ -12,7 +12,7 @@
       <view class="app-dialog-grant-icon" aria-hidden="true"><image src="{{dialog.contextIcon}}" /></view>
       <view class="app-dialog-title">{{dialog.title}}</view>
     </view>
-    <view wx:elif="{{dialog.variant==='room-password'}}" class="room-password-heading">
+    <view wx:elif="{{dialog.hasPasswordHelp}}" class="room-password-heading">
       <view class="app-dialog-title">{{dialog.title}}</view>
       <button class="room-password-help-toggle" size="mini" hover-class="app-dialog-pressed" bindtap="openPasswordHelp" aria-label="开启说明"><image src="/assets/home-help.svg" aria-hidden="true" /></button>
     </view>

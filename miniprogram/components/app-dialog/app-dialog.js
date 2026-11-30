@@ -48,7 +48,8 @@ Component({
       if (!(this.data.dialog?.content || this.data.dialog?.lead) || !this.createSelectorQuery) return;
       const id = this.data.dialog.id;
       const grant = this.data.dialog.variant === "avoidance-grant";
-      const heading = this.data.dialog.variant === "about" ? '.app-about-header' : grant ? '.app-dialog-grant-header' : '.app-dialog-title';
+      const heading = this.data.dialog.hasPasswordHelp ? '.room-password-heading' :
+        this.data.dialog.variant === "about" ? '.app-about-header' : grant ? '.app-dialog-grant-header' : '.app-dialog-title';
       const query = this.createSelectorQuery();
       for (const selector of ['.app-dialog-backdrop', heading, '.app-dialog-context', '.app-dialog-actions', '.app-dialog-message']) query.select(selector).boundingClientRect();
       query.exec(rects => {
@@ -88,10 +89,10 @@ Component({
       for (const job of jobs) this.deliver(job, false);
     },
     openPasswordHelp() {
-      if (this.data.dialog?.variant === "room-password") this.setData({ passwordHelpOpen: true });
+      if (this.data.dialog?.hasPasswordHelp) this.setData({ passwordHelpOpen: true });
     },
     closePasswordHelp() {
-      this.setData({ passwordHelpOpen: false });
+      this.setData({ passwordHelpOpen: false }, () => this.measureBody());
     },
     passwordInput(e) {
       if (this.currentDialog?.options.variant === "room-password") this.currentDialog.password = e.detail.value;

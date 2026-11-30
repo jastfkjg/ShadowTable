@@ -71,6 +71,24 @@ test('获得者超过 100 人时可全部分页查看，隐藏明细或榜单后
   assert.throws(() => f.lookup(id, { offset: 30 }), { status: 400 });
 });
 
+test('角色场次取该角色的有效计分局，同胜率按场次排序，相同场次保留并列', t => {
+  const f = fixture(t);
+  for (let i = 0; i < 20; i++) {
+    f.game([
+      ['wx:long', 'servant', i % 2 ? 'loss' : 'win'],
+      ['wx:short', i < 4 ? 'servant' : 'merlin', i % 2 ? 'loss' : 'win'],
+      ['wx:tied', i < 4 ? 'servant' : 'merlin', i % 2 ? 'loss' : 'win'],
+    ]);
+  }
+  f.game([['wx:short', 'servant', 'win']], { badgeEnabled: false });
+  assert.deepEqual(f.lookup('rate_servant').rows.map(r => [r.rank, r.sampleGames, r.value]), [
+    [1, 20, '50.0'], [2, 4, '50.0'], [2, 4, '50.0'],
+  ]);
+  assert.deepEqual(f.lookup('rate_merlin').rows.map(r => r.sampleGames), [16, 16]);
+  assert.deepEqual(f.lookup('rate_overall').rows.map(r => r.sampleGames), [20, 20, 20]);
+  assert.ok(f.lookup('games').rows.every(row => !('sampleGames' in row)));
+});
+
 test('两端共用的徽章查询支持名称搜索、无匹配状态和翻页', async () => {
   const paths = [];
   const directory = create({ request: async path => { paths.push(path); return { ids: ['five_wins','ten_wins','role_collector'] }; }, update() {} }, 'lookup');
@@ -88,6 +106,28 @@ test('两端共用的徽章查询支持名称搜索、无匹配状态和翻页',
   assert.equal(detail.state.badge.title, '五连捷徽');
   assert.deepEqual(detail.state.board.rows.map(r => r.nickname), ['甲','乙']);
   assert.deepEqual(paths, ['/api/leaderboard/badges','/api/leaderboard/badges/five_wins','/api/leaderboard/badges/five_wins?offset=1&version=v']);
+});
+
+test('次数条跨页沿用最高公开成绩，胜率条使用百分比', async () => {
+  const scores = create({ update() {}, request: async path => {
+    const more = path.includes('?');
+    return { holdersOnly: false, total: 3, version: 'v', nextOffset: more ? null : 2,
+      rows: (more ? [2] : [8, 8]).map((value, i) => ({ publicId: more ? 'c' : String(i), rank: more ? 3 : 1, unit: '次', value })) };
+  } }, 'lookup', '', 'lake_blessed');
+  await scores.load();
+  await scores.load(true);
+  assert.equal(scores.state.board.valueLabel, '达成次数');
+  assert.deepEqual(scores.state.board.rows.map(r => r.barPercent), [100, 100, 25]);
+
+  const rates = create({ update() {}, request: async () => ({
+    holdersOnly: false, total: 2, nextOffset: null, rows: [
+      { rank: 1, unit: '%', value: '57.1', sampleGames: 14 },
+      { rank: 2, unit: '%', value: '57.1', sampleGames: 7 },
+    ],
+  }) }, 'lookup', '', 'rate_servant');
+  await rates.load();
+  assert.equal(rates.state.board.valueLabel, '忠臣胜率');
+  assert.deepEqual(rates.state.board.rows.map(r => [r.sampleGames, r.barPercent]), [[14, 57.1], [7, 57.1]]);
 });
 
 test('仅开启徽章的对局参与徽章榜、出勤、永久连胜和月末积分发奖', t => {

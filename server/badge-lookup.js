@@ -40,6 +40,7 @@ function standings(store, board, badge, now) {
   }
   return rows.map(row => ({
     uid: row.uid, rank: row.rank, earned: row.rank <= (metric === 'podium' ? 3 : 1),
+    ...(badge.rate ? { sampleGames: row.total } : {}),
     value: unit === '%' ? (100 * row.wins / row.total).toFixed(1) : row.count ?? row.points ?? row.total, unit,
   }));
 }

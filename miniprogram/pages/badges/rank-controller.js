@@ -7,6 +7,7 @@
     honor: { label: "荣誉徽章", badgeId: "october_2026_crown" },
     fun: { label: "趣味徽章", badgeId: "good_shield" },
   };
+  const scoreLabels = { "次": "达成次数", "局": "局数", "分": "积分" };
   function create(
     { request, update, assetUrl = (path) => path },
     kind = "honor",
@@ -19,8 +20,20 @@
     const lookupBadge = id => {
       const badge = badges.presentPlayerBadge({ id }, assetUrl);
       if (!badge) return null;
-      return { id, title: badge.title, imageUrl: badge.imageUrl, condition: badges.badgeCriteria(badge).detailCondition,
-        scope: badge.periodLabel || (badge.permanent ? "永久" : "本月"), achievement: !!badge.achievement };
+      const { rate } = badge;
+      const scope = badge.periodLabel || (badge.permanent ? "永久" : "本月");
+      return {
+        id, title: badge.title, imageUrl: badge.imageUrl, scope, achievement: !!badge.achievement,
+        categoryLabel: (badge.permanent ? (scope === "永久" ? "" : scope + " · ") + "永久" : "月度") + badge.category,
+        condition: rate ? rate.label + "胜率前三名可获章（含并列）" : badges.badgeCriteria(badge).detailCondition,
+        ...(rate ? {
+          sampleLabel: (rate.key === "overall" ? "计分" : rate.label) + "场次",
+          valueLabel: rate.label + "胜率",
+          entryRule: "本月计分 ≥ " + rate.minGames + " 场",
+          sampleRule: rate.minSample > 1 ? rate.label + " ≥ " + rate.minSample + " 场" : "",
+          note: rate.note,
+        } : {}),
+      };
     };
     const state = {
       lookup, badgeId, badge: lookup && badgeId ? lookupBadge(badgeId) : null, query: "", matches: [],
@@ -49,9 +62,11 @@
       });
     }
     function present(row) {
+      const initial = Array.from(row.nickname || "友")[0];
       return {
         ...row,
-        initial: Array.from(row.nickname || "友")[0],
+        initial,
+        ...(lookup && !row.avatarUrl ? { initialTone: initial.codePointAt(0) % 4 } : {}),
         avatarUrl: row.avatarUrl ? assetUrl(row.avatarUrl) : "",
       };
     }
@@ -84,11 +99,26 @@
             },
           });
         } else {
-          const rows = value.rows.map(present);
+          // Count bars share the first public score across all pages. Rates always use 100%.
+          const first = more ? board.rows[0] : value.rows[0];
+          const unit = lookup && first?.unit;
+          const countBars = unit === "次" || unit === "局";
+          const barMax = countBars ? Number(first.value) : unit === "%" ? 100 : null;
+          const pageRows = value.rows.map(row => {
+            const item = present(row);
+            if (barMax != null) item.barPercent = barMax > 0 ? 100 * Number(row.value) / barMax : 0;
+            return item;
+          });
+          const rows = more ? board.rows.concat(pageRows) : pageRows;
           patch({
             board: {
               ...value,
-              rows: more ? board.rows.concat(rows) : rows,
+              rows,
+              ...(lookup ? {
+                showRank: !value.holdersOnly || rows.some(row => row.rank != null),
+                countBars,
+                valueLabel: state.badge?.valueLabel || scoreLabels[unit] || "成绩",
+              } : {}),
               ...(value.me ? { me: present(value.me) } : {}),
             },
           });

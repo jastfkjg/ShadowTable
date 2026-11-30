@@ -2507,18 +2507,21 @@ test('徽章榜卡片打开只读图文详情，隐藏的明细无法打开', as
   assert.equal(controller.state.selectedBadge, null);
 });
 
-test('趣味榜进入徽章查询后按名称选徽章，达成名单只显示获得者', async () => {
+test('趣味榜进入徽章查询后按名称或描述选徽章，达成名单只显示获得者', async () => {
   const board = factory('pages/leaderboard/leaderboard.wxml')({ metric: 'fun_merlin_evade', funSelected: true });
   assert.ok(byHandler(board, 'toggleMetrics'));
   assert.ok(!nodes(board).some(n => n.attr?.url?.includes('kind=lookup')));
   const picker = require('../miniprogram/pages/leaderboard/picker').create({
-    options: [], metric: '', request: async () => ({ ids: ['five_wins', 'ten_wins'] }), update() {},
+    options: [], metric: '', request: async () => ({ ids: ['five_wins', 'ten_wins', 'role_collector', 'rate_servant', 'approve_success'] }), update() {},
   });
   await picker.switchMode('badges');
+  picker.search('忠臣');
+  assert.deepEqual(picker.view().filteredFunOptions.map(b => b.title), ['铁票忠臣', '角色收集者', '浩然正气']);
+  assert.equal(picker.view().pendingFunMetric, 'approve_success');
   picker.search('五连');
   const sheet = factory('pages/leaderboard/leaderboard.wxml')({ metricsExpanded: true, ...picker.view() });
   assert.equal(nodes(sheet).filter(n => n.attr?.bindtap === 'choosePickerMode').length, 2);
-  assert.equal(nodes(sheet).find(n => n.attr?.bindinput === 'searchPicker').attr.placeholder, '搜索徽章名称');
+  assert.equal(nodes(sheet).find(n => n.attr?.bindinput === 'searchPicker').attr.placeholder, '搜索徽章名称或描述');
   assert.equal(byHandler(sheet, 'previewFunMetric').attr['data-id'], 'five_wins');
   assert.match(JSON.stringify(byHandler(sheet, 'confirmFunMetric')), /查看获得者/);
   const { create } = require('../miniprogram/pages/badges/rank-controller');

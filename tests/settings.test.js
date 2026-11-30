@@ -518,6 +518,7 @@ test('徽章开关取消和验密失败时恢复关闭，重新输入可开启�
   }, { showModal: options => {
     if (options.variant === 'room-password') return options.success(answers.shift());
     assert.equal(options.title, '开启失败');
+    assert.equal(options.variant, 'room-password-error');
     assert.equal(options.content, '房间设置密码错误');
     assert.equal(options.showCancel, false);
     errors++;

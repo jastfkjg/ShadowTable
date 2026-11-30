@@ -1,6 +1,6 @@
 <import src="detail-sheet.wxml" />
 <app-nav title="{{rank.lookup ? '查徽章' : rank.player ? rank.label : '徽章榜'}}" back="{{true}}" backLabel="{{rank.lookup ? (rank.badgeId ? '返回徽章查询' : '返回排行榜') : rank.player ? '返回徽章榜' : '返回徽章收藏'}}" bindback="back" />
-<view wx:if="{{rank}}" class="br-page br-{{rank.kind}}">
+<view wx:if="{{rank}}" class="br-page br-{{rank.kind}} {{rank.lookup && rank.badgeId?'br-result':''}}">
   <block wx:if="{{rank.lookup}}">
     <block wx:if="{{!rank.badgeId}}">
       <label class="br-search"><text>徽章名称</text><input class="input" placeholder="搜索徽章名称或月份" value="{{rank.query}}" bindinput="search" /></label>
@@ -8,10 +8,44 @@
       <view wx:if="{{!rank.loading && !rank.error && !rank.matches.length}}" class="br-status">没有找到徽章，试试更短的名称。</view>
     </block>
     <block wx:else>
-      <view wx:if="{{rank.badge}}" class="br-person"><image class="br-lookup-art" src="{{rank.badge.imageUrl}}" mode="aspectFit" aria-hidden="true"/><view><view class="br-person-name">{{rank.badge.title}}</view><view class="br-muted">{{rank.badge.scope}} · {{rank.badge.condition}}</view></view></view>
+      <block wx:if="{{rank.badge}}">
+        <view class="br-result-hero">
+          <view class="br-result-intro">
+            <view class="br-result-category">{{rank.badge.categoryLabel}}</view>
+            <view class="br-result-title">{{rank.badge.title}}</view>
+            <view class="br-result-condition">{{rank.badge.condition}}</view>
+          </view>
+          <view class="br-result-seal" aria-hidden="true"><image src="{{rank.badge.imageUrl}}" mode="aspectFit"/></view>
+        </view>
+        <view wx:if="{{rank.badge.entryRule}}" class="br-result-rules">
+          <text class="br-result-rule-label">入榜条件</text><text>{{rank.badge.entryRule}}</text>
+          <text wx:if="{{rank.badge.sampleRule}}" class="br-result-role-rule">{{rank.badge.sampleRule}}</text>
+          <text wx:if="{{rank.badge.note}}">{{rank.badge.note}}</text>
+        </view>
+      </block>
       <block wx:if="{{rank.board}}">
-        <view class="br-selector-meta">{{rank.board.holdersOnly?'公开获得者':'公开排名'}} · {{rank.board.total}} 人</view>
-        <view wx:for="{{rank.board.rows}}" wx:key="publicId" class="br-lookup-item"><text wx:if="{{item.rank}}" class="br-place">{{item.rank}}</text><image wx:if="{{item.avatarUrl}}" class="br-avatar" src="{{item.avatarUrl}}" mode="aspectFill" aria-hidden="true"/><text wx:else class="br-avatar">{{item.initial}}</text><text class="br-name">{{item.nickname}}</text><text wx:if="{{item.earned && !rank.board.holdersOnly}}" class="br-muted">已获得</text><text wx:if="{{item.unit}}" class="br-number">{{item.value}} <text>{{item.unit}}</text></text></view>
+        <view class="br-result-heading"><text class="br-result-heading-title">{{rank.board.holdersOnly?'公开获得者':'公开排名'}}</text><text class="br-muted">{{rank.board.total}} 位玩家</text></view>
+        <view wx:if="{{rank.board.total}}" class="br-result-list {{rank.board.holdersOnly?'br-result-holders':''}} {{rank.board.showRank?'br-result-ranked':''}} {{rank.badge.sampleLabel?'br-result-rates':''}} {{rank.board.countBars?'br-result-counts':''}}">
+          <view class="br-result-grid br-result-columns">
+            <text wx:if="{{rank.board.showRank}}" class="br-result-place">名次</text><text>玩家</text>
+            <text wx:if="{{rank.badge.sampleLabel}}" class="br-result-stat">{{rank.badge.sampleLabel}}</text>
+            <text wx:if="{{!rank.board.holdersOnly}}" class="br-result-stat">{{rank.board.valueLabel}}</text>
+          </view>
+          <view wx:for="{{rank.board.rows}}" wx:key="publicId" class="br-result-grid br-result-row {{item.earned && !rank.board.holdersOnly?'br-result-winner':''}}">
+            <text wx:if="{{rank.board.showRank}}" class="br-result-place {{item.earned && item.rank?'br-ribbon-'+item.rank:''}}">{{item.rank || '—'}}</text>
+            <view class="br-player">
+              <image wx:if="{{item.avatarUrl}}" class="br-avatar" src="{{item.avatarUrl}}" mode="aspectFill" aria-hidden="true"/>
+              <text wx:else class="br-avatar br-tone-{{item.initialTone}}" aria-hidden="true">{{item.initial}}</text>
+              <text class="br-name">{{item.nickname}}</text>
+              <image wx:if="{{item.earned && !rank.board.holdersOnly}}" class="br-result-earned" src="/assets/record-medal.svg" mode="aspectFit" aria-label="已获章"/>
+            </view>
+            <text wx:if="{{rank.badge.sampleLabel}}" class="br-result-stat br-result-sample">{{item.sampleGames != null ? item.sampleGames : '—'}}<text wx:if="{{item.sampleGames != null}}" class="br-result-unit">场</text></text>
+            <view wx:if="{{!rank.board.holdersOnly}}" class="br-result-metric">
+              <view wx:if="{{item.barPercent != null}}" class="br-result-track" aria-hidden="true"><view class="br-result-fill" style="width:{{item.barPercent}}%"></view></view>
+              <text class="br-result-value">{{item.value}}<text class="br-result-unit">{{item.unit}}</text></text>
+            </view>
+          </view>
+        </view>
         <view wx:if="{{!rank.board.total}}" class="br-status">{{rank.board.holdersOnly?'暂无公开获得者':'暂无符合条件的公开玩家'}}</view>
         <button wx:if="{{rank.board.nextOffset!==null && !rank.error}}" class="br-more" bindtap="more" disabled="{{rank.loading}}" hover-class="badge-pressed">{{rank.loading?'加载中…':'查看更多玩家'}}</button>
       </block>

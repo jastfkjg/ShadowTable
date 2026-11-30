@@ -12,7 +12,20 @@ const { join } = require("node:path");
 const { auditGroups } = require("../audit");
 const scoring = require("../scoring");
 const fun = require("../fun");
-const { RuleError, command, roomSummary, setLobbyScoring } = require("../engine");
+const { RuleError, command, roomSummary, setLobbyScoring, setLobbyBadges } = require("../engine");
+const roomSwitches = {
+  scoring: { label: "计分", action: "score", field: "scoreEnabled", revision: "adminScoreRevision", setLobby: setLobbyScoring },
+  badges: { label: "徽章获取", action: "badge", field: "badgeEnabled", revision: "adminBadgeRevision", setLobby: setLobbyBadges },
+};
+function roomSwitchState(room, kind) {
+  const state = {
+    target: room.matchId || room.stage,
+    revision: room[roomSwitches[kind].revision] || 0,
+  };
+  if (kind === "badges") return { ...state, enabled: room.badgeEnabled === true };
+  const { enabled, unavailableReason } = scoring.settings(room);
+  return { ...state, enabled, unavailableReason };
+}
 const SESSION_AGE_SECONDS = 30 * 24 * 60 * 60;
 const digest = (s) => createHash("sha256").update(s).digest();
 const fail = (ok, message, status = 400) => {
@@ -90,16 +103,9 @@ function createAdmin({ store, origin, key, body, limit }) {
     testRoom: room.testRoom === true,
     players: room.players.length,
     recordPurpose: room.recordPurpose || "normal",
-    scoring: roomScoring(room),
+    scoring: roomSwitchState(room, "scoring"),
+    badges: roomSwitchState(room, "badges"),
   });
-  function roomScoring(room) {
-    const { enabled, unavailableReason } = scoring.settings(room);
-    return {
-      enabled, unavailableReason,
-      target: room.matchId || room.stage,
-      revision: room.adminScoreRevision || 0,
-    };
-  }
   async function handle(req, res, path, send) {
     if (
       !path.startsWith("/api/admin/") &&
@@ -234,7 +240,7 @@ function createAdmin({ store, origin, key, body, limit }) {
       send(200, playerFeedback.accept(store, feedbackAccept[1]));
       return true;
     }
-    const scoringMutation = (path,input,action,operation) => {
+    const auditedMutation = (path,input,action,operation) => {
       fail(input.reason === undefined || typeof input.reason === "string" && input.reason.length<=200,"操作备注最多200字");
       fail(typeof input.requestId === "string" && /^[a-f0-9-]{36}$/.test(input.requestId),"缺少合法请求编号");
       const actor="admin:scoring", fingerprint=digest(JSON.stringify([path,input])).toString("hex");
@@ -395,13 +401,13 @@ function createAdmin({ store, origin, key, body, limit }) {
     }
     if (path === "/api/admin/score-adjustments" && req.method === "POST") {
       const input=await body(req);fail(typeof input.uid==='string' && input.uid.length>0 && input.uid.length<=500,"玩家无效");
-      send(200,scoringMutation(path,input,"adjust-player-score",()=>store.adjustPlayerScore(input)));return true;
+      send(200,auditedMutation(path,input,"adjust-player-score",()=>store.adjustPlayerScore(input)));return true;
     }
     const matchScores=path.match(/^\/api\/admin\/matches\/([a-f0-9-]{36})\/scores$/);
     if (matchScores && req.method==='GET') {send(200,store.matchScoreData(matchScores[1]));return true;}
     if (matchScores && req.method==='POST') {
       const input=await body(req);
-      send(200,scoringMutation(path,input,"adjust-match-scores",()=>store.adjustMatchScores(matchScores[1],input)));return true;
+      send(200,auditedMutation(path,input,"adjust-match-scores",()=>store.adjustMatchScores(matchScores[1],input)));return true;
     }
     const correction = path.match(/^\/api\/admin\/matches\/([a-f0-9-]{36})\/correct$/);
     if (correction && req.method === "POST") {
@@ -419,30 +425,33 @@ function createAdmin({ store, origin, key, body, limit }) {
       });
       send(200,result);return true;
     }
-    const scoringRoom = path.match(/^\/api\/admin\/rooms\/(\d{6})\/scoring$/);
-    if (scoringRoom && req.method === "POST") {
+    const roomSetting = path.match(/^\/api\/admin\/rooms\/(\d{6})\/(scoring|badges)$/);
+    if (roomSetting && req.method === "POST") {
+      const [, code, kind] = roomSetting;
+      const setting = roomSwitches[kind];
       const input = await body(req);
-      fail(typeof input.enabled === "boolean" && input.confirm === true, "请确认本局计分设置");
-      const result = scoringMutation(path, input, input.enabled ? "score-on" : "score-off", () => {
-        const room = store.accessibleRoom(scoringRoom[1]);
+      fail(typeof input.enabled === "boolean" && input.confirm === true, `请确认本局${setting.label}设置`);
+      const action = setting.action + (input.enabled ? "-on" : "-off");
+      const result = auditedMutation(path, input, action, () => {
+        const room = store.accessibleRoom(code);
         fail(room, "房间不存在", 404);
-        fail(!["ended", "terminated"].includes(room.phase), "本局已结束，计分设置已锁定", 409);
-        const current = roomScoring(room);
+        fail(!["ended", "terminated"].includes(room.phase), `本局已结束，${setting.label}设置已锁定`, 409);
+        const current = roomSwitchState(room, kind);
         fail(input.target === current.target && input.revision === current.revision &&
-          input.enabled !== current.enabled, "房间或计分设置已变化，请刷新后确认", 409);
+          input.enabled !== current.enabled, `房间或${setting.label}设置已变化，请刷新后确认`, 409);
         if (input.enabled) fail(!current.unavailableReason, current.unavailableReason);
 
         const lobby = room.phase === "lobby";
         if (lobby) {
-          setLobbyScoring(room, input.enabled);
+          setting.setLobby(room, input.enabled);
         } else {
           // Player submissions reference the live stage. Only version the admin setting.
-          room.scoreEnabled = input.enabled;
-          room.adminScoreRevision = current.revision + 1;
+          room[setting.field] = input.enabled;
+          room[setting.revision] = current.revision + 1;
         }
         store.save(room);
         return {
-          id: current.target, revision: room.adminScoreRevision || 0, code: room.code,
+          id: current.target, revision: room[setting.revision] || 0, code: room.code,
           game: lobby ? room.game + 1 : room.game, phaseAtChange: room.phase,
           before: current.enabled, after: input.enabled,
         };

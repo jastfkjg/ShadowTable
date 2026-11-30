@@ -246,6 +246,12 @@ function setLobbyScoring(room, enabled) {
   room.players.forEach(player => (player.ready = false));
   stage(room, "lobby");
 }
+function setLobbyBadges(room, enabled) {
+  requireRule(room.phase === "lobby", "徽章开关只能在发牌前修改", 409);
+  room.badgeEnabled = enabled;
+  room.players.forEach(player => (player.ready = false));
+  stage(room, "lobby");
+}
 function end(room, winner, reason, source = "system", facts = null) {
   if (facts && !scoring.exclusion(room)) {
     const error = scoring.reverseSettlementError(room, facts.reason);
@@ -462,6 +468,7 @@ function clearGame(room) {
     "recordManagement",
     "scorePolicy",
     "adminScoreRevision",
+    "adminBadgeRevision",
     "scoringFacts",
     "fun",
     "replay",
@@ -1562,12 +1569,7 @@ function applyCommand(room, uid, input) {
     }
     if (input.badgeEnabled !== undefined) {
       requireRule(typeof input.badgeEnabled === "boolean", "徽章设置无效");
-      if (input.badgeEnabled !== (next.badgeEnabled === true)) {
-        requireRule(next.phase === "lobby", "徽章开关只能在发牌前修改", 409);
-        next.badgeEnabled = input.badgeEnabled;
-        next.players.forEach(player => (player.ready = false));
-        stage(next, "lobby");
-      }
+      if (input.badgeEnabled !== (next.badgeEnabled === true)) setLobbyBadges(next, input.badgeEnabled);
     }
     if (input.recordPurpose !== undefined) {
       requireRule(["normal","test"].includes(input.recordPurpose), "对局用途无效");
@@ -2116,6 +2118,7 @@ module.exports = {
   invitationView,
   roomSummary,
   setLobbyScoring,
+  setLobbyBadges,
   privateView,
   actionSpec,
   roleIds: Object.keys(ROLES),
