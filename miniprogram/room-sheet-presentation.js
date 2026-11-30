@@ -8,19 +8,96 @@ function shortBoardName(name) {
   return String(name || "").trim().replace(/^阿瓦隆\s*·\s*/, "").replace(/\s*[（(]\s*\d+\s*人\s*[）)]\s*$/, "").trim();
 }
 
-function playerProgressCard(room) {
-  const progress = room.operationProgress;
-  if (!progress || room.canUseTools || room.me.seat == null) return null;
-  const onTeam = room.team?.includes(room.me.seat);
-  const labels = {
-    identity: ["身份确认", "请确认身份", "你已确认身份"],
-    teamVote: [room.team?.length ? "组队投票" : "全员投票", "请投票", "你已投票"],
-    quest: ["任务出牌", onTeam ? "请提交任务牌" : "请确认等待结算", onTeam ? "你已出牌" : "你已确认"],
-  }[room.phase] || [room.phaseName || "操作进度", "请完成本轮操作", "你已提交"];
-  const remaining = progress.total - progress.completed;
-  const personal = room.me.submitted ? labels[2] : room.needsSubmission ? labels[1] : "本轮无需你操作";
-  const waiting = remaining ? `等待${room.me.submitted ? "其余 " : " "}${remaining} 人提交` : "提交已收齐";
-  return { title: labels[0], note: personal + "，" + waiting };
+const phaseIcons = {
+  identity: "table-lock",
+  proposal: "record-users",
+  teamVote: "process-vote",
+  teamResult: "process-vote",
+  quest: "table-cards",
+  questResult: "table-cards",
+  skillPrepare: "record-spark",
+  skillTurn: "record-spark",
+  paladinTurn: "record-shield",
+  hunterTurn: "record-swords",
+  fairy: "lake-fairy",
+  assassination: "record-sword",
+  reverseStrike: "record-swords",
+  offlineFinal: "record-sword",
+  tools: "home-clock",
+};
+function phaseIcon(phase) {
+  return "/assets/" + (phaseIcons[phase] || "table-cards") + ".svg";
+}
+
+function actionCopy(room, mode) {
+  const { phase, me } = room;
+  switch (phase) {
+    case "identity":
+      return { label: "身份确认", act: "请查看并确认身份", done: "你已确认身份", idle: "等待玩家确认身份", button: "查看身份",
+        context: mode === "done" ? "身份已确认，可随时再次查看。" : "记住你的身份与视野后确认。" };
+    case "teamVote":
+    case "quest": {
+      const team = room.team || [];
+      const showsTeam = team.length > 0;
+      const round = room.flexible || !room.round
+        ? (room.history || []).filter(h => h.kind === "quest" || h.kind === "toolQuest").length + 1 : room.round;
+      const label = `第 ${round} 次任务`;
+      const seats = team.join("、") + " 号";
+      if (phase === "teamVote") {
+        return { label: showsTeam ? label + " · 组队投票" : "全员投票", showsTeam,
+          act: "轮到你投票", done: "你已投票", idle: "等待玩家投票", button: showsTeam ? "投组队票" : "参与投票",
+          context: showsTeam ? "提名队伍　" + seats : "结算后公开票型。" };
+      }
+      const onTeam = team.includes(me.seat);
+      return { label, showsTeam, act: onTeam ? "轮到你出牌" : "本轮你未上车", done: onTeam ? "你已出牌" : "你已确认",
+        idle: onTeam ? "等待任务队员出牌" : "本轮你未上车", button: onTeam ? "提交任务牌" : "确认等待结算",
+        context: showsTeam ? "任务队伍　" + seats : "个人出牌保密。" };
+    }
+    case "skillPrepare":
+    case "skillTurn":
+    case "hunterTurn":
+    case "paladinTurn": {
+      const first = phase === "skillPrepare";
+      let context = first ? "全员秘密提交，可使用技能或确认跳过。" : "请按提示使用技能或确认本轮行动。";
+      if (mode === "done") context = "本轮选择已收好，等待结算。";
+      return { label: first ? "同时使用技能" : room.phaseName, act: "轮到你提交", done: "你已提交", idle: "等待玩家提交",
+        button: "选择本轮行动", context };
+    }
+    case "fairy":
+      return { label: "湖中仙女", act: "轮到你查验", done: "你已提交查验", idle: "等待仙女查验", button: "选择查验对象",
+        context: mode === "act" ? "选一位玩家查验，并将仙女传给对方。" : "本次由仙女持有者操作。" };
+    case "assassination":
+    case "reverseStrike":
+      return { label: room.phaseName, act: "轮到你确认", done: "你已提交", idle: "等待玩家确认", button: "进入本轮行动",
+        context: "请按私密提示完成本轮行动。" };
+    case "tools":
+      return { label: "现场讨论", idle: "等待房主发起操作", context: "可以继续发言，下一步由房主发起。" };
+    default:
+      return null;
+  }
+}
+
+function playerActionCard(room) {
+  if (room.result || room.canUseTools || room.me?.seat == null) return null;
+  let mode = "idle";
+  if (room.phase !== "tools") {
+    if (room.me.submitted) mode = "done";
+    else if (room.needsSubmission) mode = "act";
+  }
+  const copy = actionCopy(room, mode);
+  if (!copy) return null;
+  let progress = null;
+  if (room.operationProgress?.total > 0 && room.phase !== "fairy") {
+    const { completed, total } = room.operationProgress;
+    let label = room.phase === "quest" && room.flexible ? "任务队员提交进度" : "全桌提交进度";
+    if (mode !== "act") {
+      const remaining = total - completed;
+      label = remaining ? `等待${mode === "done" ? "其余 " : " "}${remaining} 人提交` : "提交已收齐";
+    }
+    progress = { completed, total, label };
+  }
+  return { mode, label: copy.label, icon: phaseIcon(room.phase), title: copy[mode], context: copy.context,
+    button: mode === "act" ? copy.button : "", progress, showsTeam: !!copy.showsTeam };
 }
 
 function presentBoardOption(board, capacity) {
@@ -76,5 +153,5 @@ function presentFairyResult(result) {
   return { ...result, displaySeat: match ? Number(match[1]) : null,
     displayFaction: match ? match[2] : "", factionTone: match ? ({好人:"good",坏人:"evil",盗贼阵营:"third"})[match[2]] : "unknown" };
 }
-return { shortBoardName, playerProgressCard, presentBoardOption, presentRoleGroups, fitBody, presentPrivateIdentity, presentFairyResult, presentVision: identityVision.present, presentIdentityInformation: identityVision.presentIdentity };
+return { shortBoardName, phaseIcon, playerActionCard, presentBoardOption, presentRoleGroups, fitBody, presentPrivateIdentity, presentFairyResult, presentVision: identityVision.present, presentIdentityInformation: identityVision.presentIdentity };
 });

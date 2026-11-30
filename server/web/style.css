@@ -649,8 +649,6 @@ button.tool-seat-option.active {
   background: var(--bg);
 }
 .operation-progress.all-done { border-color: rgba(229, 198, 139, .25); }
-.player-progress-heading { display: flex; align-items: center; gap: 8px; }
-.progress-check { color: var(--accent); font-weight: 600; }
 button.progress-toggle { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text); text-align: left; flex-wrap: wrap; line-height: 1.5; }
 .progress-title { flex: 1; font-size: 16px; font-weight: 600; white-space: nowrap; }
 .progress-count { display: flex; align-items: baseline; gap: 5px; flex-shrink: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }

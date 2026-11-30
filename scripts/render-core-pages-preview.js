@@ -17,7 +17,7 @@ const { present: presentDialog } = require("../miniprogram/dialog");
 const roomConfirmation = require("../miniprogram/room-confirmation");
 const { tabBarVisibility } = require("../miniprogram/tab-navigation");
 const { BOARDS, newRoom, enter, publicView } = require("../server/engine");
-const { shortBoardName, presentRoleGroups, fitBody, presentPrivateIdentity, presentFairyResult, presentVision, presentIdentityInformation, playerProgressCard } = require("../miniprogram/room-sheet-presentation");
+const { shortBoardName, presentRoleGroups, fitBody, presentPrivateIdentity, presentFairyResult, presentVision, presentIdentityInformation, phaseIcon, playerActionCard } = require("../miniprogram/room-sheet-presentation");
 const { portrait } = require("../miniprogram/role-portraits");
 const tableFixtures = require("../tests/helpers/replay-fixtures");
 const { privateView } = require("../server/engine");
@@ -66,7 +66,11 @@ fs.mkdirSync(output, { recursive: true });
 const scenes = [];
 function write(name, file, data, styles, extra = "") {
   data = { ...data };
-  if (file === 'pages/table/table.wxml' && data.room) data.roomNavTitle = shortBoardName(data.room.boardName) || '牌桌';
+  if (file === 'pages/table/table.wxml' && data.room) {
+    data.roomNavTitle = shortBoardName(data.room.boardName) || '牌桌';
+    data.phaseIcon = phaseIcon(data.room.phase);
+    data.playerActionCard = playerActionCard(data.room);
+  }
   const key = data.personal && data.activeTab === 1 ? "personal" : data.publicShare && data.sharedSurface ? "publicShare" : data.statistics ? data.tab === "matches" ? "history" : "statistics" : "";
   const owner = key ? data[key] = { ...data[key] } : data;
   const manual = file === "pages/table/table.wxml" || data.lobby && data.activeTab !== 1;
@@ -302,7 +306,6 @@ for (const player of readmeTable.players.slice(0, 5)) {
   tableFixtures.run(readmeTable, 'submit', { value: 'approve' }, player.uid);
 }
 const readmeTableScene = tableScene(readmeTable, 'wx:replay-5', { historyUnreadCount: 1 });
-readmeTableScene.playerProgressCard = playerProgressCard(readmeTableScene.room);
 for (const seat of readmeTableScene.seats) {
   seat.avatarUrl = `/pages/profile/assets/avatars/geometric-${String(seat.seat).padStart(2, "0")}.jpg`;
 }

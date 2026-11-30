@@ -1071,11 +1071,36 @@ test("身份默认只显示一行入口，进度明细仅房主可见，结束�
   );
   const player = { ...room, canUseTools: false, me: { seat: 2, submitted: true }, operationProgress: { total: 2, completed: 1 } };
   const guest = render({ ...base, room: player, operationProgressExpanded: true,
-    playerProgressCard: require("../miniprogram/room-sheet-presentation").playerProgressCard(player) });
-  assert.match(JSON.stringify(guest), /你已投票，等待其余 1 人提交/);
+    playerActionCard: require("../miniprogram/room-sheet-presentation").playerActionCard(player) });
+  assert.match(JSON.stringify(guest), /你已投票[\s\S]*等待其余 1 人提交/);
   assert.equal(nodes(guest).find(n => n.attr?.role === "progressbar").attr.ariaValuenow, 1);
   assert.ok(!byHandler(guest, "toggleOperationProgress"));
   assert.ok(!nodes(guest).some(n => n.attr?.role === "listitem"));
+});
+
+test("玩家操作卡按操作换图标，单人查验和未上车等待不出现多余入口", () => {
+  const { playerActionCard } = require("../miniprogram/room-sheet-presentation");
+  const room = { phase: "quest", flexible: true, team: [1, 3], needsSubmission: true,
+    history: [{ kind: "toolVote" }, { kind: "toolQuest" }], me: { seat: 3 }, operationProgress: { completed: 1, total: 2 } };
+  const card = playerActionCard(room);
+  assert.equal(card.label, "第 2 次任务");
+  const phases = ["identity", "teamVote", "quest", "skillPrepare", "fairy", "tools"];
+  const icons = phases.map(phase => playerActionCard({ ...room, phase }).icon);
+  assert.equal(new Set(icons).size, phases.length);
+  const draw = (state, extra = {}) => render({ ...base, room: state, playerActionCard: playerActionCard(state), network: true, ...extra });
+  const active = draw(room);
+  assert.match(byHandler(active, "openAction").attr.class, /action-entry-reminder/);
+  assert.equal(nodes(active).filter(n => n.attr?.bindtap === "openAction").length, 1);
+  assert.equal(byHandler(draw(room, { hasPendingRequest: true }), "openAction").attr.disabled, true);
+  const away = { ...room, me: { seat: 8 }, needsSubmission: false };
+  assert.equal(byHandler(draw(away), "openAction"), undefined);
+  assert.equal(playerActionCard(away).title, "本轮你未上车");
+  assert.equal(playerActionCard({ ...away, flexible: false, needsSubmission: true }).button, "确认等待结算");
+  const fairy = draw({ ...away, phase: "fairy", operationProgress: null });
+  assert.match(JSON.stringify(fairy), /等待仙女查验/);
+  assert.ok(!nodes(fairy).some(n => n.attr?.role === "progressbar" || n.attr?.bindtap === "openAction"));
+  assert.equal(playerActionCard({ ...room, me: { seat: null } }), null);
+  assert.equal(playerActionCard({ ...room, canUseTools: true }), null);
 });
 
 test("发身份弹窗默认隐藏，展开后在确认按钮前展示身份和视角", () => {

@@ -22,7 +22,7 @@ COPY --chown=node:node miniprogram/honors.js miniprogram/honors.wxss ./miniprogr
 COPY --chown=node:node miniprogram/match-story.wxss ./miniprogram/
 COPY --chown=node:node miniprogram/result-registration.js miniprogram/leaderboard-presentation.js miniprogram/public-history.js ./miniprogram/
 COPY --chown=node:node miniprogram/quest-team-sizes.js ./miniprogram/
-COPY --chown=node:node miniprogram/pages/table/quest-track.wxss miniprogram/pages/table/vote-result.wxss ./miniprogram/pages/table/
+COPY --chown=node:node miniprogram/pages/table/quest-track.wxss miniprogram/pages/table/player-action.wxss miniprogram/pages/table/vote-result.wxss ./miniprogram/pages/table/
 COPY --chown=node:node miniprogram/room-swipe.js miniprogram/monthly-report.js miniprogram/monthly-report-card.js miniprogram/poster-canvas.js ./miniprogram/
 COPY --chown=node:node miniprogram/room-list.js miniprogram/room-list.wxss miniprogram/room-menu.wxss ./miniprogram/
 COPY --chown=node:node miniprogram/room-sheet-presentation.js ./miniprogram/
@@ -43,7 +43,7 @@ COPY --chown=node:node miniprogram/assets/record-info.svg miniprogram/assets/rec
 COPY --chown=node:node miniprogram/assets/home-table-blue.svg miniprogram/assets/home-refresh.svg miniprogram/assets/home-clock.svg miniprogram/assets/record-more.svg miniprogram/assets/room-menu-remove.svg miniprogram/assets/room-menu-leave.svg miniprogram/assets/room-menu-delete.svg ./miniprogram/assets/
 COPY --chown=node:node miniprogram/assets/table-lock.svg miniprogram/assets/identity-hide-muted.svg miniprogram/assets/share-dark.svg ./miniprogram/assets/
 COPY --chown=node:node miniprogram/assets/home-*-outline.svg miniprogram/assets/home-create-blue.svg miniprogram/assets/home-join-gold.svg miniprogram/assets/home-help.svg miniprogram/assets/home-wordmark.png miniprogram/assets/home-subtitle.png miniprogram/assets/tab-*.png ./miniprogram/assets/
-COPY --chown=node:node miniprogram/assets/room-invite.svg miniprogram/assets/room-config.svg miniprogram/assets/room-settings.svg miniprogram/assets/sheet-*.svg miniprogram/assets/edit.svg miniprogram/assets/process-eye.svg miniprogram/assets/lake-fairy.svg ./miniprogram/assets/
+COPY --chown=node:node miniprogram/assets/room-invite.svg miniprogram/assets/room-config.svg miniprogram/assets/room-settings.svg miniprogram/assets/sheet-*.svg miniprogram/assets/edit.svg miniprogram/assets/process-eye.svg miniprogram/assets/process-vote.svg miniprogram/assets/lake-fairy.svg ./miniprogram/assets/
 COPY --chown=node:node miniprogram/assets/badges ./miniprogram/assets/badges
 COPY --chown=node:node miniprogram/pages/profile/assets/avatars ./miniprogram/pages/profile/assets/avatars
 RUN mkdir /data && chown node:node /data

@@ -4688,18 +4688,21 @@ function roomListItems(rooms) {
       (status?.detail ? '<div class="identity-info-note compact-review-detail">' + esc(status.detail) + '</div>' : '') +
       viewIdentityInformation(identity, state.seats, false, true, 'review', info) + viewSkillHistory(identity, true) + '</div>';
   }
-  function viewRoom() {
-    var r = state.room;
-    var html = viewRoomHeader(r);
-    if (r.phase !== "lobby" && r.me.seat !== null) {
-      if (state.revealed && state.secret) {
-        html += viewCurrentIdentity(state.secret);
-      }
-    }
-
-    var operationFirst = !["tools", "ended", "lobby"].includes(r.phase);
+  function viewPlayerAction(r, card) {
+    const { progress } = card;
+    const action = card.button ? btn("primary player-action-button" + (state.actionDialog ? "" : " action-entry-reminder"),
+      "openAction", card.button, null, !!pending || state.busy || state.actionLoading || !state.network) : "";
+    const meter = progress ? `<div class="player-action-progress"><div class="player-action-count"><span>${esc(progress.label)}</span><span><strong class="player-action-completed">${progress.completed}</strong> / ${progress.total} 人已提交</span></div>
+      <div class="progress-meter" role="progressbar" aria-label="提交进度" aria-valuemin="0" aria-valuemax="${progress.total}" aria-valuenow="${progress.completed}">${Array.from({ length: progress.total }, (_, i) => '<span class="progress-segment' + (i < progress.completed ? ' completed' : '') + '"></span>').join("")}</div></div>` : "";
+    return `<section class="player-action is-${card.mode}">
+      <div class="player-action-head"><div class="player-action-phase"><span class="player-action-symbol"><img class="player-action-icon" src="${card.icon}" alt="" /></span><span>${esc(card.label)}</span></div><span class="player-action-seat">我在 ${r.me.seat} 号</span></div>
+      <div class="player-action-title" role="status">${card.mode === "done" ? '<span class="player-action-check" aria-hidden="true">✓</span>' : ""}${esc(card.title)}</div>
+      <div class="player-action-context">${esc(card.context)}</div>
+      ${!r.flexible && r.leader ? '<div class="player-action-context">队长 ' + r.leader + ' 号 · 连续否决 ' + r.rejects + ' / 5</div>' : ""}${action}${meter}</section>`;
+  }
+  function viewTablePhase(r) {
     var phaseHtml =
-      '<div class="phase-strip"><div class="phase-heading"><span class="phase-symbol"><img src="/assets/table-cards.svg" alt="" /></span><span class="phase-heading-copy"><span class="phase-label">当前阶段</span><span class="phase-name">' +
+      '<div class="phase-strip"><div class="phase-heading"><span class="phase-symbol"><img src="' + roomSheets.phaseIcon(r.phase) + '" alt="" /></span><span class="phase-heading-copy"><span class="phase-label">当前阶段</span><span class="phase-name">' +
       esc(r.phaseName) +
       "</span></span></div>" +
       (!r.flexible && (r.round || r.leader)
@@ -4710,12 +4713,8 @@ function roomListItems(rooms) {
             : "") +
           "</div>"
         : "");
-      if (
-        r.phase === "teamVote" ||
-        r.phase === "quest" ||
-        r.phase === "teamResult"
-      )
-        phaseHtml +=
+    if (["teamVote", "quest", "teamResult"].includes(r.phase))
+      phaseHtml +=
           '<div class="phase-team"><span class="label">' +
           (r.team.length ? "任务队伍 " + esc(state.teamText) + " 号" : "全员投票") +
           '</span><span class="muted">' +
@@ -4731,7 +4730,18 @@ function roomListItems(rooms) {
           ? btn("primary", "openAction", "立即操作", null, state.busy || state.actionLoading || !state.network)
           : "") +
         "</div>";
-    phaseHtml += "</div>";
+    return phaseHtml + "</div>";
+  }
+  function viewRoom() {
+    var r = state.room;
+    var html = viewRoomHeader(r);
+    if (r.phase !== "lobby" && r.me.seat !== null) {
+      if (state.revealed && state.secret) {
+        html += viewCurrentIdentity(state.secret);
+      }
+    }
+
+    var operationFirst = !["tools", "ended", "lobby"].includes(r.phase);
     var resultHtml = "";
     if (state.latestResult && ["tools", "ended"].includes(r.phase)) {
       var latest = state.latestResult;
@@ -4748,7 +4758,10 @@ function roomListItems(rooms) {
       } else resultHtml += '<div class="history-detail">' + esc(latest.latestDetail || latest.detail) + '</div>';
       resultHtml += '</div>';
     }
-    if (r.phase !== "lobby") html += '<div class="table-dynamics ' + (operationFirst ? 'operation-first' : 'result-first') + (resultHtml && state.latestResult.voteGroups ? ' vote-result-panel' : '') + '">' + resultHtml + phaseHtml + '</div>';
+    const card = roomSheets.playerActionCard(r);
+    const phaseHtml = !card && r.phase !== "lobby" ? viewTablePhase(r) : "";
+    if (resultHtml || phaseHtml) html += '<div class="table-dynamics ' + (operationFirst ? 'operation-first' : 'result-first') + (resultHtml && state.latestResult.voteGroups ? ' vote-result-panel' : '') + '">' + resultHtml + phaseHtml + '</div>';
+    if (card) html += viewPlayerAction(r, card);
     if (r.recordNotice) html += '<div class="small muted">' + esc(r.recordNotice) + '</div>';
     let lobbyActionHtml = "";
     if (r.phase === "lobby") {
@@ -4766,24 +4779,22 @@ function roomListItems(rooms) {
         (r.me.seat !== null ? btn(r.me.ready ? 'secondary' : 'primary', 'ready', r.me.ready ? '取消准备' : '准备', null, blocked) : '<span class="web-lobby-spectator-hint">' + (r.players.length < r.capacity ? '选择空位入座' : '座位已满，正在围观') + '</span>') +
         (r.me.isHost ? '<button type="button" class="' + (state.canStart ? 'primary' : 'secondary') + '" data-action="start" aria-label="' + esc(state.canStart ? '发放身份' : '发放身份，' + (state.startHint || '等待所有玩家准备')) + '"' + (blocked || !state.canStart ? ' disabled' : '') + '>发放身份</button>' : '') + '</div></div>';
     }
-    const playerProgress = roomSheets.playerProgressCard(r);
-    if (r.operationProgress && (r.canUseTools || playerProgress)) {
+    if (r.operationProgress && r.canUseTools) {
       var progress = r.operationProgress;
       var allCompleted = progress.total > 0 && progress.completed === progress.total;
       html +=
         '<div class="operation-progress' + (allCompleted ? ' all-done' : '') + '">' +
-        (playerProgress ? '<div class="player-progress-heading">' :
-          '<button type="button" class="progress-heading progress-toggle" data-action="toggleOperationProgress" aria-expanded="' + !!state.operationProgressExpanded + '" aria-label="当前操作进度，' + progress.completed + '人已完成，共' + progress.total + '人，' + (state.operationProgressExpanded ? '收起' : '展开') + '">') +
-        '<span class="progress-title">' + (playerProgress ? esc(playerProgress.title) : '当前操作进度') + '</span>' +
-        '<span class="progress-count"><span class="progress-completed-count">' + progress.completed + '</span><span class="progress-total">/ ' + progress.total + '</span><span class="progress-count-label">' + (playerProgress ? '已提交' : '已完成') + '</span></span>' +
-        (playerProgress ? '</div>' : '<span class="progress-disclosure" aria-hidden="true"><span>' + (state.operationProgressExpanded ? '收起' : '展开') + '</span><span class="progress-chevron' + (state.operationProgressExpanded ? ' expanded' : '') + '"></span></span></button>') +
+        '<button type="button" class="progress-heading progress-toggle" data-action="toggleOperationProgress" aria-expanded="' + !!state.operationProgressExpanded + '" aria-label="当前操作进度，' + progress.completed + '人已完成，共' + progress.total + '人，' + (state.operationProgressExpanded ? '收起' : '展开') + '">' +
+        '<span class="progress-title">当前操作进度</span>' +
+        '<span class="progress-count"><span class="progress-completed-count">' + progress.completed + '</span><span class="progress-total">/ ' + progress.total + '</span><span class="progress-count-label">已完成</span></span>' +
+        '<span class="progress-disclosure" aria-hidden="true"><span>' + (state.operationProgressExpanded ? '收起' : '展开') + '</span><span class="progress-chevron' + (state.operationProgressExpanded ? ' expanded' : '') + '"></span></span></button>' +
         '<div class="progress-meter" role="progressbar" aria-label="当前操作完成进度" aria-valuemin="0" aria-valuemax="' + progress.total + '" aria-valuenow="' + progress.completed + '">';
       for (var segment = 0; segment < progress.total; segment++) {
         html += '<span class="progress-segment' + (segment < progress.completed ? ' completed' : '') + '"></span>';
       }
       html += '</div><div class="progress-note" role="status">' +
-        (playerProgress && r.me.submitted ? '<span class="progress-check" aria-hidden="true">✓</span>' : '<span class="progress-note-dot" aria-hidden="true"></span>') +
-        '<span>' + (playerProgress ? esc(playerProgress.note) : allCompleted ? '全部玩家已完成操作' : progress.total > 0 ? '等待 ' + (progress.total - progress.completed) + ' 位玩家完成操作' : '暂无待完成操作') + '</span></div>';
+        '<span class="progress-note-dot" aria-hidden="true"></span>' +
+        '<span>' + (allCompleted ? '全部玩家已完成操作' : progress.total > 0 ? '等待 ' + (progress.total - progress.completed) + ' 位玩家完成操作' : '暂无待完成操作') + '</span></div>';
       if (r.canUseTools && state.operationProgressExpanded) {
         html += '<div class="progress-players" role="list">';
         for (var q = 0; q < (progress.players || []).length; q++) {
@@ -5382,6 +5393,7 @@ function roomListItems(rooms) {
       viewIdentityHistory() +
       (state.page === 'profile' ? viewProfileHeader() : shell ? viewShellHeader() : '') + '<div class="page' +
       (state.page === 'lobby' ? ' home-lobby' : state.page === 'me' ? ' me-page' : state.page === 'table' ? ' table-page' : '') +
+      (state.page === 'table' && state.room?.phase !== 'lobby' && !state.room?.result && !state.room?.canUseTools && state.room?.me.seat != null ? ' player-table' : '') +
       (state.page === 'table' && state.room?.phase === 'lobby' ? ' has-lobby-actions' : '') + (state.page === 'table' && state.room && state.room.phase !== 'lobby' ? ' has-public-history' : '') + (hasHostBar ? " has-host-bar" : "") + (["lobby","me"].includes(state.page) ? " has-bottom-nav" : "") + (["me","profile","stats","leaderboard","monthly","help"].includes(state.page) ? " personal-page" : "") +
       (state.page === 'data-management' ? ' data-page-shell' : '') + (['badges','badge-ranks','player-badges'].includes(state.page) ? ' badge-page-shell' : '') + (state.page === 'monthly' ? ' monthly-page-shell' : '') + (state.page === 'profile' ? ' profile-page' + (profilePending ? ' has-pending-save' : '') : '') + '"' + (roomSheet || state.clearingConfirming || state.avoidanceOpen || state.page === 'me' && state.monthlyReset || state.identityHistoryOpen || state.identityRoleHelpOpen || (state.page === 'table' && (hasPublicHistorySheet() || state.honorDialog && !state.error)) ? ' inert' : '') + '>' +
       (['table', 'me', 'profile', 'badges', 'badge-ranks', 'player-badges', 'data-management', 'monthly'].includes(state.page) ? '' : viewBrand()) +
