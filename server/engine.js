@@ -493,13 +493,11 @@ function start(room, flexible = false) {
   delete room.previousCardRefunds;
   room.fairyEnabled = fairy.enabled(room);
   room.players.sort((a, b) => a.seat - b.seat);
-  const roles = avoidance.deal(room.players, roleDeck(room.board, room.capacity), room.avoidanceChoices, shuffle, ROLES);
+  room.avoidanceResults = { ...room.avoidanceUnavailable };
+  const roles = avoidance.deal(room.players, roleDeck(room.board, room.capacity), room.avoidanceChoices, shuffle, ROLES, room.avoidanceResults);
   room.roles = Object.fromEntries(
     room.players.map((p, i) => [p.uid, roles[i]]),
   );
-  room.avoidanceResults = { ...room.avoidanceUnavailable };
-  for (const [uid, choice] of Object.entries(room.avoidanceChoices || {}))
-    if (room.roles[uid]) room.avoidanceResults[uid] = avoidance.choiceResult(choice, room.roles[uid], ROLES);
   delete room.avoidanceChoices;
   delete room.avoidanceUnavailable;
   fun.init(room);

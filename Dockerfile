@@ -17,6 +17,7 @@ COPY --chown=node:node miniprogram/pages/badges/badges.wxss ./miniprogram/pages/
 COPY --chown=node:node miniprogram/pages/leaderboard/picker.js miniprogram/pages/leaderboard/picker.wxss ./miniprogram/pages/leaderboard/
 COPY --chown=node:node miniprogram/pages/monthly/roster.wxss ./miniprogram/pages/monthly/
 COPY --chown=node:node miniprogram/pages/badges/rank-controller.js miniprogram/pages/badges/ranks.wxss miniprogram/pages/badges/player.wxss ./miniprogram/pages/badges/
+COPY --chown=node:node miniprogram/pages/badges/assets/rank-dial.svg ./miniprogram/pages/badges/assets/
 COPY --chown=node:node miniprogram/pages/data-management/presentation.js miniprogram/pages/data-management/layout.wxss ./miniprogram/pages/data-management/
 COPY --chown=node:node miniprogram/honors.js miniprogram/honors.wxss ./miniprogram/
 COPY --chown=node:node miniprogram/match-story.wxss ./miniprogram/

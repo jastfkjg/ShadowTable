@@ -2588,6 +2588,31 @@ test('趣味榜进入徽章查询后按名称或描述选徽章，达成名单�
   assert.ok(!nodes(list).some(n => n.attr?.class === 'br-place'));
 });
 
+test('徽章榜独占榜首只出现一次，跨页并列第一的每位玩家都可进入明细', async () => {
+  const { create } = require('../miniprogram/pages/badges/rank-controller');
+  const row = (id, rank) => ({ publicId: id, nickname: id, rank, count: rank === 1 ? 19 : 10 });
+  const me = { nickname: '我', rank: null, count: 0 };
+  const pages = [
+    { rows: [row('甲', 1), row('乙', 2), row('丙', 2)], total: 3, nextOffset: null },
+    { rows: [row('甲', 1), row('乙', 1)], total: 3, nextOffset: 2 },
+    { rows: [row('丙', 1)], total: 3, nextOffset: null },
+    { rows: [], total: 0, nextOffset: null },
+  ];
+  const controller = create({ request: async () => ({ ...pages.shift(), me, version: 'v1' }), update() {} });
+  const tree = () => factory('pages/badges/ranks.wxml')({ rank: controller.state });
+  const links = () => nodes(tree()).filter(n => n.attr?.bindtap === 'open').map(n => [n.attr.class, n.attr['data-id']]);
+  await controller.load();
+  assert.deepEqual(links(), [['br-hero','甲'], ['br-row','乙'], ['br-row','丙'], ['br-mine','self']]);
+  assert.match(JSON.stringify(tree()), /荣誉榜首/);
+  await controller.select('fun');
+  await controller.load(true);
+  assert.match(JSON.stringify(tree()), /并列第一/);
+  assert.deepEqual(links(), [['br-row','甲'], ['br-row','乙'], ['br-row','丙'], ['br-mine','self']]);
+  await controller.load();
+  assert.deepEqual(links(), [['br-mine','self']]);
+  assert.match(JSON.stringify(tree()), /暂未上榜/);
+});
+
 test('本局用卡按板子显示阵营，底栏显示本人总张数与选择状态', () => {
   const cards = require('../miniprogram/avoidance');
   const engine = require('../server/engine');

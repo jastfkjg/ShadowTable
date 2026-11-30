@@ -117,6 +117,8 @@
 !miniprogram/pages/data-management/presentation.js
 !miniprogram/pages/data-management/layout.wxss
 !miniprogram/pages/badges/
+!miniprogram/pages/badges/assets/
+!miniprogram/pages/badges/assets/rank-dial.svg
 !miniprogram/pages/badges/badges.wxss
 !miniprogram/pages/badges/rank-controller.js
 !miniprogram/pages/badges/ranks.wxss

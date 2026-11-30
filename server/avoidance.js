@@ -87,23 +87,23 @@ function choiceSize(choice) {
   if (!choice) return 0;
   return choice.faction ? 1 : Object.values(allocations(choice)).reduce((sum, count) => sum + count, 0);
 }
-function choiceResult(choice, role, roles, unavailable = false) {
+function choiceResult(choice, drawnRole, status) {
+  const drawnUncovered = status === "effective" && !!allocations(choice)?.[drawnRole];
   if (choice.allocations) {
     const items = Object.entries(choice.allocations).map(([id, count]) => ({
-      role: id, count, status: unavailable ? "unavailable" : role === id ? "ineffective" : "effective",
+      role: id, count, status: status === "unavailable" || id === drawnRole ? status : "effective",
+      ...(id === drawnRole && drawnUncovered ? { drawnUncovered: true } : {}),
     }));
     const spent = items.reduce((sum, item) => sum + (item.status === "effective" ? item.count : 0), 0);
-    return { items, spent, status: unavailable ? "unavailable" : !spent ? "ineffective" : spent === choiceSize(choice) ? "effective" : "partial" };
+    return { items, spent, status: spent && status === "ineffective" ? "partial" : status };
   }
-  if (unavailable) return { ...(choice.faction ? choice : { role: choice }), status: "unavailable" };
-  const faction = choice.faction;
-  const effective = faction ? roles[role][1] === faction : role !== choice;
-  return { ...(faction ? { faction } : { role: choice }), status: effective ? "effective" : "ineffective" };
+  return { ...(choice.faction ? { faction: choice.faction } : { role: choice }), status,
+    ...(drawnUncovered ? { drawnUncovered: true } : {}) };
 }
 // Count optimal completions over labelled card slots, then sample by their
 // counts. This maximizes fulfilled requests and gives every optimal deal equal
 // probability, including decks containing several copies of the same role.
-function deal(players, cards, choices, shuffle, roles) {
+function deal(players, cards, choices, shuffle, roles, results = {}) {
   if (!players.some(p => choices?.[p.uid])) return shuffle(cards);
   const slots = new Map();
   cards.forEach((role, index) => {
@@ -143,7 +143,15 @@ function deal(players, cards, choices, shuffle, roles) {
     for (let j = 0; j < n; j++) if (!(mask & (1 << j))) {
       const next = solve(mask | (1 << j), i + 1);
       if (next.cost + penalties[i][j] !== best.cost) continue;
-      if (pick < next.count) { result.push(cards[j]); mask |= 1 << j; break; }
+      if (pick < next.count) {
+        const uid = players[i].uid;
+        // Once this slot is reduced to a role name, covered and uncovered
+        // copies can no longer be distinguished for billing.
+        if (choices[uid]) results[uid] = choiceResult(choices[uid], cards[j], penalties[i][j] ? "ineffective" : "effective");
+        result.push(cards[j]);
+        mask |= 1 << j;
+        break;
+      }
       pick -= next.count;
     }
   }
@@ -154,7 +162,7 @@ function prepare(store, room) {
   for (const [uid, choice] of Object.entries(room.avoidanceChoices || {})) {
     if (!room.players.some(p => p.uid === uid)) { delete room.avoidanceChoices[uid]; continue; }
     if (balance(store, uid, !!choice.faction) < choiceSize(choice)) {
-      room.avoidanceUnavailable[uid] = choiceResult(choice, null, null, true);
+      room.avoidanceUnavailable[uid] = choiceResult(choice, null, "unavailable");
       delete room.avoidanceChoices[uid];
     }
   }

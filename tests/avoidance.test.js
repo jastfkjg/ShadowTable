@@ -495,18 +495,19 @@ test("混沌契约的第三方由初始牌决定，换板清空选择", () => {
   assert.deepEqual(fulfilled.map(p => room.roles[p.uid]).sort(), ["blueThief", "redThief"]);
 });
 
-test("忠臣按实体牌分配回避名额，各角色按最终初始身份分别扣卡", () => {
+test("按抽到的实体牌结算回避，未覆盖的同名牌仍然扣卡", () => {
   const { roleLimit, choiceResult } = avoidance;
   assert.deepEqual(roleLimit("servant", 4), { perCard: 2, maxCards: 2 });
   assert.deepEqual(roleLimit("servant", 5), { perCard: 2, maxCards: 3 });
   assert.deepEqual(roleLimit("oberon", 2), { perCard: 2, maxCards: 1 });
   const plan = { allocations: { servant: 2, oberon: 1 } };
-  const partial = choiceResult(plan, "servant");
+  const partial = choiceResult(plan, "servant", "ineffective");
   assert.equal(partial.status, "partial");
   assert.equal(partial.spent, 1);
-  assert.equal(choiceResult(plan, "oberon").spent, 2);
-  assert.equal(choiceResult(plan, "merlin").spent, 3);
-  assert.equal(choiceResult(plan, null, null, true).spent, 0);
+  assert.equal(choiceResult(plan, "oberon", "ineffective").spent, 2);
+  assert.equal(choiceResult(plan, "merlin", "effective").spent, 3);
+  assert.equal(choiceResult(plan, "servant", "effective").spent, 3);
+  assert.equal(choiceResult(plan, null, "unavailable").spent, 0);
 
   // Everyone else excludes Merlin. The first player must take a permissible
   // loyal servant, or someone incurs a penalty. Seat two alone can take Merlin.
@@ -514,10 +515,51 @@ test("忠臣按实体牌分配回避名额，各角色按最终初始身份分�
   const cards = ["servant", "servant", "servant", "servant", "merlin"];
   const choices = { p0: { allocations: { servant: 1, merlin: 1 } }, p1: { allocations: { servant: 2 } },
     p2: "merlin", p3: "merlin", p4: "merlin" };
-  const shuffled = [];
-  const result = avoidance.deal(players, cards, choices, copies => { shuffled.push([...copies]); return copies; });
+  const shuffled = [], results = {};
+  const result = avoidance.deal(players, cards, choices, copies => { shuffled.push([...copies]); return copies; }, {}, results);
   assert.deepEqual(shuffled, [[0,1,2,3]]);
   assert.deepEqual(result, ["servant","merlin","servant","servant","servant"]);
+  assert.equal(results.p0.spent, 2);
+  assert.equal(results.p0.items[0].drawnUncovered, true);
+
+  // Make every player's selection cover the same two slots. Exactly two
+  // hands must hit a covered card and two must draw an uncovered namesake.
+  for (const choice of ["servant", { allocations: { servant: 1 } }]) {
+    const requests = Object.fromEntries(players.map(p => [p.uid, choice]));
+    const outcomes = {};
+    const dealt = avoidance.deal(players, cards, requests, copies => copies, {}, outcomes);
+    const loyal = players.filter((_, i) => dealt[i] === "servant").map(p => outcomes[p.uid]);
+    assert.equal(loyal.filter(r => r.status === "ineffective").length, 2);
+    assert.equal(loyal.filter(r => r.status === "effective" && (r.items?.[0] || r).drawnUncovered).length, 2);
+  }
+});
+
+test("十人局用一张回避卡抽到剩余忠臣，实扣一张，无效局再退一张", async t => {
+  const a = await setup(t), tokens = await tokensFor(a, "physical", false), host = tokens[0], path = await a.room(tokens);
+  assert.equal((await a.cmd(path, host, "configure", { board: "classic-court", capacity: 10 })).status, 200);
+  for (let i = 6; i < 10; i++) {
+    tokens.push(await a.login("physical" + i));
+    assert.equal((await a.request(path + "/join", tokens[i], { name: "玩家" + i })).status, 200);
+  }
+  a.store.transaction(() => avoidance.grant(a.store, { scope: "all", expectedCount: 10, amount: 2 }));
+  // Six other players cover all four servants, leaving the host and three
+  // ordinary seats to receive servants. The host can always draw an uncovered one.
+  for (const token of tokens.slice(0, 7)) {
+    const allocations = { servant: token === host ? 1 : 2 };
+    assert.equal((await a.cmd(path, token, "avoidance", { allocations })).status, 200);
+  }
+  await a.ready(path, tokens);
+  assert.equal((await a.cmd(path, host, "start", { flexible: true })).status, 200);
+  const own = (await a.request(path + "/private", host)).data;
+  assert.equal(own.role, "亚瑟的忠臣");
+  assert.equal(own.avoidance.spent, 1);
+  assert.equal(own.avoidance.balance, 1);
+  const receipt = require("../miniprogram/avoidance").result(own.avoidance);
+  assert.deepEqual(receipt.lines, ["忠臣 · 抽到未覆盖的身份牌，扣 1 张"]);
+  assert.equal((await a.cmd(path, host, "finishTools", { winner: null })).status, 200);
+  const wallet = (await a.request("/api/me/avoidance", host)).data;
+  assert.equal(wallet.balance, 2);
+  assert.deepEqual(wallet.history.filter(h => ["spend","refund"].includes(h.source)).map(h => h.delta), [1,-1]);
 });
 
 test("双奥伯伦局保存组合、校验余额和上限、按局扣四张与幂等全额返还", async t => {

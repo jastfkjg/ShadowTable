@@ -27,6 +27,7 @@ const assets = {
   "/rank-picker.css": ["../../miniprogram/pages/leaderboard/picker.wxss", "text/css; charset=utf-8"],
   "/badge-ranks.js": ["../../miniprogram/pages/badges/rank-controller.js", "text/javascript; charset=utf-8"],
   "/badge-rank-view.js": ["badge-rank-view.js", "text/javascript; charset=utf-8"],
+  "/pages/badges/assets/rank-dial.svg": ["../../miniprogram/pages/badges/assets/rank-dial.svg", "image/svg+xml"],
   "/player-badges.css": ["../../miniprogram/pages/badges/player.wxss", "text/css; charset=utf-8"],
   "/badge-ranks.css": ["../../miniprogram/pages/badges/ranks.wxss", "text/css; charset=utf-8"],
   "/badges.js": ["../../miniprogram/badges.js", "text/javascript; charset=utf-8"],

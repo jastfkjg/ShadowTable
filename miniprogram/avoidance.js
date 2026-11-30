@@ -51,7 +51,7 @@
       const maxCards = focus.maxCards ?? Math.ceil(count / perCard);
       const covered = Math.min(count, used * perCard);
       detail = { ...focus, maxCards, covered, remaining: count - covered, factionLabel: factionNames[focus.faction],
-        rule: "每张回避卡可回避 " + perCard + " 张" + focus.label,
+        rule: "每张回避卡可回避 " + perCard + " 张" + focus.label + (covered > 0 && covered < count ? "，抽到其余" + focus.label + "仍扣卡" : ""),
         levels: Array.from({ length: maxCards + 1 }, (_, n) => ({ n, active: n === used,
           disabled: n > used && total - used + n > value.balance })),
         slots: Array.from({ length: count }, (_, i) => ({ index: i, covered: i < covered })),
@@ -96,7 +96,8 @@
       const title = value.refunded ? "已返还 " + value.spent + " 张回避卡"
         : value.status === "unavailable" ? "发牌时回避卡不足，本次未扣卡" : "本局实际扣卡 " + value.spent + " 张";
       const lines = value.items.map(item => (item.role === "servant" ? "忠臣" : item.roleName || item.role) + " · " +
-        (item.status === "effective" ? (value.refunded ? "已退 " : "扣 ") + item.count + " 张" : item.status === "unavailable" ? "未扣卡" : "抽到该角色，未扣卡"));
+        (item.drawnUncovered ? "抽到未覆盖的身份牌，" : "") +
+        (item.status === "effective" ? (value.refunded ? "已退 " : "扣 ") + item.count + " 张" : item.status === "unavailable" ? "未扣卡" : "回避未生效，未扣卡"));
       return { ...value, title, lines, effective: value.spent > 0 };
     }
     const effective = value.status === "effective";
@@ -106,7 +107,7 @@
       detail: effective ? spent : value.status === "unavailable" ? "发牌时阵营卡不足，本次未扣卡" : "未分到所选阵营，本次未扣卡",
     };
     return { ...value, effective,
-      title: effective ? "已回避「" + value.roleName + "」" : "本局回避未生效",
+      title: value.drawnUncovered ? "回避生效，抽到未覆盖的身份牌" : effective ? "已回避「" + value.roleName + "」" : "本局回避未生效",
       detail: effective ? spent : value.status === "unavailable" ? "发牌时回避卡不足，本次未扣卡" : "需保留完整角色配置，本次未扣卡",
     };
   }

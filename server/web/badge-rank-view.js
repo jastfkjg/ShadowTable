@@ -60,58 +60,44 @@ window.shadowtableBadgeRankView = function (s, esc, renderDetail) {
       if (board.nextOffset !== null && !s.error) html += `<button class="br-more" data-action="brMore"${s.loading ? ' disabled' : ''}>${s.loading ? '加载中…' : '查看更多玩家'}</button>`;
     }
   } else if (!s.player) {
-    const choices = s.choices.map((choice) => {
+    const choices = s.choices.map(choice => {
       const selected = choice.kind === kind;
-      return `<button type="button" class="br-choice${selected ? " selected" : ""}" data-action="brSelect" data-kind="${esc(choice.kind)}" aria-pressed="${selected}">
-        <img class="br-choice-art" style="${esc(choice.artStyle)}" src="${esc(choice.art)}" alt="">
-        <span>${esc(choice.title)}</span>
-        ${selected ? '<i class="br-choice-check" aria-hidden="true"></i>' : ""}
-      </button>`;
+      return `<button type="button" class="br-choice${selected ? ' selected' : ''}" data-action="brSelect" data-kind="${esc(choice.kind)}" aria-pressed="${selected}">
+        <img class="br-choice-icon" src="${esc(choice.icon)}" alt="">${esc(choice.title)}</button>`;
     });
-    html += `<div class="br-selector">
-      <div class="br-choices" role="group" aria-label="切换徽章榜">${choices.join("")}</div>
-      <div class="br-selector-meta">${s.countLabel}${board ? " · " + board.total + " 位玩家上榜" : ""}</div>
-    </div>`;
+    html += `<div class="br-choices" role="group" aria-label="切换徽章榜">${choices.join('')}</div>`;
     if (board) {
-      if (board.total)
-        html +=
-          '<div class="br-columns"><span class="br-rank-label">名次</span><span class="br-player-label">玩家</span><span>' + s.countLabel + '</span></div>';
-      for (const p of board.rows)
-        html +=
-          '<button class="br-row ' +
-          (p.rank === 1 ? "first" : "") +
-          '" data-action="brPlayer" data-id="' +
-          esc(p.publicId) +
-          '"><span class="br-place">' +
-          p.rank +
-          '</span><span class="br-player">' +
-          avatar(p) +
-          '<span class="br-name">' +
-          esc(p.nickname) +
-          '</span></span><span class="br-number">' +
-          p.count +
-          " <small>枚</small></span>" +
-          chevron +
-          "</button>";
-      if (!board.total)
-        html += '<div class="br-status">暂无玩家持有' + label + "</div>";
+      const [leader] = board.rows;
+      if (leader) {
+        const hero = `<span class="br-hero-art" aria-hidden="true">
+          <img class="br-dial" src="/pages/badges/assets/rank-dial.svg" alt=""><img class="br-crest" src="${esc(s.leaderArt)}" alt=""></span>
+          <span class="br-hero-copy"><span class="br-kicker"><img src="/assets/monthly-crown.svg" alt="">${esc(s.leaderTitle)}</span>
+          ${board.soloLeader ? `<span class="br-hero-player">${avatar(leader)}<span class="br-hero-name">${esc(leader.nickname)}</span>${chevron}</span>`
+            : '<span class="br-hero-name">并列第一</span>'}
+          <span class="br-hero-count">${esc(leader.count)}<small class="br-hero-unit">枚徽章</small></span></span>`;
+        html += board.soloLeader
+          ? `<button class="br-hero" data-action="brPlayer" data-id="${esc(leader.publicId)}">${hero}</button>`
+          : `<div class="br-hero">${hero}</div>`;
+        html += `<div class="br-list-heading">${board.total > 1 ? '<h2 class="br-list-title">玩家排名</h2>' : ''}<span class="br-list-total">${esc(board.total)} 位玩家上榜</span></div>`;
+        for (const p of board.rows) {
+          if (board.soloLeader && p === leader) continue;
+          html += `<button class="br-row" data-action="brPlayer" data-id="${esc(p.publicId)}">
+            <span class="br-place">${esc(String(p.rank).padStart(2, '0'))}</span>
+            <span class="br-player">${avatar(p)}<span class="br-name">${esc(p.nickname)}</span></span>
+            <span class="br-number">${esc(p.count)} <small>枚</small></span>${chevron}</button>`;
+        }
+      } else {
+        html += `<div class="br-status">暂无玩家持有${esc(label)}</div>`;
+      }
       if (board.nextOffset !== null && !s.error)
-        html +=
-          '<button class="br-more" data-action="brMore"' +
-          (s.loading ? " disabled" : "") +
-          ">" +
-          (s.loading ? "加载中…" : "查看更多玩家") +
-          "</button>";
-      html +=
-        '<button class="br-mine" data-action="brPlayer" data-id="self"><span class="br-me-name">我的排名<br><span class="br-muted">' +
-        esc(board.me.nickname) +
-        "</span></span><strong>" +
-        (board.me.rank
-          ? "第 " + board.me.rank + " 名 · " + board.me.count + " 枚"
-          : "暂未上榜") +
-        "</strong>" +
-        chevron +
-        "</button>";
+        html += `<button class="br-more" data-action="brMore"${s.loading ? ' disabled' : ''}>${s.loading ? '加载中…' : '查看更多玩家'}</button>`;
+      if (board.me) {
+        const me = board.me;
+        const result = me.rank ? `第 <b class="br-me-rank">${esc(me.rank)}</b> 名 · ${esc(me.count)} 枚` : '暂未上榜';
+        html += `<div class="br-mine-dock"><button class="br-mine" data-action="brPlayer" data-id="self">${avatar(me)}
+          <span class="br-me-name">我的排名<span class="br-muted">${esc(me.nickname)}</span></span>
+          <span class="br-me-result">${result}</span>${chevron}</button></div>`;
+      }
     }
   } else if (detail) {
     const p = detail.player;
