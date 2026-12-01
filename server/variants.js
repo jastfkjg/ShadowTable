@@ -11,6 +11,8 @@ const roles = {
   gaheris: ["蓝刀客·加赫雷斯", "good"],
   blueLancelot: ["蓝兰斯洛特", "good"],
   redLancelot: ["红兰斯洛特", "evil"],
+  blueQueen: ["蓝王后·桂妮薇儿", "good"],
+  redQueen: ["红王后·桂妮薇儿", "evil"],
   redSwordsman: ["红刀客·奥伯伦", "evil"],
   blueAwakened: ["觉醒蓝刀客", "good"],
   redAwakened: ["觉醒红刀客", "evil"],
@@ -26,6 +28,10 @@ const roles = {
   witch: ["女巫", "evil"],
 };
 const decks = {
+  queens: [
+    "merlin", "percival", "blueLancelot", "blueQueen", "servant", "servant", "servant",
+    "redQueen", "morgana", "assassin", "oberon", "redLancelot",
+  ],
   chaos: [
     "merlin",
     "percival",

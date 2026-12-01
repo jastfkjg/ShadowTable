@@ -8,6 +8,7 @@ const labels = {
   updateSettings: "更新房间设置",
   setSkillVisibility: "设置技能过程展示",
   ackFairyResult: "确认查验结果",
+  queenInspect: "王后私密查验",
   ackIdentity: "确认身份",
   settleTool: "结算当前操作",
   closeWaiting: "提前结束等待",

@@ -4,6 +4,7 @@ const { factionNames, factionLabels } = require("../miniprogram/role-portraits")
 const variants = require("./variants");
 const knights = require("./knights");
 const fairy = require("./fairy");
+const queens = require("./queens");
 const scoring = require("./scoring");
 const RuleError = require("./rule-error");
 const fun = require("./fun");
@@ -113,6 +114,13 @@ const BOARDS = [
     available: true,
     counts: [11, 12],
     description: "11人7蓝4红；12人增加奥伯伦，7蓝5红；均含红蓝兰斯洛特",
+  },
+  {
+    id: "queens",
+    name: "阿瓦隆 · 红蓝王后",
+    available: true,
+    counts: [12],
+    description: "12人7蓝5红；兰斯转换后蓝王后可寻人，任务成功后红王后可秘密查验",
   },
 ];
 const ROLES = {
@@ -527,14 +535,14 @@ function start(room, flexible = false) {
   room.toolSequence = 0;
   if (isKnights(room.board)) knights.init(room, shuffle);
   replay.init(room, ROLES);
-  if (room.board === "lancelot") room.lancelot = {
+  if (["lancelot", "queens"].includes(room.board)) room.lancelot = {
     conversions: shuffle([true, true, false, false, false, false, false]),
     players: Object.fromEntries(Object.entries(room.roles)
       .filter(([, role]) => ["blueLancelot", "redLancelot"].includes(role))
       .map(([uid, role]) => [uid, { faction: ROLES[role][1], identityRevision: 0, identityAcknowledged: 0 }])),
   };
   fairy.init(room);
-  if (isKnights(room.board) || ["chaos", "lancelot"].includes(room.board)) room.flexible = true;
+  if (isKnights(room.board) || room.board === "chaos" || room.lancelot) room.flexible = true;
   stage(room, room.flexible ? "tools" : "identity");
 }
 function faction(room, uid) {
@@ -709,6 +717,13 @@ function privateIdentity(room, uid) {
     else if (room.board === "chaos" && ["blueThief", "redThief"].includes(role))
       information = `你的盗贼同伴：${visible(["blueThief", "redThief"])}号。`;
     else if (role === "oberon") information = "没有视野。你与其他坏人不互认。";
+  } else if (room.board === "queens" && role !== "percival") {
+    if (role === "merlin")
+      information = `你看见的举手座位：${seats(r => ["morgana", "assassin", "oberon", "redLancelot"].includes(r))}号（不区分身份）。`;
+    else if (role === "morgana")
+      information = `你的坏人同伴：${namedInitialAllies(["assassin", "oberon", "redLancelot"])}。`;
+    else if (role === "assassin")
+      information = `你的坏人同伴：${namedInitialAllies(["morgana"])}。`;
   } else if (role === "reverse")
     information = `刺客位于：${seats((r) => r === "assassin")}号。${room.convertedReverse === uid ? "你已被命中，现随坏人阵营结算。" : "你只能投任务成功；被逆仆刀命中后转入坏人阵营。"}`;
   else if (role === "merlin")
@@ -767,7 +782,13 @@ function privateIdentity(room, uid) {
   const fairyResult = fairy.result(room, uid);
   if (fairyResult?.fairyInfo) information += ` ${fairyResult.fairyInfo}`;
   if (room.knights) information += require("./knight-role-help").identityHelp(role, room.capacity);
+  const queenSkill = room.board === "queens" ? queens.privateSkill(room, role) : null;
+  if (queenSkill) {
+    information += "\n\n角色能力\n一句话：" + queens.abilities[role];
+    if (role === "redQueen") information += "\n初始视野：你看不见任何人，也不会被任何人看见。";
+  }
   return {
+    ...(queenSkill ? { queenSkill } : {}),
     game: room.game,
     stage: room.stage,
     identityRevision: identityRevision(room, uid),
@@ -1599,6 +1620,11 @@ function applyCommand(room, uid, input) {
       409,
     );
     state.fairyAcknowledged = input.revision;
+    return;
+  }
+  if (type === "queenInspect") {
+    requireRule(room.board === "queens" && canUseTools(room) && p.seat !== null, "当前不能使用王后查验");
+    queens.inspect(room, uid, input.value, faction);
     return;
   }
   if (type === "ackIdentity") {

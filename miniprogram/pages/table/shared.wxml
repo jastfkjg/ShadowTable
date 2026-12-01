@@ -600,6 +600,16 @@
           <template wx:if="{{secret.identityHistory.length > 1}}" is="compactHistoryEntry" />
         </view>
         <view wx:if="{{secret.skillStatus.detail}}" class="identity-info-note compact-review-detail">{{secret.skillStatus.detail}}</view>
+        <view wx:if="{{secret.queenSkill}}" class="queen-inspection">
+          <view class="label">王后查验 · {{secret.queenSkill.status}}</view>
+          <view wx:if="{{secret.queenSkill.detail}}">{{secret.queenSkill.detail}}</view>
+          <block wx:if="{{secret.queenSkill.options.length}}">
+            <picker mode="selector" range="{{secret.queenSkill.options}}" range-key="label" bindchange="chooseQueenTarget" disabled="{{busy || !network}}" aria-label="选择查验目标">
+              <view class="queen-target">{{secret.queenChoice.label || '选择查验目标'}} ▾</view>
+            </picker>
+            <button class="primary" hover-class="none" disabled="{{busy || !network || !secret.queenChoice}}" bindtap="inspectQueenTarget">{{busyAction==='queenInspect'?'正在查验…':'确认查验'}}</button>
+          </block>
+        </view>
         <template is="identityInformation" data="{{info:secret.info, fallback:secret.information, compact:true, review:true}}" />
         <view wx:if="{{secret.skillHistory.length}}" class="private-info identity-skill-history"><view class="label">技能记录</view><view wx:for="{{secret.skillHistory}}" wx:key="id" class="identity-skill-record"><text class="identity-skill-round small muted">第{{item.round}}轮</text><text class="identity-skill-text">{{item.text}}</text></view></view>
       </view>

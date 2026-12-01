@@ -8,6 +8,7 @@ const portraits = {
   "亚瑟的忠臣": "servant", "忠臣": "servant", "逆仆": "reverse",
   "刺客": "assassin", "莫甘娜": "morgana", "莫德雷德": "mordred", "莫德雷德的爪牙": "minion", "奥伯伦": "oberon",
   "蓝兰斯洛特": "lancelot-blue", "红兰斯洛特": "lancelot-red", "兰斯洛特": "lancelot",
+  "蓝王后·桂妮薇儿": "queen-blue", "红王后·桂妮薇儿": "queen-red",
   "蓝刀客·兰斯洛特": "lancelot-blue", "红刀客·兰斯洛特": "lancelot-red",
   "蓝刀客·加雷斯": "gareth", "蓝刀客·加赫雷斯": "gaheris", "红刀客·奥伯伦": "oberon",
   "加雷斯": "gareth", "加赫雷斯": "gaheris",
