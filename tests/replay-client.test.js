@@ -39,14 +39,63 @@ test("复盘页按本人认证读取，折叠、视角切换、身份轨迹和�
   } });
   await p.onLoad({ id: raw.id }); assert.equal(logins, 1); assert.equal(p.data.loading, false);
   assert.equal(p.data.rounds.length, 4); assert.equal(p.data.rounds[0].expanded, false);
+  assert.equal(p.data.initialPlayersExpanded, false);
+  p.toggleInitialPlayers(); assert.equal(p.data.initialPlayersExpanded, true);
+  assert.equal(p.data.playersExpanded, false);
+  p.toggleInitialPlayers(); assert.equal(p.data.initialPlayersExpanded, false);
   p.toggleRound(tap({ id: "round-1" })); assert.equal(p.data.rounds[0].expanded, true);
   assert.equal(p.data.activeRoundId, "round-1");
   p.chooseView(tap({ view: "mine" })); assert.equal(p.data.initialPlayers.length, 1); assert.equal(p.data.rounds[0].expanded, true);
   assert.equal(p.data.activeRoundId, "round-1");
   p.openPlayer(tap({ seat: 7 })); assert.equal(p.data.playerDetail.seat, 7);
   p.back(); assert.equal(p.data.playerDetail, null); assert.equal(navigations.length, 0);
-  p.togglePlayers(); assert.equal(p.data.playersExpanded, true); p.back(); assert.equal(navigations[0], "back");
+  p.togglePlayers(); assert.equal(p.data.playersExpanded, true); assert.equal(p.data.initialPlayersExpanded, false);
+  p.back(); assert.equal(navigations[0], "back");
   p.onUnload(); assert.equal(p.rawReplay, null);
+});
+test("任务入口按事件实际轮次展开和定位，遗漏轮次与同轮多次任务仍可回看", async () => {
+  const raw = fixture();
+  const quests = raw.events.filter(event => event.kind === "quest");
+  const recordedRounds = [2, 5, 5, null];
+  raw.events = quests.map((event, index) => ({ ...event, round: recordedRounds[index] }));
+  const { p } = page({ login: async () => {}, request: async () => ({ replay: raw }) });
+  await p.onLoad({ id: raw.id });
+  const expected = ["round-2", "round-5", "round-5", "round-unknown"];
+  assert.deepEqual(Array.from(p.data.taskPips, pip => pip.id), quests.map(event => event.id));
+  assert.deepEqual(Array.from(p.data.taskPips, pip => pip.roundId), expected);
+  let scrolled;
+  p.scrollTo = id => {
+    assert.equal(p.data.rounds.find(round => round.id === id)?.expanded, true);
+    scrolled = id;
+  };
+  for (const [index, pip] of p.data.taskPips.entries()) {
+    scrolled = null;
+    p.jumpTo(tap({ id: pip.roundId }));
+    assert.equal(scrolled, expected[index]);
+    assert.equal(p.data.activeRoundId, expected[index]);
+  }
+  p.scrollTo = id => { scrolled = id; };
+  p.jumpTo(tap({ id: "replay-initial" }));
+  assert.equal(p.data.initialPlayersExpanded, true);
+  assert.equal(scrolled, "replay-initial");
+  p.jumpTo(tap({ id: "round-99" }));
+  assert.equal(p.data.activeRoundId, "replay-initial");
+  assert.equal(scrolled, "replay-initial");
+});
+test("个人回合摘要采用自己的行动与目标，无关事件的内容不会混进摘要", () => {
+  const raw = fixture();
+  const skills = raw.events.find(event => event.kind === "skills" && event.round === 1);
+  const other = raw.events.find(event => event.kind === "skills" && event.round === 2);
+  const project = (events, view) => presentReplay({ ...raw, events }, view).rounds[0].summary;
+  const mine = project([skills], "mine");
+  assert.ok(mine.includes(skills.actions[0].targets[0].seat + "号"));
+  const mixed = { ...skills, actions: [...other.actions, ...skills.actions] };
+  assert.equal(project([mixed], "mine"), mine);
+  const otherQuest = raw.events.find(event => event.kind === "quest" && event.round === 2);
+  assert.equal(project([other], "mine"), project([otherQuest], "mine"));
+  assert.notEqual(project([otherQuest], "global"), project([otherQuest], "mine"));
+  const unassigned = { ...skills, actions: [{ ...skills.actions[0], actor: null }] };
+  assert.doesNotMatch(project([unassigned], "global"), /我/);
 });
 test("读取失败可重试、无对局编号不请求、重复读取和卸载后的迟到响应不改页面", async () => {
   const raw = fixture(); let reads = 0;
@@ -102,11 +151,49 @@ test("生产 WXML 编译并显示真实复盘，个人视角和旧局不虚构�
   const text = JSON.stringify(render({ ...global, loading: false }));
   assert.match(text, /初始身份|技能结算|魔术师|红骑士|最终结算|刺中梅林|三绿阶段奖励/);
   assert.doesNotMatch(text, /undefined|wx:replay-/);
+  function nodes(node) {
+    return typeof node === "object" ? [node, ...(node.children || []).flatMap(nodes)] : [];
+  }
+  const globalNodes = expanded => nodes(render({ ...global, initialPlayersExpanded: expanded, playersExpanded: false }));
+  const collapsed = globalNodes(false), opened = globalNodes(true);
+  const taskBar = collapsed.find(node => node.attr?.class?.split(" ").includes("replay-task-pips"));
+  assert.ok(taskBar);
+  const buttons = nodes(taskBar).filter(node => node.tag === "wx-button");
+  assert.deepEqual(buttons.map(node => node.attr["data-id"]), global.taskPips.map(pip => pip.roundId));
+  assert.ok(buttons.every(node => node.attr.bindtap === "jumpTo"));
+  const rosterToggle = list => list.find(node => node.attr?.bindtap === "toggleInitialPlayers");
+  assert.equal(rosterToggle(collapsed).attr.ariaExpanded, false);
+  assert.equal(rosterToggle(opened).attr.ariaExpanded, true);
+  const members = list => list.filter(node => node.attr?.bindtap === "openPlayer").map(node => node.attr["data-seat"]);
+  assert.deepEqual(members(collapsed), []);
+  assert.deepEqual(members(opened), raw.initialPlayers.map(player => player.seat));
   const mine = presentReplay(raw, "mine", ["round-2"]);
   assert.match(JSON.stringify(render({ ...mine, loading: false })), /本轮没有我的行动记录/);
   assert.doesNotMatch(JSON.stringify(render({ loading: true, replay: null })), /初始身份|最终结算/);
   raw.status = "legacy"; raw.message = "旧对局未保存完整复盘"; raw.events = [];
   assert.match(JSON.stringify(render({ ...presentReplay(raw), loading: false })), /每轮过程未记录/);
+});
+test("胜负缘由与得分来源只使用对局登记过的盘刀与积分记录", () => {
+  const raw = fixture();
+  const { replay } = presentReplay(raw);
+  for (const person of [raw.final.actor, raw.final.target]) {
+    assert.ok(replay.heroReason.includes(person.role));
+    assert.ok(replay.heroReason.includes(String(person.seat)));
+  }
+  assert.ok(replay.scoreSourceLabel.includes(raw.self.score.breakdown[0].label));
+  const traitor = { ...raw.final.actor, roleId: "redTraitor", role: "红内奸" };
+  const shadow = { ...raw, board: "shadow-assist", final: { ...raw.final, actor: traitor } };
+  assert.match(presentReplay(shadow).replay.heroReason, /红内奸/);
+  shadow.final.actor = null;
+  assert.equal(presentReplay(shadow).replay.heroPortrait, "");
+  const legacy = { ...raw, status: "legacy", winner: null,
+    self: { ...raw.self, score: { status: "legacy", total: null, breakdown: [] } },
+    final: { label: "房主登记结果", reason: null, actor: null, target: null, targetSeat: null, hit: null } };
+  const incomplete = presentReplay(legacy).replay;
+  assert.ok(!incomplete.heroPortrait);
+  assert.doesNotMatch(incomplete.heroReason || "", /刺客|梅林/);
+  assert.ok(!(incomplete.scoreSourceLabel || "").includes(raw.self.score.breakdown[0].label));
+  assert.doesNotMatch(incomplete.scoreLabel, /\d/);
 });
 test("复盘插画区分初始与最终身份，未知初始身份不根据最终角色补图或补阵营", () => {
   const raw = fixture();
