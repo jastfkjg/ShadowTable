@@ -1778,7 +1778,12 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
         recoverableError: false,
       });
       if (pending.after === "enter") wx.removeStorageSync("pendingEntry");
-      this.mask();
+      if (pending.data.type === "queenInspect" && this.foreground && this.data.revealed) {
+        const generation = this.generation;
+        const card = await this.readPrivateCard();
+        if (this.foreground && this.alive && this.data.revealed && generation === this.generation && card.stage === this.data.room?.stage)
+          this.setData({ "secret.queenSkill": card.queenSkill, "secret.queenChoice": null });
+      } else this.mask();
       if (pending.after === "enter" || pending.after === "entryVisit") {
         if (result.profile) {
           this.lobbyRefreshSequence = (this.lobbyRefreshSequence || 0) + 1;
@@ -2721,6 +2726,16 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     } finally {
       this.setData({ busy: false, busyAction: "" });
     }
+  },
+  chooseQueenTarget(event) {
+    const choice = this.data.secret?.queenSkill?.options[Number(event.detail.value)];
+    if (this.data.revealed && choice && !this.data.busy)
+      this.setData({ "secret.queenChoice": choice });
+  },
+  inspectQueenTarget() {
+    const choice = this.data.secret?.queenChoice;
+    if (this.foreground && this.data.revealed && choice && !this.data.busy && this.data.network)
+      return this.cmd("queenInspect", { value: choice.value });
   },
   toggleIdentityHelp(event) {
     const d = this.data;

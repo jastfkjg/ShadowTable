@@ -106,6 +106,7 @@ function presentBoardOption(board, capacity) {
     "classic-court": capacity === 9 ? "经典阵容" : capacity === 12 ? "双奥伯伦" : "单奥伯伦",
     "classic-11": "逆仆指认",
     lancelot: "红蓝转换",
+    queens: "王后查验",
     "shadow-assist": "红蓝内奸",
     chaos: "术士与盗贼",
   };

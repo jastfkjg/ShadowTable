@@ -58,9 +58,12 @@ async function main() {
   help.toggleReference(tap({ id: "host", index: 0 }));
   help.toggleReference(tap({ id: "faq", index: 2 }));
   scenes["help-faq"] = ["help", structuredClone(help.data)];
+  help.toggleFaq(tap({ id: "faq-0" }));
+  scenes["help-faq-open"] = ["help", structuredClone(help.data)];
   help.toggleFaqDetails(tap({ id: "faq-0" }));
   scenes["help-faq-details"] = ["help", structuredClone(help.data)];
   help.toggleFaqDetails(tap({ id: "faq-0" }));
+  help.toggleFaq(tap({ id: "faq-0" }));
   help.toggleFaq(tap({ id: "faq-2" }));
   scenes["help-faq-ready"] = ["help", structuredClone(help.data)];
   help.searchHelp({ detail: { value: "最终非空刀" } });

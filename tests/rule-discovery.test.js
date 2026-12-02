@@ -129,8 +129,21 @@ test("帮助展开后的规则、例外和统计口径在真实模板中完整�
     if (answer.details?.length) m.p.toggleFaqDetails({ currentTarget: { dataset: { id: answer.id } } });
   }
   const tree = factory("pages/help/help.wxml")(m.p.data), content = text(tree);
-  for (const phrase of ["连续五次组队被否决也会使坏人获胜", "可出的牌以身份和板子规则为准", "陪测完成并登记胜负的对局正常计入胜率", "任务或必选目标操作会作废", "反向指标的比例显示发生率", "挡刀率按终局面对最终非空刀的有效机会计算", "新牌身份仍仅本人可见"])
+  for (const phrase of ["完成三次任务", "破坏三次任务", "陪测完成并登记胜负的对局正常计入胜率", "组队投票未提交的票记为弃权", "可选技能未提交视为本次不使用", "任务或必选目标本次操作作废", "反向指标的比例显示发生率", "挡刀率按终局面对最终非空刀的有效机会计算", "新牌身份仍仅本人可见"])
     assert.ok(content.includes(phrase), phrase);
+  const topics = nodes(tree).filter(node => node.attr?.bindtap === "toggleBasicTopic");
+  assert.equal(topics.length, 5);
+  assert.equal(topics.filter(node => node.attr.ariaExpanded).length, 1);
+  const activeBody = nodes(tree).find(node => node.attr?.id === topics[0].attr.ariaControls);
+  assert.doesNotMatch(text(activeBody), /连续五次组队被否决|扩展板的胜负条件/);
+  assert.doesNotMatch(content, /线下讨论，线上辅助记录与操作/);
+  assert.deepEqual(nodes(activeBody).filter(node => node.attr?.src?.startsWith("/assets/roles/")).map(node => node.attr.src),
+    ["/assets/roles/merlin.png", "/assets/roles/assassin.png"]);
+  const quest = topics.find(node => text(node) === "任务出牌");
+  m.p.toggleBasicTopic({ currentTarget: { dataset: { id: quest.attr["data-id"] } } });
+  const questTree = factory("pages/help/help.wxml")(m.p.data);
+  assert.match(text(nodes(questTree).find(node => node.attr?.id === quest.attr.ariaControls)), /可出的牌以身份和板子规则为准/);
+  assert.ok(!nodes(questTree).some(node => node.attr?.id === activeBody.attr.id));
   const toggles = nodes(tree).filter(node => node.attr?.bindtap === "toggleFaq");
   assert.equal(toggles.length, m.p.data.sections[2].items.length);
   assert.ok(toggles.every(node => node.tag === "wx-button" && node.attr.ariaExpanded === true && node.attr.ariaControls));

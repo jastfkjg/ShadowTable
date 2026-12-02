@@ -697,6 +697,21 @@ test("初次发牌提醒只提示翻牌，揭示后可收起身份，关闭后�
   const covered = render({ ...data, identityHintVisible: true });
   assert.equal(byHandler(covered, "dismissIdentityHint"), undefined);
 });
+test('王后只在已揭示的私密面板选择目标，确认后遮盖结果', () => {
+  const room = {phase:'tools',code:'123456',capacity:12,team:[],me:{seat:1}};
+  const option = {value:'blueLancelot',label:'初始蓝兰斯洛特'};
+  const secret = {role:'蓝王后·桂妮薇儿',queenSkill:{status:'可查验一次',options:[option]}};
+  const data = {...base,room,secret,revealed:true,network:true};
+  const before = render(data);
+  assert.ok(nodes(before).some(n => n.attr?.bindchange === 'chooseQueenTarget'));
+  assert.ok(byHandler(before,'inspectQueenTarget').attr.disabled);
+  assert.ok(!byHandler(render({...data,secret:{...secret,queenChoice:option}}),'inspectQueenTarget').attr.disabled);
+  const used = {...secret,queenSkill:{status:'已查验',detail:'初始蓝兰斯洛特位于 4 号。',options:[]}};
+  const result = render({...data,secret:used});
+  assert.match(JSON.stringify(result),/初始蓝兰斯洛特位于 4 号/);
+  assert.equal(byHandler(result,'inspectQueenTarget'),undefined);
+  assert.doesNotMatch(JSON.stringify(render({...data,secret:used,revealed:false})),/王后查验|初始蓝兰斯洛特位于/);
+});
 test('身份插画与视野一起受主动查看和关闭状态保护', () => {
   const room = {phase:'tools',code:'123456',capacity:12,team:[],me:{seat:1}};
   const secret = {role:'梅林',faction:'好人阵营',portrait:'/assets/roles/merlin.png',information:'秘密视野'};
@@ -858,7 +873,10 @@ test("牌桌空态与有效列表一致，计数缺失或过期不会和卡片�
     assert.match(filtered, /没有符合条件的牌桌/); assert.doesNotMatch(filtered, /还没有牌桌/);
   }
   const empty = { ...base, memberRooms: [], ...roomList.present([], "all", now), availableRoomCount: 2 };
-  assert.match(JSON.stringify(render(empty)), /还没有牌桌/);
+  const state = nodes(render(empty)).find(node => node.attr?.class === "home-empty-state");
+  assert.ok(state);
+  assert.match(JSON.stringify(state), /还没有牌桌.*我来组局.*创建房间.*朋友组局.*加入房间/);
+  assert.match(JSON.stringify(byHandler(state, "openHelp")?.children), /第一次玩？看入门指南/);
   assert.doesNotMatch(JSON.stringify(render({ ...empty, loading: true })), /还没有牌桌|没有符合条件的牌桌/);
 });
 test("我的牌桌统一更多入口，只有房主菜单显示解散，非房主仍可移除记录", () => {

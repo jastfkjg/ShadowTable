@@ -5,6 +5,31 @@
 // schema：{ summary, sections: [{ title, kind: "lines"|"blocks"|"roles", items }] }
 //   lines/blocks 的 items 为字符串；roles 的 items 为 { name, meta, text }。
 module.exports = {
+  queens: {
+    summary: "12 人，7 好 5 坏。两位王后各有一次私密查验机会。",
+    sections: [
+      { title: "身份构成", kind: "lines", items: [] },
+      { title: "初始视野", kind: "lines", items: [
+        "梅林看见莫甘娜、刺客、奥伯伦、初始红兰斯洛特的座位，无法分辨身份。派西维尔看见梅林和莫甘娜的座位，无法分辨身份。",
+        "莫甘娜知道刺客、奥伯伦、初始红兰斯洛特各自的身份与座位。刺客只认识莫甘娜。",
+        "两位王后、两名兰斯、奥伯伦和忠臣都没有初始视野。红王后不被任何人看见。",
+      ] },
+      { title: "王后查验", kind: "roles", items: [
+        { name: "蓝王后·桂妮薇儿", meta: "蓝方", type: "主动 · 寻人", text: require("./queens").abilities.blueQueen },
+        { name: "红王后·桂妮薇儿", meta: "红方", type: "主动 · 查验", text: require("./queens").abilities.redQueen },
+      ] },
+      { title: "兰斯阵营转换", kind: "lines", items: [
+        "房主按线下进度抽转换牌。牌堆含两张转换、五张不转换。转换时两名兰斯交换阵营，保留初始身份与座位。",
+        "满足触发条件后，王后可在「我的身份」选择目标并确认。每人每局一次，结果仅本人可回看。",
+      ] },
+      { title: "出牌限制", kind: "lines", items: [
+        "当前红方兰斯必须投失败，其余坏人可投成功或失败。好人只能投成功。绿车指按本次失败票门槛结算为成功的任务。",
+      ] },
+      { title: "目标与胜负", kind: "lines", items: [
+        "三次任务失败或连续五次否决，坏人胜。三次任务成功后由刺客刺梅林，命中坏人胜，否则好人胜。兰斯随结束时的当前阵营判定胜负。",
+      ] },
+    ],
+  },
   lancelot: {
     summary: "红蓝兰斯洛特配置，支持 11 / 12 人；12 人比 11 人增加一名奥伯伦。",
     sections: [

@@ -504,7 +504,23 @@
       </block></view>
     </view>
     </view>
-    <view wx:if="{{!memberRooms.length && !loading && !reconnecting && network && !needsLogin}}" class="room-empty"><view class="room-empty-title">还没有牌桌</view><view class="room-empty-hint">创建新房间，或输入房间码与朋友同桌。</view></view>
+    <view wx:if="{{!memberRooms.length && !loading && !reconnecting && network && !needsLogin}}" class="home-empty-state">
+      <image class="home-empty-cards" src="/assets/home-empty-cards.png" mode="aspectFit" aria-hidden="true" />
+      <view class="home-empty-title">还没有牌桌</view>
+      <view class="home-empty-options">
+        <view>
+          <view class="home-empty-role is-host">我来组局</view>
+          <view class="home-empty-copy"><view>创建房间，</view><view>选好人数再邀请朋友。</view></view>
+        </view>
+        <view>
+          <view class="home-empty-role is-guest">朋友组局</view>
+          <view class="home-empty-copy"><view>加入房间，</view><view>填朋友给的 6 位房间码。</view></view>
+        </view>
+      </view>
+      <button class="home-empty-guide" hover-class="room-swipe-pressed" bindtap="openHelp">
+        <text>第一次玩？看入门指南</text><view class="home-entry-arrow" aria-hidden="true" />
+      </button>
+    </view>
     <view wx:elif="{{memberRooms.length && !visibleMemberRooms.length && !(showHistorySection && historyRooms.length)}}" class="room-empty"><text>没有符合条件的牌桌</text><button hover-class="none" class="history-toggle" bindtap="filterRooms" data-filter="all">查看全部</button></view>
     <view wx:if="{{memberRooms.length && (loading || reconnecting || !network || needsLogin)}}" class="home-room-sync-note">牌桌信息将在连接恢复后自动更新</view>
     </view>
@@ -600,6 +616,16 @@
           <template wx:if="{{secret.identityHistory.length > 1}}" is="compactHistoryEntry" />
         </view>
         <view wx:if="{{secret.skillStatus.detail}}" class="identity-info-note compact-review-detail">{{secret.skillStatus.detail}}</view>
+        <view wx:if="{{secret.queenSkill}}" class="queen-inspection">
+          <view class="label">王后查验 · {{secret.queenSkill.status}}</view>
+          <view wx:if="{{secret.queenSkill.detail}}">{{secret.queenSkill.detail}}</view>
+          <block wx:if="{{secret.queenSkill.options.length}}">
+            <picker mode="selector" range="{{secret.queenSkill.options}}" range-key="label" bindchange="chooseQueenTarget" disabled="{{busy || !network}}" aria-label="选择查验目标">
+              <view class="queen-target">{{secret.queenChoice.label || '选择查验目标'}} ▾</view>
+            </picker>
+            <button class="primary" hover-class="none" disabled="{{busy || !network || !secret.queenChoice}}" bindtap="inspectQueenTarget">{{busyAction==='queenInspect'?'正在查验…':'确认查验'}}</button>
+          </block>
+        </view>
         <template is="identityInformation" data="{{info:secret.info, fallback:secret.information, compact:true, review:true}}" />
         <view wx:if="{{secret.skillHistory.length}}" class="private-info identity-skill-history"><view class="label">技能记录</view><view wx:for="{{secret.skillHistory}}" wx:key="id" class="identity-skill-record"><text class="identity-skill-round small muted">第{{item.round}}轮</text><text class="identity-skill-text">{{item.text}}</text></view></view>
       </view>

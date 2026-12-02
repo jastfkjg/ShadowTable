@@ -2331,7 +2331,12 @@ function roomListItems(rooms) {
         recoverableError: false,
       });
       if (p.after === "enter") storage.remove("pendingEntry");
-      mask();
+      if (p.data.type === "queenInspect" && foreground && state.revealed) {
+        const gen = generation;
+        const card = await request("/api/rooms/" + roomCode + "/private");
+        if (alive && foreground && state.revealed && gen === generation && card.stage === state.room?.stage)
+          setState({ secret: { ...state.secret, queenSkill: card.queenSkill, queenChoice: null } });
+      } else mask();
       if (p.after === "enter" || p.after === "entryVisit") {
         if (result.profile) { profileSequence++; state.profile = result.profile; state.profileLoading = false; }
         roomCode = result.code;
@@ -3154,6 +3159,7 @@ function roomListItems(rooms) {
       rememberDealtIdentity();
       setState({ dealtIdentitySecret: {
         role: secret.role, faction: secret.faction, factionTone: factionTone(secret.faction),
+        cardArt: state.room.board === "queens" ? secret.cardArt : null,
         information: secret.information, skillStatus: secret.skillStatus,
         avoidance: secret.factionCard || secret.avoidance,
       } });
@@ -4150,7 +4156,7 @@ function roomListItems(rooms) {
     var secret = state.dealtIdentitySecret;
     return '<div class="dialog-backdrop"><div class="error-dialog identity-reveal-dialog dealt-identity-dialog' + (secret?.role === '莫甘娜' ? ' is-morgana' : '') + '" role="dialog" aria-modal="true" aria-labelledby="dealt-identity-title">' +
       '<div id="dealt-identity-title" class="dialog-title">身份已发放</div><div class="identity-reveal-body"><div class="small muted identity-privacy-note">仅供本人查看</div>' +
-      (secret ? viewAvoidanceResult(secret.avoidance) + '<div class="dealt-web-role-heading"><div class="identity-title faction-' + secret.factionTone + '">' + esc(secret.role) + '</div><div class="muted">' + esc(secret.faction) +
+      (secret ? viewAvoidanceResult(secret.avoidance) + (secret.cardArt ? '<img class="dealt-queen-board-art" src="' + esc(secret.cardArt) + '" alt="">' : '') + '<div class="dealt-web-role-heading"><div class="identity-title faction-' + secret.factionTone + '">' + esc(secret.role) + '</div><div class="muted">' + esc(secret.faction) +
         '</div></div>' + viewIdentityInformation(secret, state.seats, true, false, 'dealt') +
         '<div class="small muted identity-return-note">之后可在房间号右侧的「我的身份」再次查看。</div>' :
         '<div class="private-info muted">请确认屏幕仅自己可见，再查看身份与视野。</div>') +
@@ -4757,7 +4763,17 @@ function roomListItems(rooms) {
       '</div><div class="compact-faction faction-' + esc(identity.factionTone || '') + '"><span class="compact-faction-dot" aria-hidden="true"></span><span>' + esc(identity.faction) + '</span>' +
       (review.skillByFaction ? '<span class="compact-faction-skill">' + esc(status.title) + '</span>' + history : '') + '</div></div></div>' + summary +
       (status?.detail ? '<div class="identity-info-note compact-review-detail">' + esc(status.detail) + '</div>' : '') +
-      viewIdentityInformation(identity, state.seats, false, true, 'review', info) + viewSkillHistory(identity, true) + '</div>';
+      viewQueenInspection(identity) + viewIdentityInformation(identity, state.seats, false, true, 'review', info) + viewSkillHistory(identity, true) + '</div>';
+  }
+  function viewQueenInspection(identity) {
+    const skill = identity.queenSkill;
+    if (!skill) return "";
+    const choice = identity.queenChoice, locked = state.busy || !state.network;
+    const options = skill.options.map(option => '<option value="' + esc(option.value) + '"' + (choice?.value === option.value ? ' selected' : '') + '>' + esc(option.label) + '</option>').join('');
+    return '<div class="queen-inspection"><div class="label">王后查验 · ' + esc(skill.status) + '</div>' +
+      (skill.detail ? '<div role="status">' + esc(skill.detail) + '</div>' : '') +
+      (options ? '<select class="queen-target" data-change="queenTarget" aria-label="选择查验目标"' + (locked ? ' disabled' : '') + '><option value="">选择查验目标</option>' + options + '</select>' +
+        btn('primary', 'inspectQueenTarget', '确认查验', null, locked || !choice) : '') + '</div>';
   }
   function viewPlayerAction(r, card) {
     const { progress } = card;
@@ -5315,7 +5331,7 @@ function roomListItems(rooms) {
   function enhanceSelects(root) {
     root.querySelectorAll("select[data-change]").forEach(function (select) {
       var key = select.dataset.change;
-      if (key === "clearingMonth") return;
+      if (key === "clearingMonth" || key === "queenTarget") return;
       var label = key.startsWith('funRank') ? ({funRankMode:'玩法',funRankMetric:'趣味指标',funRankRole:'出刀角色'})[key] : key === "settingsKick" ? "要移出的玩家" : key === "settingsTransfer" ? "新房主" : /Capacity$/.test(key) ? "人数" : "板子";
       var trigger = document.createElement("button");
       trigger.type = "button";
@@ -5522,6 +5538,11 @@ function roomListItems(rooms) {
     monthlyRules: () => { if (state.monthlyReport) return confirm('月报统计口径', state.monthlyReport.rules.join('\n\n'), false, '知道了'); },
     monthlyShare: shareMonthlyReport,
     toggleIdentityHelp, openIdentityRoleHelp, closeIdentityRoleHelp, openIdentityHistory, closeIdentityHistory, toggleIdentityHistory, hideIdentityHistory,
+    inspectQueenTarget: function () {
+      const choice = state.secret?.queenChoice;
+      if (foreground && state.revealed && choice && !state.busy && state.network)
+        return cmd("queenInspect", { value: choice.value });
+    },
     startWebLogin, continueAsGuest,
     loadBadgeManager,
     openBadgePicker: el => {
@@ -5986,6 +6007,11 @@ function roomListItems(rooms) {
     },
   };
   var CHANGES = {
+    queenTarget: function (el) {
+      if (!state.revealed || !state.secret?.queenSkill || state.busy) return;
+      const choice = state.secret.queenSkill.options.find(option => option.value === el.value);
+      setState({ secret: { ...state.secret, queenChoice: choice || null } });
+    },
     clearingMonth: function (el) {
       if (state.clearingLoading || state.clearingSaving || state.clearingConfirming || clearingPending || !state.clearingMonths.includes(el.value)) return;
       state.clearingMonth = el.value; state.clearingNotice = '';

@@ -248,7 +248,11 @@ test('网页各板子详情自适应技能和规则模式，搜索不受牌组�
     let html = c.viewBoardDetails();
     assert.match(html,/角色配置|角色速查/);
     assert.match(html,new RegExp(capacity+' 人'));
-    if (c.state.boardDetail.hasRoles) {
+    if (source.id === 'queens') {
+      c.INPUTS.boardDetailSearch({value:'桂妮薇儿'});
+      assert.match(c.viewBoardDetails(), /蓝王后/);
+      assert.match(c.viewBoardDetails(), /红王后/);
+    } else if (c.state.boardDetail.hasRoles) {
       c.INPUTS.boardDetailSearch({value:'女巫'});
       assert.match(c.viewBoardDetails(),/>女巫</);
       c.ACTIONS.boardDetailGroup({dataset:{value:'b-evil'}});

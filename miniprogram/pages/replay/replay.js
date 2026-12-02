@@ -3,7 +3,8 @@ const { backToMe } = require("../../profile");
 const { presentReplay, trajectory } = require("./presentation");
 Page({
   data: { loading: true, error: "", replay: null, view: "global", initialPlayers: [], finalPlayers: [],
-    rounds: [], taskPips: [], selfTrajectory: null, playerDetail: null, playersExpanded: false, activeRoundId: "" },
+    rosterPreviewPlayers: [], initialPlayersExpanded: false, rounds: [], taskPips: [],
+    selfTrajectory: null, playerDetail: null, playersExpanded: false, activeRoundId: "" },
   onLoad(options = {}) { this.alive = true; this.id = options.id || ""; return this.load(); },
   onUnload() { this.alive = false; this.rawReplay = null; },
   async load() {
@@ -34,13 +35,18 @@ Page({
   },
   closePlayer() { this.setData({ playerDetail: null }); },
   blockScroll() {},
+  toggleInitialPlayers() { this.setData({ initialPlayersExpanded: !this.data.initialPlayersExpanded }); },
   togglePlayers() { this.setData({ playersExpanded: !this.data.playersExpanded }); },
   jumpTo(e) {
     const id = e.currentTarget.dataset.id;
-    if (!this.data.replay || !["replay-initial", "replay-final", ...this.data.rounds.map(r => r.id)].includes(id)) return;
-    this.setData({ activeRoundId: id });
-    if (id.startsWith("round-")) this.setData({ rounds: this.data.rounds.map(r => r.id === id ? { ...r, expanded: true } : r) }, () => this.scrollTo(id));
-    else this.scrollTo(id);
+    if (!this.data.replay) return;
+    const patch = { activeRoundId: id };
+    if (id === "replay-initial") patch.initialPlayersExpanded = true;
+    else if (id !== "replay-final") {
+      if (!this.data.rounds.some(r => r.id === id)) return;
+      patch.rounds = this.data.rounds.map(r => r.id === id ? { ...r, expanded: true } : r);
+    }
+    this.setData(patch, () => this.scrollTo(id));
   },
   scrollTo(id) {
     const query = wx.createSelectorQuery();
@@ -48,8 +54,9 @@ Page({
     query.select("#" + id).boundingClientRect();
     query.selectViewport().scrollOffset();
     query.exec(([header, section, viewport]) => {
-      if (this.alive && header && section && viewport)
-        wx.pageScrollTo({ scrollTop: Math.max(0, viewport.scrollTop + section.top - header.height - 16), duration: 0 });
+      if (!this.alive || !section || !viewport) return;
+      const gap = id.startsWith("round-") ? 0 : 16;
+      wx.pageScrollTo({ scrollTop: Math.max(0, viewport.scrollTop + section.top - (header?.height || 0) - gap), duration: 0 });
     });
   },
   back() { if (this.data.playerDetail) return this.closePlayer(); return backToMe(); },

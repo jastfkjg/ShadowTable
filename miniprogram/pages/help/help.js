@@ -32,19 +32,32 @@ Page({
     guideMode: "player",
     guideSteps: stepsFor("player"),
     helpQuery: "",
-    faqExpanded: { "faq-0": true },
+    basicTopic: "basics-0",
+    faqExpanded: {},
     faqDetailsExpanded: {},
     references: [],
     sections: [
       { id: "host", title: "我是房主", subtitle: "从建桌到再开一局", expanded: false, items: [
         { title: "1. 建桌与邀请", text: "选择人数和板子，填写桌上昵称。朋友可通过邀请或 6 位房间码加入；满座后加入的人会先围观。" },
         { title: "2. 入座与发牌", text: "准备阶段可以换座。座位坐满、入座玩家全员准备后，房主发放身份；每位玩家在自己的手机上查看并确认。" },
-        { title: "3. 按现场进度发起操作", text: "线下组织讨论，再按需发起组队投票、任务或板子技能。任务需选择队员和失败票门槛；提交收齐后自动结算。" },
+        { title: "3. 按现场进度发起操作", text: "线下组织讨论，再按需发起组队投票、任务或板子技能。任务需选择队员和失败票门槛；提交收齐后自动结算。",
+          waiting: {
+            title: "有人迟迟未提交怎么办？",
+            instruction: "先提醒对方查看当前操作。如果仍需结束等待，房主请先核对确认提示。",
+            outcomes: [
+              { label: "组队投票", result: "未提交的票记为弃权" },
+              { label: "可选技能", result: "未提交视为本次不使用" },
+              { label: "任务或必选目标", result: "本次操作作废" },
+            ],
+          },
+        },
         { title: "4. 结束与重开", text: "最终刀梅林在线下进行，房主手动结束本局并登记胜方；陪测完成并登记胜负的对局正常计入胜率；终止和不计战绩的局不纳入胜率。小程序不会因三次任务成功或失败、连续否决自动结束整局；结束后可在同一牌桌重新准备。" },
-        { title: "有人迟迟未提交怎么办？", text: "先提醒对方查看当前操作。房主也可确认后结束等待：未提交的投票记弃权，可选技能按本次不使用处理，任务或必选目标操作会作废。操作前请阅读确认提示。" },
       ] },
       { id: "basics", title: "阿瓦隆基础入门", subtitle: "先分清身份、投票与任务", expanded: false, items: [
-        { title: "阵营与胜负", text: "经典阿瓦隆中，好人争取完成三次任务，并保护梅林不被刺客认出；坏人争取破坏三次任务，或在好人完成三次任务后刺中梅林。经典规则中连续五次组队被否决也会使坏人获胜。扩展板可能有不同条件，请以对应板子规则为准。" },
+        { title: "阵营与胜负", factions: [
+          { tone: "good", role: "梅林", goal: "完成三次任务", condition: "还要保护梅林，让他躲过刺杀。" },
+          { tone: "evil", role: "刺客", goal: "破坏三次任务", condition: "或由刺客在三次任务成功后刺中梅林。" },
+        ] },
         { title: "身份与视野", text: "身份决定你的阵营和能力；视野是规则允许你知道的线索，不代表你能看到所有人的真实身份。请私下查看身份，再在线下讨论、推理。" },
         { title: "组队投票：同意谁去做任务", text: "由全体参与玩家表决是否接受队伍。组队票在结算后公开，可以回看各人的票型。它不是任务的成功或失败牌。" },
         { title: "任务出牌：这次任务是否成功", text: "只有被选中的队员提交任务牌。任务仅展示汇总，不公开每张牌是谁出的；失败票达到房主设置的门槛才算任务失败。可出的牌以身份和板子规则为准。" },
@@ -143,13 +156,24 @@ Page({
     if (!Number.isInteger(index) || !this.data.guideSteps[index]) return;
     this.setData({ guideSteps: this.data.guideSteps.map((step, i) => i === index ? { ...step, expanded: !step.expanded } : step) });
   },
-  searchHelp(e) { this.setData({ helpQuery: String(e.detail.value || "") }); this.refreshReferences(); },
+  searchHelp(e) {
+    const helpQuery = String(e.detail.value || "");
+    if (helpQuery.trim() !== this.data.helpQuery.trim()) this.searchBasicTopic = undefined;
+    this.setData({ helpQuery });
+    this.refreshReferences();
+  },
   clearSearch() { this.searchHelp({ detail: { value: "" } }); },
   refreshReferences() {
     const tokens = this.data.helpQuery.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    const statsLabels = "统计说明 统计口径";
     const matches = text => tokens.every(token => String(text).toLocaleLowerCase().includes(token));
+    const matchesItem = item => {
+      const { waiting } = item;
+      const extra = waiting ? [waiting.title, waiting.instruction, ...waiting.outcomes.map(row => row.label + row.result)].join(" ") : "";
+      return matches([item.title, item.text, extra, item.details?.length ? statsLabels : ""].join(" "));
+    };
     const itemsFor = index => this.data.sections[index].items.map((item, itemIndex) =>
-      presentItem(this.data.sections[index].id, item, itemIndex, this.data, tokens.length > 0));
+      presentItem(this.data.sections[index].id, item, itemIndex, this.data));
     const entries = [
       { ...this.data.sections[1], items: itemsFor(1), icon: "sheet-book", index: 1 },
       { id: "scoring", title: "计分规则", subtitle: "计分范围与加分项目", icon: "record-cup", expanded: this.data.scoringExpanded },
@@ -159,17 +183,23 @@ Page({
     ];
     const references = entries.flatMap(entry => {
       const headingMatches = matches(entry.title + " " + entry.subtitle);
-      let body;
-      if (entry.id === "scoring") body = JSON.stringify(this.data.scoringRules || {});
-      else if (entry.id === "boards") body = JSON.stringify(this.data.boards);
-      else body = entry.items.map(item => item.title + " " + item.text).join(" ");
-      if (tokens.length && !headingMatches && !matches(body)) return [];
-      const items = entry.items?.filter(item => headingMatches || matches(item.title + " " + item.text)) || [];
-      if (tokens.length && entry.items && !items.length) return [];
-      return [{ ...entry, expanded: tokens.length > 0 || entry.expanded,
-        items,
-        boards: entry.id === "boards" ? this.data.boards.filter(board => headingMatches || matches(JSON.stringify(board))) : [],
-      }];
+      const items = entry.items?.filter(item => headingMatches || matchesItem(item)) || [];
+      if (entry.id === "basics") {
+        entry.activeTopic = tokens.length
+          ? this.searchBasicTopic ?? items.find(matchesItem)?.id ?? this.data.basicTopic
+          : this.data.basicTopic;
+      }
+      if (tokens.length && entry.id === "faq") {
+        for (const item of items) {
+          item.expanded = matchesItem(item);
+          const details = item.details?.map(p => p.text).join(" ");
+          item.detailsExpanded = item.expanded && !!details && tokens.some(token => (details + " " + statsLabels).includes(token));
+        }
+      }
+      const boards = entry.id === "boards" ? this.data.boards.filter(board => headingMatches || matches(JSON.stringify(board))) : [];
+      const scoringMatch = entry.id === "scoring" && matches(JSON.stringify(this.data.scoringRules || {}));
+      if (!headingMatches && !items.length && !boards.length && !scoringMatch) return [];
+      return [{ ...entry, expanded: tokens.length > 0 || entry.expanded, items, boards }];
     });
     this.setData({ references });
   },
@@ -183,13 +213,26 @@ Page({
     else if (id === "boards") this.toggleBoards();
     else this.toggleSection({ currentTarget: { dataset: { index } } });
   },
+  toggleBasicTopic(e) {
+    const { id } = e.currentTarget.dataset;
+    const basics = this.data.references.find(reference => reference.id === "basics");
+    if (!basics?.items.some(item => item.id === id)) return;
+    const next = basics.activeTopic === id ? "" : id;
+    const references = this.data.references.map(reference => reference === basics ? { ...reference, activeTopic: next } : reference);
+    if (this.data.helpQuery.trim()) {
+      this.searchBasicTopic = next;
+      this.setData({ references });
+    } else {
+      this.setData({ basicTopic: next, references });
+    }
+  },
   toggleFaq(e) { this.toggleFaqContent(e, "expanded", "faqExpanded"); },
   toggleFaqDetails(e) { this.toggleFaqContent(e, "detailsExpanded", "faqDetailsExpanded"); },
   toggleFaqContent(e, property, stateKey) {
     const id = e.currentTarget.dataset.id;
     const faq = this.data.references.find(reference => reference.id === "faq");
     const answer = faq?.items.find(item => item.id === id);
-    if (!answer || property === "detailsExpanded" && !answer.details?.length) return;
+    if (!answer || property === "detailsExpanded" && (!answer.expanded || !answer.details?.length)) return;
     if (this.data.helpQuery.trim()) {
       this.setData({ references: this.data.references.map(reference => reference.id === "faq"
         ? { ...reference, items: reference.items.map(item => item.id === id ? { ...item, [property]: !item[property] } : item) }
