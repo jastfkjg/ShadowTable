@@ -54,7 +54,7 @@ button.help-toggle { width: 100%; min-height: 76px; margin: 0; padding: 12px 0; 
 .help-basic-topic.is-open { background: var(--surface); }
 button.help-basic-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 51px; margin: 0; padding: 12px 14px; border-radius: 0; text-align: left; font-size: 15px; font-weight: 600; }
 .help-basic-topic.is-open .help-basic-toggle { color: var(--accent); }
-button.help-basic-pressed { background: rgba(177,191,198,.09); }
+button.help-basic-toggle:not([disabled]):active { background: rgba(177,191,198,.09); }
 .help-basic-mark { position: relative; flex-shrink: 0; width: 12px; height: 12px; color: var(--muted); }
 .help-basic-mark::before, .help-basic-mark::after { content: ''; position: absolute; left: 0; top: 5px; width: 12px; height: 1.5px; background: currentColor; }
 .help-basic-mark::after { transform: rotate(90deg); }

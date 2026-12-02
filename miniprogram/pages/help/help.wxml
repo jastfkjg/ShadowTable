@@ -52,7 +52,7 @@
 <template name="help-basics">
   <view class="help-basic-topics">
     <view wx:for="{{items}}" wx:key="id" wx:for-item="answer" class="help-basic-topic {{answer.id === activeTopic ? 'is-open' : ''}}">
-      <button class="disclosure-button help-basic-toggle" hover-class="help-basic-pressed" bindtap="toggleBasicTopic" data-id="{{answer.id}}" aria-expanded="{{answer.id === activeTopic}}" aria-controls="{{'help-topic-'+answer.id}}">
+      <button class="disclosure-button help-basic-toggle" hover-class="none" bindtap="toggleBasicTopic" data-id="{{answer.id}}" aria-expanded="{{answer.id === activeTopic}}" aria-controls="{{'help-topic-'+answer.id}}">
         <text>{{answer.heading}}</text><view class="help-basic-mark" aria-hidden="true" />
       </button>
       <view wx:if="{{answer.id === activeTopic}}" id="{{'help-topic-'+answer.id}}" class="help-basic-body">
