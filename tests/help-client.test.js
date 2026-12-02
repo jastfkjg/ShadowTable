@@ -26,6 +26,35 @@ function help(request) {
 }
 const scoring = { scopeLabel: "当前计分范围", items: [{ id: "test", label: "积分奖励", text: "保留服务端规则" }], notes: ["补充说明"] };
 const boards = [{ id: "classic", name: "经典基础", available: true, counts: [6, 9], description: "经典玩法" }];
+test("基础入门一次只读一个主题，搜索时可切换或收起，清空后回到原主题", async () => {
+  const { page } = help(async url => url === "/api/boards" ? { boards } : scoring);
+  page.onLoad();
+  const basics = () => page.data.references.find(reference => reference.id === "basics");
+  page.toggleReference(tap({ id: "basics", index: 1 }));
+  const [factions, vision, team, quest] = basics().items;
+  assert.equal(basics().activeTopic, factions.id);
+  page.toggleBasicTopic(tap({ id: vision.id }));
+  assert.equal(basics().activeTopic, vision.id);
+  page.searchHelp({ detail: { value: "梅林" } });
+  assert.equal(basics().activeTopic, factions.id);
+  assert.equal(basics().items.length, 1);
+  page.searchHelp({ detail: { value: "任务" } });
+  page.toggleBasicTopic(tap({ id: team.id }));
+  await tick();
+  assert.equal(basics().activeTopic, team.id);
+  page.toggleBasicTopic(tap({ id: team.id }));
+  page.refreshReferences();
+  assert.equal(basics().activeTopic, "");
+  page.searchHelp({ detail: { value: "失败票" } });
+  assert.equal(basics().activeTopic, quest.id);
+  page.clearSearch();
+  assert.equal(basics().activeTopic, vision.id);
+  page.toggleBasicTopic(tap({ id: vision.id }));
+  page.toggleReference(tap({ id: "basics", index: 1 }));
+  page.toggleReference(tap({ id: "basics", index: 1 }));
+  assert.equal(basics().activeTopic, "");
+  page.onUnload();
+});
 test("新人引导区分玩家与房主，搜索后可读完整答案、折叠并恢复原来的参考展开状态", async () => {
   const { page } = help(async url => url === "/api/boards" ? { boards } : scoring);
   page.onLoad(); await tick();
@@ -42,6 +71,7 @@ test("新人引导区分玩家与房主，搜索后可读完整答案、折叠�
   assert.equal(page.data.references.length, 1);
   assert.equal(page.data.references[0].id, "faq");
   assert.match(page.data.references[0].items[0].text, /只有房主可以发牌/);
+  assert.equal(page.data.references[0].items[0].expanded, true);
   page.toggleReference(tap({ id: "faq", index: 2 })); assert.equal(page.data.references[0].expanded, false);
   page.searchHelp({ detail: { value: "积分奖励" } }); assert.equal(page.data.references[0].id, "scoring");
   page.searchHelp({ detail: { value: "不存在的词" } }); assert.equal(page.data.references.length, 0);
@@ -103,11 +133,12 @@ test("常见问题逐题展开，统计说明独立折叠，收起整组后保�
   const faq = () => page.data.references.find(reference => reference.id === "faq");
   page.toggleReference(tap({ id: "faq", index: 2 }));
   const original = JSON.stringify(page.data.sections);
-  assert.equal(faq().items.filter(item => item.expanded).length, 1);
+  assert.ok(faq().items.every(item => !item.expanded));
   assert.equal(faq().items[0].detailsExpanded, false);
   page.toggleFaq(tap({ id: faq().items[2].id }));
   assert.equal(faq().items[2].expanded, true);
   assert.equal(faq().items[1].expanded, false);
+  page.toggleFaq(tap({ id: faq().items[0].id }));
   page.toggleFaqDetails(tap({ id: faq().items[0].id }));
   assert.equal(faq().items[0].detailsExpanded, true);
   assert.match(faq().items[0].details.map(p => p.text).join(""), /比例榜有有效机会即可参与/);
@@ -125,6 +156,14 @@ test("搜索能直接读到折叠的答案及统计口径，清空后恢复逐�
   page.onLoad(); await tick();
   const faq = () => page.data.references.find(reference => reference.id === "faq");
   const firstId = faq().items[0].id;
+  page.searchHelp({ detail: { value: "常见问题" } });
+  assert.ok(faq().items.every(item => !item.expanded));
+  page.searchHelp({ detail: { value: "趣味记录" } });
+  assert.equal(faq().items[0].expanded, true);
+  assert.equal(faq().items[0].detailsExpanded, false);
+  page.searchHelp({ detail: { value: "统计说明" } });
+  assert.equal(faq().items[0].detailsExpanded, true);
+  page.clearSearch();
   page.toggleFaq(tap({ id: firstId }));
   const original = JSON.stringify(page.data.faqExpanded);
   page.searchHelp({ detail: { value: "最终非空刀" } });
@@ -138,11 +177,14 @@ test("搜索能直接读到折叠的答案及统计口径，清空后恢复逐�
   page.toggleFaq(tap({ id: firstId }));
   assert.equal(faq().items[0].expanded, false);
   page.clearSearch();
-  assert.equal(faq().items[0].expanded, false);
+  assert.equal(faq().items[0].expanded, true);
   assert.equal(JSON.stringify(page.data.faqExpanded), original);
   assert.equal(faq().items[0].detailsExpanded, false);
   page.searchHelp({ detail: { value: "按现场进度发起操作" } });
   const host = page.data.references.find(reference => reference.id === "host");
   assert.equal(host.items[0].number, "3");
+  page.searchHelp({ detail: { value: "未提交 弃权" } });
+  const matchedSteps = page.data.references.find(reference => reference.id === "host").items;
+  assert.deepEqual(Array.from(matchedSteps, step => step.number), ["3"]);
   page.onUnload();
 });

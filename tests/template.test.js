@@ -831,7 +831,10 @@ test("牌桌空态与有效列表一致，计数缺失或过期不会和卡片�
     assert.match(filtered, /没有符合条件的牌桌/); assert.doesNotMatch(filtered, /还没有牌桌/);
   }
   const empty = { ...base, memberRooms: [], ...roomList.present([], "all", now), availableRoomCount: 2 };
-  assert.match(JSON.stringify(render(empty)), /还没有牌桌/);
+  const state = nodes(render(empty)).find(node => node.attr?.class === "home-empty-state");
+  assert.ok(state);
+  assert.match(JSON.stringify(state), /还没有牌桌.*我来组局.*创建房间.*朋友组局.*加入房间/);
+  assert.match(JSON.stringify(byHandler(state, "openHelp")?.children), /第一次玩？看入门指南/);
   assert.doesNotMatch(JSON.stringify(render({ ...empty, loading: true })), /还没有牌桌|没有符合条件的牌桌/);
 });
 test("我的牌桌统一更多入口，只有房主菜单显示解散，非房主仍可移除记录", () => {

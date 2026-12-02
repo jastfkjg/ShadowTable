@@ -50,38 +50,56 @@
   <view wx:for="{{paragraphs}}" wx:key="text" wx:for-item="paragraph" class="help-reading-copy"><template is="help-reading-line" data="{{parts:paragraph.parts}}" /></view>
 </template>
 <template name="help-basics">
-  <view wx:for="{{items}}" wx:key="id" wx:for-item="answer" class="help-reading-topic">
-    <view class="help-reading-title"><text>{{answer.heading}}</text><text wx:if="{{answer.caption}}" class="help-reading-caption">{{answer.caption}}</text></view>
-    <view wx:if="{{answer.factions}}" class="help-factions">
-      <view wx:for="{{answer.factions}}" wx:key="tone" wx:for-item="faction" class="help-faction-row"><text class="help-faction-label {{faction.tone}}">{{faction.label}}</text><view class="help-reading-copy"><template is="help-reading-line" data="{{parts:faction.parts}}" /></view></view>
+  <view class="help-basic-topics">
+    <view wx:for="{{items}}" wx:key="id" wx:for-item="answer" class="help-basic-topic {{answer.id === activeTopic ? 'is-open' : ''}}">
+      <button class="disclosure-button help-basic-toggle" hover-class="help-basic-pressed" bindtap="toggleBasicTopic" data-id="{{answer.id}}" aria-expanded="{{answer.id === activeTopic}}" aria-controls="{{'help-topic-'+answer.id}}">
+        <text>{{answer.heading}}</text><view class="help-basic-mark" aria-hidden="true" />
+      </button>
+      <view wx:if="{{answer.id === activeTopic}}" id="{{'help-topic-'+answer.id}}" class="help-basic-body">
+        <view wx:if="{{answer.factions}}" class="help-factions">
+          <view wx:for="{{answer.factions}}" wx:key="tone" wx:for-item="faction" class="help-faction-card {{faction.tone}}">
+            <view class="help-faction-art"><text>{{faction.label}}</text><image src="{{faction.portrait}}" mode="aspectFit" aria-hidden="true" /></view>
+            <view class="help-faction-goal">{{faction.goal}}</view>
+            <view class="help-faction-condition">{{faction.condition}}</view>
+          </view>
+        </view>
+        <block wx:else>
+          <view wx:if="{{answer.caption}}" class="help-basic-caption">{{answer.caption}}</view>
+          <template is="help-reading-copy" data="{{paragraphs:answer.paragraphs}}" />
+        </block>
+      </view>
     </view>
-    <view class="{{answer.factions ? 'help-basic-note' : ''}}"><template is="help-reading-copy" data="{{paragraphs:answer.paragraphs}}" /></view>
   </view>
 </template>
 <template name="help-host">
   <view class="help-host-timeline">
-    <block wx:for="{{items}}" wx:key="id" wx:for-item="answer">
-      <view wx:if="{{answer.number}}" class="help-host-step {{answer.lastStep ? 'is-last' : ''}}">
-        <text class="help-host-number">{{answer.number}}</text>
-        <view class="help-host-card">
-          <view class="help-reading-title">{{answer.heading}}</view>
-          <view wx:for="{{answer.paragraphs}}" wx:key="text" wx:for-item="paragraph" class="help-host-bullet"><view class="help-reading-dot" aria-hidden="true" /><view class="help-reading-copy"><template is="help-reading-line" data="{{parts:paragraph.parts}}" /></view></view>
+    <view wx:for="{{items}}" wx:key="id" wx:for-item="answer" class="help-host-step">
+      <text class="help-host-number">{{answer.number}}</text>
+      <view class="help-host-card">
+        <view class="help-reading-title">{{answer.heading}}</view>
+        <view wx:for="{{answer.paragraphs}}" wx:key="text" wx:for-item="paragraph" class="help-host-bullet"><view class="help-reading-dot" aria-hidden="true" /><view class="help-reading-copy"><template is="help-reading-line" data="{{parts:paragraph.parts}}" /></view></view>
+        <view wx:if="{{answer.waiting}}" class="help-host-aside">
+          <view class="help-aside-title"><image src="/assets/record-info.svg" aria-hidden="true" /><text>{{answer.waiting.title}}</text></view>
+          <view class="help-reading-copy">{{answer.waiting.instruction}}</view>
+          <view class="help-wait-outcomes">
+            <view wx:for="{{answer.waiting.outcomes}}" wx:key="label" wx:for-item="outcome" class="help-wait-row"><text>{{outcome.label}}</text><text>{{outcome.result}}</text></view>
+          </view>
         </view>
-        <view wx:if="{{answer.notes.length}}" class="help-reading-callout"><template is="help-reading-copy" data="{{paragraphs:answer.notes}}" /></view>
+        <view wx:if="{{answer.notes.length}}" class="help-host-note"><image src="/assets/record-info.svg" aria-hidden="true" /><view><template is="help-reading-copy" data="{{paragraphs:answer.notes}}" /></view></view>
       </view>
-      <view wx:else class="help-host-followup"><view class="help-reading-title">{{answer.heading}}</view><template is="help-reading-copy" data="{{paragraphs:answer.paragraphs}}" /></view>
-    </block>
+    </view>
   </view>
 </template>
 <template name="help-faq">
   <view wx:for="{{items}}" wx:key="id" wx:for-item="answer" class="help-faq-item {{answer.expanded ? 'is-open' : ''}}">
     <button hover-class="none" class="disclosure-button help-faq-toggle" bindtap="toggleFaq" data-id="{{answer.id}}" aria-expanded="{{answer.expanded}}" aria-controls="{{'help-faq-body-'+answer.id}}"><text>{{answer.title}}</text><view class="help-chevron {{answer.expanded ? 'up' : ''}}" aria-hidden="true" /></button>
-    <view wx:if="{{answer.expanded}}" id="{{'help-faq-body-'+answer.id}}" class="help-faq-body">
-      <view wx:if="{{answer.lead}}" class="help-faq-lead {{answer.path ? 'is-path' : ''}}">{{answer.lead}}</view>
+    <view wx:if="{{answer.expanded}}" id="{{'help-faq-body-'+answer.id}}" class="help-faq-answer">
+      <view class="help-answer-label">回答</view>
+      <view wx:if="{{answer.lead}}" class="help-faq-lead">{{answer.lead}}</view>
       <template is="help-reading-copy" data="{{paragraphs:answer.paragraphs}}" />
       <block wx:if="{{answer.topics.length}}"><view class="help-faq-subtitle">可以查看</view><view wx:for="{{answer.topics}}" wx:key="*this" wx:for-item="topic" class="help-host-bullet"><view class="help-reading-dot" aria-hidden="true" /><view class="help-reading-copy">{{topic}}</view></view></block>
       <block wx:if="{{answer.details.length}}">
-        <button hover-class="none" class="disclosure-button help-faq-detail-toggle" bindtap="toggleFaqDetails" data-id="{{answer.id}}" aria-expanded="{{answer.detailsExpanded}}" aria-controls="{{'help-faq-details-'+answer.id}}"><text>统计说明</text><view class="help-chevron {{answer.detailsExpanded ? 'up' : ''}}" aria-hidden="true" /></button>
+        <button hover-class="none" class="disclosure-button help-faq-detail-toggle" bindtap="toggleFaqDetails" data-id="{{answer.id}}" aria-expanded="{{answer.detailsExpanded}}" aria-controls="{{'help-faq-details-'+answer.id}}"><image src="/assets/sheet-book.svg" aria-hidden="true" /><text>{{answer.detailsExpanded ? '收起统计口径' : '查看统计口径'}}</text></button>
         <view wx:if="{{answer.detailsExpanded}}" id="{{'help-faq-details-'+answer.id}}" class="help-faq-details"><template is="help-reading-copy" data="{{paragraphs:answer.details}}" /></view>
       </block>
     </view>
@@ -107,13 +125,12 @@
             <view wx:elif="{{!reference.boards.length}}" class="help-copy">暂无匹配的可用板子。</view>
             <view wx:for="{{reference.boards}}" wx:key="id" wx:for-item="board" class="help-board"><view class="help-step-title">{{board.name}}</view><view class="help-copy">{{board.description}}</view><view class="help-caption">选择人数，查看规则</view><view class="help-board-links {{board.choices.length === 1 ? 'help-board-links-single' : ''}}"><button hover-class="none" wx:for="{{board.choices}}" wx:for-item="choice" wx:key="capacity" class="help-board-link" bindtap="openBoard" data-board="{{choice.board}}" data-capacity="{{choice.capacity}}" aria-label="{{board.name+'，'+choice.label+'，查看角色与规则'}}">{{choice.label}}</button></view></view>
           </block>
-          <template wx:elif="{{reference.id === 'basics'}}" is="help-basics" data="{{items:reference.items}}" />
+          <template wx:elif="{{reference.id === 'basics'}}" is="help-basics" data="{{items:reference.items,activeTopic:reference.activeTopic}}" />
           <template wx:elif="{{reference.id === 'host'}}" is="help-host" data="{{items:reference.items}}" />
           <template wx:elif="{{reference.id === 'faq'}}" is="help-faq" data="{{items:reference.items}}" />
         </view>
       </view>
     </view>
-    <view class="help-footnote">线下讨论，线上辅助记录与操作。</view>
   </block>
   <template wx:else is="help-scoring" data="{{scoringRules,boardScoreExpanded,scoringLoading,scoringError,connectionVisible,scoringOnly}}" />
   <button wx:if="{{!singlePage}}" hover-class="none" class="secondary help-share-rule" open-type="share">{{scoringOnly ? '分享计分规则' : '分享新手指南'}}</button>

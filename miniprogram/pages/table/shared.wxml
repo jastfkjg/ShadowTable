@@ -504,7 +504,23 @@
       </block></view>
     </view>
     </view>
-    <view wx:if="{{!memberRooms.length && !loading && !reconnecting && network && !needsLogin}}" class="room-empty"><view class="room-empty-title">还没有牌桌</view><view class="room-empty-hint">创建新房间，或输入房间码与朋友同桌。</view></view>
+    <view wx:if="{{!memberRooms.length && !loading && !reconnecting && network && !needsLogin}}" class="home-empty-state">
+      <image class="home-empty-cards" src="/assets/home-empty-cards.png" mode="aspectFit" aria-hidden="true" />
+      <view class="home-empty-title">还没有牌桌</view>
+      <view class="home-empty-options">
+        <view>
+          <view class="home-empty-role is-host">我来组局</view>
+          <view class="home-empty-copy"><view>创建房间，</view><view>选好人数再邀请朋友。</view></view>
+        </view>
+        <view>
+          <view class="home-empty-role is-guest">朋友组局</view>
+          <view class="home-empty-copy"><view>加入房间，</view><view>填朋友给的 6 位房间码。</view></view>
+        </view>
+      </view>
+      <button class="home-empty-guide" hover-class="room-swipe-pressed" bindtap="openHelp">
+        <text>第一次玩？看入门指南</text><view class="home-entry-arrow" aria-hidden="true" />
+      </button>
+    </view>
     <view wx:elif="{{memberRooms.length && !visibleMemberRooms.length && !(showHistorySection && historyRooms.length)}}" class="room-empty"><text>没有符合条件的牌桌</text><button hover-class="none" class="history-toggle" bindtap="filterRooms" data-filter="all">查看全部</button></view>
     <view wx:if="{{memberRooms.length && (loading || reconnecting || !network || needsLogin)}}" class="home-room-sync-note">牌桌信息将在连接恢复后自动更新</view>
     </view>
