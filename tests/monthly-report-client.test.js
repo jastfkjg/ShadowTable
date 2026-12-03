@@ -13,28 +13,39 @@ function page(file, api, wx = {}, renderer, pages = []) {
     require: name => name === "../../api" ? api : name === "../../share-image" && renderer ? { renderImage: renderer } : realRequire(name) });
   return { ...definition, data: structuredClone(definition.data), setData(patch) { Object.assign(this.data, patch); } };
 }
-test("首页完整长图与分享页复用同一文件，版本变化时先替换首页", async () => {
-  const response = monthlyFixture(), links = [], rendered = [];
+test("首页原生卡片按需加载，分享时生成长图并由分享页复用，版本变化时重新生成", async () => {
+  const response = monthlyFixture(), links = [], rendered = [], saved = [];
   response.mainBoards[0].rows.push({ ...response.mainBoards[0].rows[2], publicId: "tie-3", tied: true });
-  const api = { login: async () => {}, request: async () => response };
-  const wx = { navigateTo(options) { links.push(options.url); options.complete(); } };
+  const api = { login: async () => {}, request: async () => response, assetUrl: src => src };
+  const wx = {
+    navigateTo(options) { links.push(options.url); options.complete(); },
+    saveImageToPhotosAlbum(options) { saved.push(options.filePath); options.success?.(); options.complete?.(); },
+    showToast() {},
+  };
   const home = page("pages/monthly/monthly.js", api, wx, async (_, card) => { rendered.push(card); return "wxfile://report-" + rendered.length; });
   home.onLoad({ month: response.month });
-  await home.onShow(); await home.onReady();
-  assert.equal(home.data.imagePath, "wxfile://report-1");
-  assert.equal(rendered[0].sections[0].rows.length, 4);
-  assert.ok(home.data.targets.some(t => t.publicId === "tie-3"));
-  assert.ok(home.data.targets.every(t => t.width > 0 && t.y + t.height <= 100));
+  await home.onShow(); home.onReady();
+  assert.equal(rendered.length, 0);
+  assert.equal(home.data.view.canShare, true);
+  assert.equal(home.data.view.pointsBoard.usePodium, true);
+  assert.equal(home.data.view.pointsBoard.slots[2].lane.members.length, 2);
+  assert.equal(home.data.monthNav.canPrev, true);
+  assert.equal(home.data.monthNav.canNext, true);
   const forbidden = () => { throw Error("首页生成的文件应直接沿用"); };
   const share = page("pages/share/share.js", { login: forbidden }, {}, forbidden, [home, {}]);
   await home.share(); assert.equal(links[0], "/pages/share/share?kind=monthly&month=" + response.month);
+  assert.equal(rendered.length, 1);
+  assert.equal(rendered[0].sections[0].rows.length, 4);
   await share.onLoad({ kind: "monthly", month: response.month }); await share.onReady();
-  assert.equal(share.data.imagePath, home.data.imagePath); assert.equal(rendered.length, 1);
+  assert.equal(share.data.imagePath, "wxfile://report-1"); assert.equal(rendered.length, 1);
+  await home.savePoster();
+  assert.deepEqual(saved, ["wxfile://report-1"]); assert.equal(rendered.length, 1);
   response.version++; response.mainBoards[0].rows.pop();
   await home.share();
   assert.equal(home.takeSharePoster(response.month).path, "wxfile://report-2");
-  assert.equal(home.data.imagePath, "wxfile://report-2"); assert.ok(!home.data.targets.some(t => t.publicId === "tie-3"));
-  home.openRules(); assert.equal(home.data.rulesExpanded, true); home.onHide(); assert.equal(home.data.rulesExpanded, false);
+  assert.equal(home.data.view.pointsBoard.slots[2].lane.members.length, 1);
+  home.openRules(); assert.equal(home.data.rulesExpanded, true);
+  home.onHide(); assert.equal(home.data.rulesExpanded, false);
   home.onUnload(); share.onUnload();
 });
 test("并列摘要打开该月完整名单，三人直接展示，四人收起，切月清除名单", async () => {
@@ -46,49 +57,53 @@ test("并列摘要打开该月完整名单，三人直接展示，四人收起�
   const api = { login: async () => {}, request: async () => response, assetUrl: src => "https://test.invalid" + src };
   const home = page("pages/monthly/monthly.js", api, {}, async () => "wxfile://ties");
   home.onLoad({ month: response.month }); home.onReady(); await home.onShow();
-  const target = home.data.targets.find(t => t.boardId === "merlin_evade");
-  assert.equal(target.rank, 3);
-  const tap = { currentTarget: { dataset: { board: target.boardId, rank: target.rank } } };
-  home.openMonthlyTarget(tap);
+  const honor = home.data.view.honorChapters.flatMap(c => c.boards).find(b => b.id === "merlin_evade");
+  assert.equal(honor.lanes[2].folded, true);
+  assert.equal(honor.lanes[2].foldedLabel, "4 人并列第三");
+  assert.equal(honor.lanes[2].previewMembers.length, 3);
+  const tap = { currentTarget: { dataset: { board: "merlin_evade", rank: 3 } } };
+  home.openMonthlyRoster(tap);
   assert.equal(home.data.roster.title, board.title);
   assert.equal(home.data.roster.place, "并列第三");
   assert.equal(home.data.roster.members.length, 4);
   assert.equal(home.data.roster.members[3].avatar, api.assetUrl(avatar));
-  assert.doesNotMatch(home.data.description, /并列玩家3/);
-  assert.ok(!home.data.targets.some(t => t.publicId === "group-3"));
+  assert.equal(home.data.roster.members[0].initial, "并");
   response.month = "2026-08"; response.version++; board.rows.pop();
   await home.load(response.month);
   assert.equal(home.data.roster, null);
-  assert.ok(home.data.targets.some(t => t.publicId === "group-2"));
-  assert.ok(!home.data.targets.some(t => t.boardId === "merlin_evade"));
-  home.openMonthlyTarget(tap); assert.equal(home.data.roster, null);
+  const nextHonor = home.data.view.honorChapters.flatMap(c => c.boards).find(b => b.id === "merlin_evade");
+  assert.equal(nextHonor.lanes[2].folded, false);
+  assert.equal(nextHonor.lanes[2].members.length, 3);
+  home.openMonthlyRoster(tap); assert.equal(home.data.roster, null);
   home.onUnload();
 });
-test("月份切换、后台旧响应和网络失败均无法导出过期图片", async () => {
+test("月份切换、后台旧响应和网络失败均无法显示过期数据或导出过期图片", async () => {
   const pending = [], response = monthlyFixture();
-  const api = { login: async () => {}, request: () => new Promise((resolve, reject) => pending.push({ resolve, reject })) };
+  const api = { login: async () => {}, request: () => new Promise((resolve, reject) => pending.push({ resolve, reject })), assetUrl: src => src };
   const p = page("pages/monthly/monthly.js", api, {}, async (_, card) => "wxfile://" + card.month);
   p.onLoad({month:response.month}); p.onReady();
   const a=p.onShow(); await tick(); const b=p.load("2026-08"); await tick();
   pending[1].resolve({...response,month:"2026-08"}); await b;
   pending[0].resolve(response); await a;
-  assert.equal(p.data.imagePath,"wxfile://2026.08");
+  assert.equal(p.data.view.month,"2026-08");
   const check=p.share(); await tick(); pending[2].reject(new Error("网络超时")); await check;
-  assert.equal(p.data.imagePath,"wxfile://2026.08"); assert.equal(p.takeSharePoster("2026-08"),null);
-  const hidden=p.load(response.month); await tick(); assert.equal(p.data.imagePath,""); p.onHide(); pending[3].resolve(response); await hidden;
+  assert.equal(p.data.view.month,"2026-08"); assert.equal(p.takeSharePoster("2026-08"),null);
+  const hidden=p.load(response.month); await tick(); assert.equal(p.data.view,null); p.onHide(); pending[3].resolve(response); await hidden;
   assert.equal(p.data.report,null);
-  const retry=p.onShow(); await tick(); pending[4].resolve(response); await retry; assert.equal(p.data.imagePath,"wxfile://2026.09");
+  const retry=p.onShow(); await tick(); pending[4].resolve(response); await retry; assert.equal(p.data.view.month,"2026-09");
   p.onUnload();
 });
-test("同时生成两个月份时串行使用原生画布并丢弃先前月份的文件", async () => {
+test("同时生成海报并切月时串行使用原生画布并丢弃先前月份的文件", async () => {
   const response=monthlyFixture(), jobs=[];
-  const p=page("pages/monthly/monthly.js",{ login:async()=>{}, request:async url=>({...response,month:url.split("=").pop()}) },{},
+  const p=page("pages/monthly/monthly.js",{ login:async()=>{}, request:async url=>({...response,month:url.split("=").pop()}), assetUrl:src=>src },{},
     (_,card)=>new Promise(resolve=>jobs.push({month:card.month,resolve})));
   p.onLoad({month:response.month}); p.onReady();
-  const first=p.onShow(); await tick(); const second=p.load("2026-08"); await tick();
-  assert.equal(jobs.length,1); jobs[0].resolve("wxfile://old"); await first; await tick();
-  assert.equal(jobs[1].month,"2026.08"); assert.equal(p.data.imagePath,"");
-  jobs[1].resolve("wxfile://new"); await second; assert.equal(p.data.imagePath,"wxfile://new");
+  await p.onShow();
+  const first=p.ensurePoster(response.month); await tick();
+  const second=p.ensurePoster("2026-08"); await tick();
+  assert.equal(jobs.length,1); jobs[0].resolve("wxfile://old"); assert.equal(await first, null); await tick();
+  assert.equal(jobs[1].month,"2026.08");
+  jobs[1].resolve("wxfile://new"); assert.equal((await second).path,"wxfile://new");
   p.onUnload();
 });
 test("月报分享页只读取月报，所有榜单生成一张长图，预览保存发送使用同一张图", async () => {
@@ -146,7 +161,7 @@ test("空榜单从月报摘要、完整榜单和分享图同时隐藏，零分�
   const empty = presentation.presentReport(response);
   assert.equal(empty.hasDetails, false); assert.equal(empty.featured.length, 0);
   const [card] = renderer.cards(response);
-  assert.equal(card.sections.length, 0); assert.deepEqual(card.overview, { games: 96, players: 34 });
+  assert.equal(card.sections.length, 0); assert.deepEqual(card.overview, { games: 96, players: 34, activeDays: 18 });
   response.overview.games = 0;
   assert.throws(() => renderer.cards(response), /没有有效对局/);
 });

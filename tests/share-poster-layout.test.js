@@ -53,9 +53,10 @@ test("大并列保留名单入口，只下载可见头像，展开后后续名�
   const sections = monthly.layout(card).sections, {box} = sections.find(s => s.section.id === board.metric);
   assert.ok(box.compact); assert.equal(box.lanes[0].x, box.lanes[1].x);
   assert.ok(box.lanes[1].top >= box.lanes[0].height && box.lanes[2].top >= box.lanes[1].top + box.lanes[1].height);
-  const [overall, games, good, evil] = sections.filter(s => s.box.compact);
-  assert.equal(overall.top, games.top); assert.ok(games.x > overall.x && good.top > overall.top);
-  assert.equal(good.top, evil.top); assert.ok(good.x + good.box.width < evil.x);
+  const [overall, games, good, evil] = sections.filter(s => s.section.type === "board" && s.section.id !== "points");
+  assert.ok(!overall.box.compact && !games.box.compact);
+  assert.ok(overall.top < games.top && games.top < good.top && good.top < evil.top);
+  assert.equal(overall.box.width, games.box.width);
   assert.ok(!monthly.imagePaths(card).includes(secretAvatar));
   assert.equal(monthly.rosterFor(report, board.metric, 3).members.length, 14);
   const targets = monthly.playerTargets(card, report).filter(t => t.key.startsWith(board.metric + "/"));
@@ -71,7 +72,7 @@ test("大并列保留名单入口，只下载可见头像，展开后后续名�
   assert.ok(other[2].y > other[1].y + other[1].height);
   assert.ok(monthly.imagePaths(card).includes(secretAvatar));
 });
-test("跨章节连续配对且分别标注章节，长标题不影响首行数据对齐，最后奇数项分列名次", () => {
+test("同章节内双列配对不跨章节，章节标题不重复，长标题不影响首行对齐，最后奇数项占满整行", () => {
   const [card] = monthly.cards(monthlyFixture());
   const sample = card.sections.find(s => s.type === "honor");
   const groups = ["玩家票选", "角色与牌桌高光", "趣味荣誉", "娱乐榜"];
@@ -80,23 +81,19 @@ test("跨章节连续配对且分别标注章节，长标题不影响首行数�
   })));
   const { sections } = monthly.layout(card);
   assert.deepEqual(sections.map(s => s.chapter).filter(Boolean), groups);
-  for (let i = 0; i < sections.length; i += 2) {
-    const [left, right] = sections.slice(i, i + 2);
-    assert.ok(right.rightPanel && !left.rightPanel);
+  for (let i = 0; i < sections.length; i += 3) {
+    const [left, right, odd] = sections.slice(i, i + 3);
+    assert.ok(right.rightPanel && !left.rightPanel && !odd.rightPanel);
     assert.equal(left.top, right.top); assert.ok(left.x + left.box.width < right.x);
     assert.equal(left.box.heading, right.box.heading);
-    if (left.section.groupTitle !== right.section.groupTitle) {
-      assert.equal(left.caption, left.section.groupTitle); assert.equal(right.caption, right.section.groupTitle);
-    }
+    assert.equal(left.section.groupTitle, right.section.groupTitle);
+    assert.ok(odd.box.wide && odd.box.divider);
+    assert.ok(odd.box.lanes[0].x < odd.box.lanes.at(-1).x);
+    assert.deepEqual(odd.box.lanes.map(l => l.rank), [1, 2, 3]);
   }
-  card.sections.pop();
-  const last = monthly.layout(card).sections.at(-1);
-  assert.ok(last.box.divider);
-  assert.ok(last.box.lanes[0].x < last.box.lanes.at(-1).x);
-  assert.deepEqual(last.box.lanes.map(l => l.rank), [1, 2, 3]);
 });
 
-test("称号徽章紧接标题末行，胜率榜使用对应胜率徽章，未知称号留空", () => {
+test("称号徽章绘制在卡片标题区，胜率榜使用对应胜率徽章，未知称号留空", () => {
   const [card] = monthly.cards(monthlyFixture());
   const honor = card.sections.find(s => s.id === "merlin_evade");
   honor.title = "梅林".repeat(19);
@@ -116,9 +113,8 @@ test("称号徽章紧接标题末行，胜率榜使用对应胜率徽章，未�
   monthly.drawCard(ctx, card, art);
   assert.deepEqual(draws.map(d => d.path), sections.map(s => s.box.badge).filter(Boolean));
   const [left, badgeTop, width, height] = draws.find(d => d.path === box.badge).bounds;
-  const titleEnd = x + canvas.width(box.title.at(-1), box.titleSize);
-  assert.ok(left > titleEnd && left - titleEnd < 10);
-  assert.ok(badgeTop > top + 27 && left + width < x + box.width && width === height && width < 30);
+  assert.ok(left >= x && left + width <= x + box.width);
+  assert.ok(badgeTop >= top && badgeTop + height <= top + box.heading && width === height && width >= 24);
 });
 
 test("唯一称号只有一个名次时称号在左、成员在右，三人共享一份成绩", () => {
@@ -127,8 +123,7 @@ test("唯一称号只有一个名次时称号在左、成员在右，三人共�
   const [card] = monthly.cards(response), section = card.sections.find(s => s.id === board.metric);
   card.sections = [section];
   const box = monthly.layout(card).sections[0].box, group = box.lanes[0], text = trace(card);
-  assert.ok(group.x > box.width && box.divider);
-  assert.equal(text.filter(t => t.value === "并列第一").length, 1);
+  assert.ok(box.sideBySide && box.divider && group.x > box.dividerX - 14);
   assert.equal(text.filter(t => t.value === "各").length, 1);
   assert.deepEqual(group.tiles.map(t => t.row.name), board.rows.map(r => r.nickname));
 });
@@ -165,7 +160,7 @@ test("中央领奖台与可点击头像一一对应，并列第三名保留各�
   const [first, second, third] = box.lanes;
   assert.ok(box.podium && second.x < first.x && first.x < third.x);
   assert.ok(first.plinthTop < second.plinthTop && second.plinthTop < third.plinthTop);
-  assert.equal(first.x + first.width / 2, box.width / 2);
+  assert.equal(first.x + first.width / 2, box.contentWidth / 2);
   assert.deepEqual(third.tiles.map(t => t.sampleLines.join("")), ["6 场计分局", "4 场计分局"]);
   const targets = monthly.playerTargets(card, report).filter(t => t.key.startsWith("points/"));
   assert.deepEqual(targets.map(t => t.publicId), report.mainBoards[0].rows.map(r => r.publicId));

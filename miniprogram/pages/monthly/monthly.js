@@ -4,10 +4,30 @@ const monthlyCard = require("../../monthly-report-card");
 const { renderImage } = require("../../share-image");
 const { initialPlayerCardData, playerCardMethods } = require("../../player-card");
 const { backToMe } = require("../../profile");
+const { monthControls, presentMonthlyView } = require("./presentation");
 
 Page({
-  data: { ...initialPlayerCardData, month: "", maxMonth: monthly.monthAt(), minMonth: "2000-01", report: null,
-    imagePath: "", targets: [], description: "", loading: true, error: "", shareOpening: false, rulesExpanded: false, roster: null, navTop: 64 },
+  data: {
+    ...initialPlayerCardData,
+    month: "",
+    maxMonth: monthly.monthAt(),
+    minMonth: "2000-01",
+    monthNav: monthControls(monthly.monthAt(), "2000-01", monthly.monthAt()),
+    report: null,
+    view: null,
+    avatarErrors: {},
+    loading: true,
+    error: "",
+    shareOpening: false,
+    saving: false,
+    actionError: "",
+    albumDenied: false,
+    rulesExpanded: false,
+    pendingExpanded: false,
+    appearancesExpanded: false,
+    roster: null,
+    navTop: 64,
+  },
   ...playerCardMethods(api),
   onLoad(options = {}) {
     this.alive = true;
@@ -16,112 +36,200 @@ Page({
     const info = wx.getWindowInfo?.() || wx.getSystemInfoSync?.() || {}, status = info.statusBarHeight || 20, menu = wx.getMenuButtonBoundingClientRect?.();
     const gap = menu && menu.top > status ? menu.top - status : 6;
     const month = /^20\d{2}-(0[1-9]|1[0-2])$/.test(options.month || "") ? options.month : monthly.monthAt();
-    this.setData({ month, navTop: status + (menu?.height ? menu.height + gap * 2 : 44) });
+    this.setData({
+      month,
+      monthNav: monthControls(month, this.data.minMonth, this.data.maxMonth),
+      navTop: status + (menu?.height ? menu.height + gap * 2 : 44),
+    });
   },
-  onReady() {
-    this.canvasReady = true;
-    if (this.pendingPoster) return this.paint(this.pendingPoster);
-  },
+  onReady() { this.canvasReady = true; },
   onShow() { this.foreground = true; return this.collectionReturn ? this.restoreCollectionCard() : this.load(); },
-  onHide() { this.foreground = false; this.closePlayerCard(); this.closeRules(); this.closeRoster(); },
-  onUnload() { this.alive = false; ++this.sequence; this.poster = this.pendingPoster = this.sharePoster = null; this.closePlayerCard(); },
+  onHide() {
+    this.foreground = false;
+    this.closePlayerCard();
+    this.closeRules();
+    this.closePending();
+    this.closeRoster();
+  },
+  onUnload() {
+    this.alive = false;
+    ++this.sequence;
+    this.poster = this.sharePoster = this.posterReport = this.players = null;
+    this.closePlayerCard();
+  },
   async onPullDownRefresh() { try { await this.load(); } finally { wx.stopPullDownRefresh(); } },
   current(sequence) { return this.alive && this.foreground && sequence === this.sequence; },
-  clearPoster() {
-    this.poster = this.pendingPoster = this.sharePoster = null;
-    this.players = this.posterReport = null;
-    this.setData({ imagePath: "", description: "", targets: [], roster: null });
+  clearState() {
+    this.poster = this.sharePoster = this.posterReport = this.players = null;
+    this.setData({ report: null, view: null, avatarErrors: {}, roster: null, pendingExpanded: false });
   },
-  async load(month = this.data.month, forShare = false) {
+  async load(month = this.data.month) {
     const sequence = ++this.sequence;
     this.closePlayerCard();
-    if (this.data.report?.month !== month) { this.clearPoster(); this.setData({ report: null }); }
-    this.setData({ month, loading: true, error: "", rulesExpanded: false, roster: null });
+    const switching = this.data.report?.month !== month;
+    if (switching) this.clearState();
+    this.setData({
+      month,
+      monthNav: monthControls(month, this.data.minMonth, this.data.maxMonth),
+      loading: true,
+      error: "",
+      actionError: "",
+      albumDenied: false,
+      rulesExpanded: false,
+      pendingExpanded: false,
+      roster: null,
+    });
     try {
       await api.login();
       const response = await api.request("/api/monthly-report?month=" + encodeURIComponent(month));
-      if (!this.current(sequence)) return;
+      if (!this.current(sequence)) return null;
       const report = monthly.presentReport(response, api.assetUrl);
+      const view = presentMonthlyView(report, api.assetUrl);
+      const minMonth = report.firstMonth < month ? report.firstMonth : month;
+      const maxMonth = report.currentMonth;
       const { monthLabel, canShare, rules, pendingTitles, pendingAppearances } = report;
-      this.setData({ report: { month, monthLabel, canShare, rules, pendingTitles, pendingAppearances }, maxMonth: report.currentMonth,
-        minMonth: report.firstMonth < month ? report.firstMonth : month });
-      if (!canShare) { this.clearPoster(); this.setData({ loading: false }); return; }
-      if (this.poster?.version === response.version && this.poster?.month === month &&
-          (forShare || this.poster.card.asOf === report.asOfLabel)) {
-        this.setData({ loading: false }); return this.poster;
-      }
-      this.clearPoster();
-      const card = monthlyCard.cardFromReport(report);
       this.posterReport = report;
       this.players = new Map(report.groups.flatMap(group => group.boards.flatMap(board => board.rows.map(row => [row.publicId, row]))));
-      this.pendingPoster = { card, targets:monthlyCard.playerTargets(card, report), month, version: response.version, sequence };
-      if (this.canvasReady) return await this.paint(this.pendingPoster);
-    } catch (error) {
-      if (!this.current(sequence)) return;
-      if (error.status && error.status < 500 && error.status !== 429) {
-        this.clearPoster(); this.setData({ report: null });
+      if (this.poster && (this.poster.month !== month || this.poster.version !== response.version || !canShare)) {
+        this.poster = null;
       }
-      this.setData({ loading: false, error: error.status === 404 ? "当前服务尚未开放月度战报，请更新服务端后重试。" : error.message });
+      this.setData({
+        report: { month, monthLabel, canShare, rules, pendingTitles, pendingAppearances },
+        view,
+        minMonth,
+        maxMonth,
+        monthNav: monthControls(month, minMonth, maxMonth),
+        loading: false,
+      });
+      return { report, version: response.version, sequence };
+    } catch (error) {
+      if (!this.current(sequence)) return null;
+      if (error.status && error.status < 500 && error.status !== 429) this.clearState();
+      this.setData({
+        loading: false,
+        error: error.status === 404 ? "当前服务尚未开放月度战报，请更新服务端后重试。" : error.message,
+      });
+      return null;
     }
   },
-  paint(poster) {
-    this.pendingPoster = null;
-    // A month change can start while WeChat is exporting the previous canvas.
+  async ensurePoster(month = this.data.month) {
+    const loaded = await this.load(month);
+    if (!loaded || !loaded.report.canShare || !this.current(loaded.sequence)) return null;
+    if (this.poster && this.poster.month === month && this.poster.version === loaded.version) return this.poster;
+    const card = monthlyCard.cardFromReport(loaded.report);
+    const { version, sequence } = loaded;
     this.renderQueue = (this.renderQueue || Promise.resolve()).then(async () => {
-      if (!this.current(poster.sequence)) return;
+      if (!this.current(sequence)) return null;
       try {
-        const path = await renderImage(this, poster.card);
-        if (!path || !this.current(poster.sequence)) return;
-        this.poster = { card:poster.card, month:poster.month, version:poster.version, path };
-        this.setData({ loading: false, imagePath: path, targets: poster.targets,
-          description: monthlyCard.describe(poster.card) });
+        const path = await renderImage(this, card);
+        if (!path || !this.current(sequence)) return null;
+        this.poster = { card, month, version, path };
         return this.poster;
       } catch (error) {
-        if (this.current(poster.sequence)) this.setData({ error: error.message, loading: false });
+        if (this.current(sequence)) this.setData({ actionError: error.message || "图片生成失败，请重试。" });
+        return null;
       }
     });
     return this.renderQueue;
   },
-  chooseMonth(e) {
-    if (e.detail.value !== this.data.month) {
-      wx.pageScrollTo?.({ scrollTop: 0, duration: 0 });
-      return this.load(e.detail.value);
+  stepToMonth(target) {
+    if (!target || target === this.data.month || this.data.loading) return;
+    wx.pageScrollTo?.({ scrollTop: 0, duration: 0 });
+    return this.load(target);
+  },
+  prevMonth() { if (this.data.monthNav.canPrev) return this.stepToMonth(this.data.monthNav.prevMonth); },
+  nextMonth() { if (this.data.monthNav.canNext) return this.stepToMonth(this.data.monthNav.nextMonth); },
+  chooseMonth(e) { return this.stepToMonth(e.detail.value); },
+  retry() { return this.load(); },
+  openRules() { if (this.data.report) this.setData({ rulesExpanded: true, pendingExpanded: false }); },
+  closeRules() { if (this.data.rulesExpanded) this.setData({ rulesExpanded: false }); },
+  openPending() {
+    if (this.data.view?.hasPending) {
+      this.setData({
+        pendingExpanded: true,
+        rulesExpanded: false,
+        appearancesExpanded: (this.data.view.pendingAppearanceList?.length || 0) <= 8,
+      });
     }
   },
-  retry() { return this.load(); },
-  imageError(e) {
-    if (e.currentTarget.dataset.path !== this.data.imagePath) return;
-    this.clearPoster();
-    this.setData({ error: "图片暂时无法显示，请重试。" });
+  closePending() { if (this.data.pendingExpanded) this.setData({ pendingExpanded: false, appearancesExpanded: false }); },
+  togglePendingAppearances() { this.setData({ appearancesExpanded: !this.data.appearancesExpanded }); },
+  avatarError(e) {
+    const src = e.currentTarget.dataset.src;
+    if (src && !this.data.avatarErrors[src]) this.setData({ avatarErrors: { ...this.data.avatarErrors, [src]: true } });
   },
-  openRules() { if (this.data.report) this.setData({ rulesExpanded: true }); },
-  closeRules() { this.setData({ rulesExpanded: false }); },
   async share() {
-    if (!this.poster || this.data.loading || this.data.error || this.data.shareOpening) return;
-    this.setData({ shareOpening: true });
-    const poster = await this.load(this.data.month, true);
-    if (!poster || !this.foreground || !this.alive || poster !== this.poster) {
+    if (!this.data.view?.canShare || this.data.loading || this.data.error || this.data.shareOpening || this.data.saving) return;
+    this.setData({ shareOpening: true, actionError: "", albumDenied: false });
+    const poster = this.canvasReady ? await this.ensurePoster(this.data.month) : null;
+    if (this.canvasReady && (!poster || !this.foreground || !this.alive || poster !== this.poster)) {
       if (this.alive) this.setData({ shareOpening: false });
       return;
     }
-    this.sharePoster = poster;
-    wx.navigateTo({ url: "/pages/share/share?kind=monthly&month=" + poster.month,
-      fail: () => { this.sharePoster = null; if (this.alive) wx.showToast({ title: "分享页暂时无法打开，请重试", icon: "none" }); },
-      complete: () => { if (this.alive) this.setData({ shareOpening: false }); } });
+    const targetMonth = poster?.month || this.data.month;
+    this.sharePoster = poster || null;
+    wx.navigateTo({
+      url: "/pages/share/share?kind=monthly&month=" + targetMonth,
+      fail: () => {
+        this.sharePoster = null;
+        if (this.alive) wx.showToast({ title: "分享页暂时无法打开，请重试", icon: "none" });
+      },
+      complete: () => { if (this.alive) this.setData({ shareOpening: false }); },
+    });
+  },
+  async savePoster() {
+    if (!this.data.view?.canShare || this.data.loading || this.data.error || this.data.saving || this.data.shareOpening) return;
+    if (!this.canvasReady) return this.share();
+    this.setData({ saving: true, actionError: "", albumDenied: false });
+    const poster = await this.ensurePoster(this.data.month);
+    if (!poster || !this.foreground || !this.alive || poster !== this.poster) {
+      if (this.alive) this.setData({ saving: false });
+      return;
+    }
+    wx.saveImageToPhotosAlbum({
+      filePath: poster.path,
+      success: () => { if (this.alive) wx.showToast({ title: "已保存到相册", icon: "success" }); },
+      fail: error => {
+        if (!this.alive || /cancel/i.test(error?.errMsg || "")) return;
+        const denied = /auth|denied|authorize/i.test(error?.errMsg || "");
+        this.setData({
+          albumDenied: denied,
+          actionError: denied ? "保存需要相册权限，可前往设置开启。" : "保存失败，请重试。",
+        });
+      },
+      complete: () => { if (this.alive) this.setData({ saving: false }); },
+    });
+  },
+  openAlbumSettings() {
+    wx.openSetting?.({
+      success: result => {
+        if (this.alive && result.authSetting?.["scope.writePhotosAlbum"]) {
+          this.setData({ albumDenied: false, actionError: "权限已开启，请再次点击保存。" });
+        }
+      },
+    });
   },
   takeSharePoster(month) {
     const poster = this.sharePoster;
     this.sharePoster = null;
     return poster?.month === month ? poster : null;
   },
-  openMonthlyTarget(e) {
-    const { id, board, rank } = e.currentTarget.dataset;
-    if (id) return this.openMonthlyPlayer(e);
-    if (!board || !this.poster || this.data.loading || this.data.error || !this.foreground) return;
+  openMonthlyRoster(e) {
+    const { board, rank } = e.currentTarget.dataset;
+    if (!board || !this.posterReport || this.data.loading || this.data.error || !this.foreground) return;
     const roster = monthlyCard.rosterFor(this.posterReport, board, rank);
-    if (roster) this.setData({ roster: { ...roster, members: roster.members.map(row => ({
-      ...row, avatar: row.avatar ? api.assetUrl(row.avatar) : "",
-    })) } });
+    if (roster) {
+      this.setData({
+        roster: {
+          ...roster,
+          members: roster.members.map(row => ({
+            ...row,
+            initial: Array.from(row.name || "友")[0] || "友",
+            avatar: row.avatar ? api.assetUrl(row.avatar) : "",
+          })),
+        },
+      });
+    }
   },
   closeRoster() { if (this.data.roster) this.setData({ roster: null }); },
   rosterAvatarError(e) {
@@ -132,8 +240,11 @@ Page({
     const id = e.currentTarget.dataset.id, row = this.players?.get(id);
     if (!row || this.data.loading || !this.foreground) return;
     this.closeRoster();
-    return this.loadPlayerCard({ scope: "leaderboard", id, name: row.nickname, avatarUrl: row.avatarUrl ? api.assetUrl(row.avatarUrl) : "", initial: row.initial },
-      "/api/leaderboard/players/" + encodeURIComponent(id) + "/stats", () => this.data.report?.month === this.data.month);
+    return this.loadPlayerCard(
+      { scope: "leaderboard", id, name: row.nickname, avatarUrl: row.avatarUrl ? api.assetUrl(row.avatarUrl) : "", initial: row.initial },
+      "/api/leaderboard/players/" + encodeURIComponent(id) + "/stats",
+      () => this.data.report?.month === this.data.month,
+    );
   },
   retryPlayerCard() { if (this.data.playerCard) return this.openMonthlyPlayer({ currentTarget: { dataset: { id: this.data.playerCard.id } } }); },
   blockScroll() {},
