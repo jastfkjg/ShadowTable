@@ -119,6 +119,10 @@ summary:focus-visible {
   color: var(--bg);
   font-weight: 600;
 }
+.companion-skill { width: 100%; min-width: 0; margin: 0; padding: 8px 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.companion-skill button { margin-top: 4px; }
+.companion-skill button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.companion-skill p { margin: 8px 0 0; }
 .honor-vote {
   width: 100%;
 }

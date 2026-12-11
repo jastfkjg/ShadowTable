@@ -20,8 +20,8 @@ const phaseIcons = {
   paladinTurn: "record-shield",
   hunterTurn: "record-swords",
   fairy: "lake-fairy",
-  openingStrike: "record-sword",
-  assassination: "record-sword",
+  openingStrike: "assassination-dagger",
+  assassination: "assassination-dagger",
   reverseStrike: "record-swords",
   offlineFinal: "record-sword",
   tools: "home-clock",
@@ -180,11 +180,27 @@ function voteSkillChoices(action) {
   return action?.voteSkills?.length ? [{ value: "", label: "保留技能" }, ...action.voteSkills] : [];
 }
 
+function voteSkillPanel(action, room) {
+  const choices = voteSkillChoices(action);
+  const skill = choices[1]?.value || "";
+  let voteSkillHint = "";
+  if (skill === "block") voteSkillHint = "两名兰斯本轮的改票技能均失效。";
+  if (skill === "flipRed") voteSkillHint = "将红兰斯本轮的赞成票与反对票互换。";
+  if (skill.startsWith("flip:")) voteSkillHint = `你在 ${room.me.seat} 号，可反转一名邻座的选票。`;
+  const voteSkills = choices.map(option => {
+    if (!option.value.startsWith("flip:")) return option;
+    const seat = Number(option.value.slice(5));
+    const left = room.me.seat === 1 ? room.capacity : room.me.seat - 1;
+    return { ...option, shortLabel: `${seat} 号 · ${seat === left ? "左邻" : "右邻"}` };
+  });
+  return { voteSkills, voteSkillHint };
+}
+
 function presentFairyResult(result) {
   const summary = result.summary || result.information || "";
   const match = summary.match(/^(\d+)号(?: · |查验结果：)(好人|坏人|盗贼阵营)(?:（第\d+轮）)?$/);
   return { ...result, displaySeat: match ? Number(match[1]) : null,
     displayFaction: match ? match[2] : "", factionTone: match ? ({好人:"good",坏人:"evil",盗贼阵营:"third"})[match[2]] : "unknown" };
 }
-return { voteSkillChoices, shortBoardName, phaseIcon, playerActionCard, reusableQuestTeam, dealConfirmation, presentBoardOption, presentRoleGroups, fitBody, presentPrivateIdentity, presentFairyResult, presentVision: identityVision.present, presentIdentityInformation: identityVision.presentIdentity };
+return { voteSkillChoices, voteSkillPanel, shortBoardName, phaseIcon, playerActionCard, reusableQuestTeam, dealConfirmation, presentBoardOption, presentRoleGroups, fitBody, presentPrivateIdentity, presentFairyResult, presentVision: identityVision.present, presentIdentityInformation: identityVision.presentIdentity };
 });

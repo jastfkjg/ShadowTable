@@ -290,6 +290,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     actionLabel: "",
     actionChoices: [],
     voteSkills: [],
+    voteSkillHint: "",
     voteSkillIndex: 0,
     hunterModes: false,
     hunterMode: "",
@@ -489,6 +490,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       actionLabel: "",
       actionChoices: [],
       voteSkills: [],
+      voteSkillHint: "",
       voteSkillIndex: 0,
       hunterModes: false,
       hunterMode: "",
@@ -921,6 +923,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
           actionLabel: "",
           actionChoices: [],
           voteSkills: [],
+          voteSkillHint: "",
           voteSkillIndex: 0,
           hunterModes: false,
           hunterMode: "",
@@ -2410,6 +2413,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       actionLabel: "",
       actionChoices: [],
       voteSkills: [],
+      voteSkillHint: "",
       voteSkillIndex: 0,
       hunterModes: false,
       hunterMode: "",
@@ -2476,7 +2480,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       this.setProcessData({
         actionDialog: true,
         actionLabel: response.action.label,
-        voteSkills: roomSheet.voteSkillChoices(response.action),
+        ...roomSheet.voteSkillPanel(response.action, room),
         voteSkillIndex: 0,
         hunterModes: !!response.action.hunterModes,
         hunterMode: "",
@@ -2909,8 +2913,11 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     );
   },
   selectVoteSkill(event) {
-    const index = Number(event.detail.value);
-    if (this.data.actionDialog && this.data.voteSkills[index]) this.setData({ voteSkillIndex: index });
+    const { room, actionDialog, busy, hasPendingRequest, network, voteSkills } = this.data;
+    const index = Number(event.currentTarget.dataset.index);
+    if (!actionDialog || !this.foreground || busy || hasPendingRequest || !network ||
+        room?.phase !== "teamVote" || room.stage !== this.actionDraftStage || room.me.submitted || !voteSkills[index]) return;
+    this.setProcessData({ voteSkillIndex: index });
   },
   confirmChoice() {
     if (

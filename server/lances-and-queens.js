@@ -6,7 +6,7 @@ const abilities = {
   assassin: "发牌后秘密选择一人刺杀。命中派西维尔会延迟其视野，命中蓝王后会暂时封锁其技能，均在首个任务结算后恢复。",
   redLancelot: "开局认出莫甘娜，上车执行任务时必须出失败。每局一次，组队投票时可反转自己左邻或右邻一人的赞成票或反对票。",
   blueLancelot: "每局一次，组队投票时可反转红兰斯的赞成票或反对票。",
-  blueQueen: "每次组队投票后，可在「我的身份」查看两名兰斯各自是否用技。每局一次，可使本次投票中两名兰斯的技能失效。",
+  blueQueen: "每次组队投票结束后，你可以在「我的身份」查看红兰斯和蓝兰斯各自是否使用了改票技能。每局一次，你可以在投票时封锁两人的改票技能。",
   redQueen: "认识莫甘娜，并在开局得知一名随机蓝方玩家的座号。梅林看不见你。",
 };
 
@@ -26,7 +26,7 @@ function vision(room, role, seats, namedAllies) {
       return `你看见的举手座位：${seats(r => ["morgana", "assassin", "redLancelot", "reverse", "oberon"].includes(r))}号（不区分身份）。`;
     case "percival":
       if (room.queens.openingTarget === null) return "等待开局刺杀完成，再打开「我的身份」查看视野。";
-      if (silenced(room, role)) return "首个任务结算后，可在「我的身份」查看梅林与莫甘娜的座位。";
+      if (silenced(room, role)) return "你在开局被刺中，首个任务结算后才能看到梅林与莫甘娜的座位。";
       return `梅林与莫甘娜位于：${seats(r => ["merlin", "morgana"].includes(r))}号。你无法区分谁是梅林。`;
     case "morgana":
       return `你的坏人同伴：${namedAllies(["assassin", "redLancelot", "redQueen"])}。`;
@@ -41,6 +41,7 @@ function vision(room, role, seats, namedAllies) {
 }
 
 function skillStatus(room, role) {
+  if (role === "percival") return silenced(room, role) ? { title: "视野被封锁" } : null;
   if (!["blueQueen", "redLancelot", "blueLancelot"].includes(role)) return null;
   if (role === "blueQueen" && silenced(room, role)) return { title: "技能被封锁", detail: "首个任务结算后恢复。" };
   return { title: room.queens.used[role] ? "投票技能已使用" : "投票技能尚未使用" };
@@ -63,7 +64,7 @@ function settleVote(room, votes) {
   const { redLancelot, blueLancelot, blueQueen } = skills;
   const number = ++room.queens.voteCount;
   if (!silenced(room, "blueQueen")) {
-    room.queens.reports.push({ id: number, roundLabel: `第 ${number} 次投票`, text: `红兰斯${redLancelot ? "已" : "未"}用技，蓝兰斯${blueLancelot ? "已" : "未"}用技。` });
+    room.queens.reports.push({ id: number, roundLabel: `第 ${number} 次投票`, text: `红兰斯${redLancelot ? "已" : "未"}使用改票技能，蓝兰斯${blueLancelot ? "已" : "未"}使用改票技能。` });
   }
   if (blueQueen) return;
   const targets = [];

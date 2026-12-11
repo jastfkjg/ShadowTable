@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { BOARDS } = require('../server/engine');
-const { shortBoardName, presentBoardOption, presentRoleGroups, fitBody, presentPrivateIdentity, presentFairyResult } = require('../miniprogram/room-sheet-presentation');
+const { shortBoardName, presentBoardOption, presentRoleGroups, fitBody, presentPrivateIdentity, presentFairyResult, voteSkillPanel } = require('../miniprogram/room-sheet-presentation');
 
 test('板子简称保留玩法差异和未知名称，人数后缀不重复占用导航空间', () => {
   for (const [name,expected] of [['阿瓦隆 · 经典基础','经典基础'],['阿瓦隆 · 十二骑士（10人）','十二骑士'],['阿瓦隆 · 11人逆仆','11人逆仆'],['其他游戏 · 特别玩法','其他游戏 · 特别玩法'],['旧版10人配置（请更换板子）','旧版10人配置（请更换板子）'],['','']])
@@ -57,4 +57,13 @@ test('查验结果只装饰确定的座位与阵营，未知格式保留原文�
   }
   const future=presentFairyResult({information:'未知扩展结果，7号拥有特殊状态。'});
   assert.equal(future.displaySeat,null);assert.equal(future.displayFaction,'');assert.equal(future.information,'未知扩展结果，7号拥有特殊状态。');
+});
+
+test('红兰斯在首尾座位仍可按正确方向点选邻座，提交保留服务端目标值', () => {
+  for (const [seat, left, right] of [[1, 10, 2], [10, 9, 1]]) {
+    const voteSkills = [left, right].map(n => ({ value: 'flip:' + n, label: '反转 ' + n + ' 号的票' }));
+    const panel = voteSkillPanel({ voteSkills }, { capacity: 10, me: { seat } });
+    assert.deepEqual(panel.voteSkills.slice(1).map(o => o.shortLabel), [left + ' 号 · 左邻', right + ' 号 · 右邻']);
+    assert.deepEqual(panel.voteSkills.map(o => o.value), ['', 'flip:' + left, 'flip:' + right]);
+  }
 });

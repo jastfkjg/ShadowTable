@@ -2691,7 +2691,12 @@ test("王后板的投票技能和投票情报仅在对应的私密面板展示",
     actionChoices: [{ value: "approve", label: "赞成" }, { value: "reject", label: "反对" }],
     voteSkills: [{ value: "", label: "保留技能" }, { value: "block", label: "封锁双兰斯" }] };
   const ballot = render(data);
-  assert.ok(nodes(ballot).find(n => n.attr?.bindchange === "selectVoteSkill"));
+  const skills = nodes(ballot).filter(n => n.attr?.bindtap === "selectVoteSkill");
+  assert.deepEqual(skills.map(n => n.attr.ariaPressed), [false, true]);
+  assert.equal(byHandler(ballot, "confirmChoice").attr.disabled, true);
+  const chosen = render({ ...data, draftChoice: "approve", draftLabel: "赞成" });
+  assert.match(JSON.stringify(chosen), /已选：赞成 · 封锁双兰斯，确认提交后不可更改/);
+  assert.ok(!nodes(render({ ...data, voteSkills: [] })).some(n => n.attr?.bindtap === "selectVoteSkill"));
   assert.match(JSON.stringify(ballot), /封锁双兰斯/);
   assert.doesNotMatch(JSON.stringify(render({ ...data, actionDialog: false })), /封锁双兰斯/);
   const secret = { role: "蓝王后", skillHistory: [{ id: 1, roundLabel: "第 1 次投票", text: "红兰斯已用技，蓝兰斯未用技。" }] };
