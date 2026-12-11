@@ -17,7 +17,7 @@ const configurations = BOARDS.filter((b) => b.available).flatMap((board) =>
 );
 
 test("全部已开放配置正文具有当前任务表、初始视野与湖仙规则，没有重复段落", () => {
-  assert.equal(configurations.length, 18);
+  assert.equal(configurations.length, 20);
   for (const { board, capacity } of configurations) {
     const key = `${board.id}/${capacity}`;
     const detail = details[board.id].byCapacity[capacity];

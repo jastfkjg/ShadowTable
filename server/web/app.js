@@ -5797,7 +5797,7 @@ function roomListItems(rooms) {
       const detail = boardDetailPresentation.presentBoard({
         ...(board || { name: room.boardName }),
         roleConfiguration: room ? room.roleConfiguration : state.boardRoleConfiguration,
-      }, room ? room.capacity : state.capacity);
+      }, room ? room.capacity : state.capacity, room?.archivedBoardRules);
       setState({
         showBoardDetails: true,
         expandedBoardRoles: {},

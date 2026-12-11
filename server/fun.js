@@ -180,8 +180,8 @@ function init(room) {
     terminal: null,
   };
 }
-function settlementOptions(board) {
-  if (modeFor(board) === "other" && board !== "classic-11") return [];
+function settlementOptions(board, capacity) {
+  if (modeFor(board) === "other" && board !== "classic-11" && !(board === "queens" && capacity === 11)) return [];
   return [
     {
       id: "assassination",

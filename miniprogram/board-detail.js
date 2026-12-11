@@ -102,15 +102,16 @@
       },
     ];
   }
-  function presentBoard(board = {}, capacity) {
+  function presentBoard(board = {}, capacity, archived = false) {
     capacity =
       Number(capacity) || Number(board.capacity) || board.counts?.[0] || 0;
-    const name = board.namesByCapacity?.[capacity] || board.name || "板子详情";
+    const archive = board.detail?.archivedByCapacity?.[capacity];
+    const detail = (archived && archive) || board.detail?.byCapacity?.[capacity] || archive || board.detail;
+    const name = detail?.name || board.namesByCapacity?.[capacity] || board.name || "板子详情";
     const title = name
       .replace(/^阿瓦隆\s*[·/]\s*/, "")
       .replace(/[（(]\d+人[）)]$/, "")
       .trim();
-    const detail = board.detail?.byCapacity?.[capacity] || board.detail?.archivedByCapacity?.[capacity] || board.detail;
     const source = detail?.sections || [];
     const groups = [],
       roles = [],

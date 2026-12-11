@@ -65,7 +65,7 @@ function usesReverseRules(game) {
   return game.scorePolicy?.reverseBoards?.[game.board]?.includes(game.capacity) === true;
 }
 function isReverseBoard(game) {
-  return game.board === "classic" && game.capacity === 9 || game.board === "classic-11" && game.capacity === 11;
+  return game.board === "classic" && game.capacity === 9 || ["classic-11", "queens"].includes(game.board) && game.capacity === 11;
 }
 function reverseSettlementError(game, reason, correction = false) {
   if (!usesReverseRules(game)) return null;
