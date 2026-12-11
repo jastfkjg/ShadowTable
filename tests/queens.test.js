@@ -39,12 +39,13 @@ function quest(room, participants, threshold) {
 }
 
 test("旧版12人王后房保留7蓝5红，指定角色的开局视野在转换后仍然准确", () => {
-  assert.deepEqual(BOARDS.find(b => b.id === "queens").counts, [10]);
-  assert.throws(() => newRoom("123456", "p", "甲", "queens", 11), /人数/);
+  assert.deepEqual(BOARDS.find(b => b.id === "queens").counts, [10, 11, 12]);
   const room = setup();
   assert.deepEqual(Object.values(room.roles).sort(), ["merlin","percival","blueLancelot","blueQueen","servant","servant","servant","redQueen","morgana","assassin","oberon","redLancelot"].sort());
   const view = publicView(room, room.host);
   assert.deepEqual(view.roleConfiguration.map(g => g.count), [7,5]);
+  assert.equal(view.boardName, "阿瓦隆 · 红蓝王后");
+  assert.equal(view.archivedBoardRules, true);
   assert.ok(view.supportsConversion && view.flexible);
   assert.equal(room.lancelot.conversions.filter(Boolean).length, 2);
   assert.equal(room.lancelot.conversions.length, 7);
@@ -63,6 +64,23 @@ test("旧版12人王后房保留7蓝5红，指定角色的开局视野在转换�
   check();
   convert(room);
   check();
+});
+
+test("新建与切换到十二人局均使用投票规则，旧房详情仍展示王后夜晚", () => {
+  const board = { ...BOARDS.find(b => b.id === "queens"), detail: require("../server/board-info").queens };
+  const { presentBoard } = require("../miniprogram/board-detail");
+  const legacy = setup();
+  const archived = presentBoard(board, 12, publicView(legacy, legacy.host).archivedBoardRules);
+  assert.equal(archived.title, "红蓝王后");
+  assert.ok(archived.roles.some(r => r.type.includes("查验")));
+  const room = newRoom("123456", "p1", "房主", "queens", 10);
+  run(room, "configure", { board: "queens", capacity: 12 });
+  for (let seat = 2; seat <= 12; seat++) enter(room, "p" + seat, "玩家" + seat);
+  start(room);
+  assert.equal(room.phase, "openingStrike");
+  const current = presentBoard(board, 12, publicView(room, room.host).archivedBoardRules);
+  assert.equal(current.title, "兰斯与王后");
+  assert.ok(current.roles.some(r => r.type === "邻座反转"));
 });
 
 test("仅真实转换与成功任务触发全员夜晚，提前收齐、王后跳过和次数用完均不改变公开流程", () => {

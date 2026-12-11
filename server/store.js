@@ -474,7 +474,7 @@ class Store {
     if (!match.funFacts || match.excludedReason === "对局终止") throw new RuleError("本局无法更正趣味记录");
     if (match.scorePolicy && !match.scoreEligibilityReason) return this.correctMatch(id,{...input,scoreReason:input.funReason,scoreTarget:input.funTarget});
     if (!Number.isSafeInteger(input.revision) || input.revision !== (match.scoreRevision || 0)) throw new RuleError("对局已更新，请重新加载",409);
-    const option = fun.settlementOptions(match.board).find(item=>item.id===input.funReason);
+    const option = fun.settlementOptions(match.board, match.capacity).find(item=>item.id===input.funReason);
     if (!option) throw new RuleError("趣味结束原因无效");
     const players = this.matchParticipants(match);
     if (!players.length || players.some(p=>!p.roleId || p.faction==='unknown')) throw new RuleError("身份信息不完整，不能更正");

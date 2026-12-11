@@ -1703,7 +1703,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
         encodeURIComponent(room ? room.board : this.data.boardId) +
         "&capacity=" +
         (room ? room.capacity : this.data.capacity) +
-        "&from=" + (room ? "room" : "create"),
+        "&from=" + (room ? "room" : "create") + (room?.archivedBoardRules ? "&archived=1" : ""),
     });
   },
   closeRoomRules() {

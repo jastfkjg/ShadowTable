@@ -27,6 +27,7 @@ Page({
     this.boardId = query.board || "";
     this.capacity = Number(query.capacity) || 0;
     this.requestedCapacity = query.capacity;
+    this.archived = query.archived === "1";
     this.fromRoom = query.from === "room";
     this.setData({ singlePage: isSinglePage() });
     wx.hideShareMenu?.({ menus: ["shareAppMessage", "shareTimeline"] });
@@ -50,11 +51,12 @@ Page({
       if (!this.alive) return;
       const source = (boards || []).find((board) => board.id === this.boardId);
       if (!source) throw new Error("未找到该板子");
-      const archived = !!source.detail?.archivedByCapacity?.[this.capacity];
+      const archived = !!source.detail?.archivedByCapacity?.[this.capacity] && (this.archived || !source.counts.includes(this.capacity));
       if (this.requestedCapacity != null && !source.counts.includes(this.capacity) && !archived) throw new Error("该板子不支持此人数，请返回帮助页重新选择");
-      const board = decorateBoard(presentation.presentBoard(source, this.capacity));
+      const board = decorateBoard(presentation.presentBoard(source, this.capacity, archived));
       this.capacity = board.capacity;
       const metadata = discovery.boardMetadata(source, board);
+      if (archived) metadata.query += "&archived=1";
       this.expandedRoles = {};
       const selectedGroup = board.groups[0]?.id || "";
       wx.setNavigationBarTitle({ title: metadata.title });

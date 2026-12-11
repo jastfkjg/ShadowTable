@@ -7,13 +7,13 @@
 const { abilities } = require("./lances-and-queens");
 module.exports = {
   queens: {
-    summary: "10 人，6 蓝 4 红。刺客开局选人，兰斯与蓝王后在组队投票时行动。",
+    summary: "刺客开局选人，兰斯与蓝王后在组队投票时行动。",
     sections: [
       { title: "身份构成", kind: "lines", items: [] },
       { title: "初始视野", kind: "lines", items: [
         "梅林看见莫甘娜、刺客、红兰斯洛特的座位，无法分辨具体身份。",
-        "莫甘娜知道刺客、红兰斯洛特和红王后各自的座位与身份。刺客和红王后各自只认出莫甘娜。红王后额外得知一名随机蓝方玩家的座号。",
-        "派西维尔须等开局刺杀完成，再到「我的身份」查看梅林与莫甘娜的座位，无法区分两人。两名兰斯、蓝王后和忠臣均无开局视野。",
+        "莫甘娜知道刺客、红兰斯洛特和红王后各自的座位与身份。刺客、红兰斯洛特和红王后各自只认出莫甘娜。红王后额外得知一名随机蓝方玩家的座号。",
+        "派西维尔须等开局刺杀完成，再到「我的身份」查看梅林与莫甘娜的座位，无法区分两人。蓝兰斯、蓝王后和忠臣均无开局视野。",
       ] },
       { title: "角色技能", kind: "roles", items: [
         { name: "刺客", meta: "红方", type: "开局刺杀", text: abilities.assassin },
@@ -27,10 +27,10 @@ module.exports = {
         "首个任务成功或失败都能解除限制。组队投票遭否决、任务作废时继续等待。",
       ] },
       { title: "组队投票", kind: "lines", items: [
-        "两名兰斯与蓝王后各有一次主动技能。投票时选择是否使用，与自己的选票一起确认。1 号与 10 号相邻，提前截止产生的弃权票保持弃权。",
+        "两名兰斯与蓝王后各有一次主动技能。投票时选择是否使用，与自己的选票一起确认。首尾座位相邻，提前截止产生的弃权票保持弃权。",
         "蓝王后封锁时，两名兰斯本次已提交的技能均消耗次数。公开结果只展示结算后的票型，赞成票严格过半才通过。",
       ] },
-      { title: "出牌限制", kind: "lines", items: ["蓝方只能出成功，红方可以出成功或失败。两名兰斯的阵营固定。"] },
+      { title: "出牌限制", kind: "lines", items: ["红兰斯上车必须出失败。其他红方均可出成功或失败，蓝方只能出成功。两名兰斯的阵营固定。"] },
       { title: "目标与胜负", kind: "lines", items: ["三次任务失败或连续五次否决，红方胜。三次任务成功后，刺客另行刺梅林，命中则红方胜，未命中则蓝方胜。"] },
     ],
   },
@@ -742,6 +742,21 @@ for (const board of BOARDS.filter((b) => b.available)) {
       const detail = structuredClone(
         capacityBoards.has(board.id) ? capacityDetail(board, capacity) : source,
       );
+      if (board.id === "queens") {
+        const [blue, red] = board.roleConfigurations[capacity];
+        detail.summary = `${capacity} 人，${blue.count} 蓝 ${red.count} 红。${detail.summary}`;
+        const vision = detail.sections.find(section => section.title === "初始视野").items;
+        if (capacity === 11) {
+          vision[0] = "梅林看见莫甘娜、刺客、红兰斯洛特和逆仆的座位，无法分辨具体身份。";
+          vision.push("逆仆开局属蓝方，只认出刺客，上车只能出成功。");
+          detail.sections.find(section => section.title === "目标与胜负").items.push(
+            "三绿后，房主依次登记逆仆刀和梅林刀。第一刀命中逆仆，逆仆转为红方，随红方结算；未命中则随蓝方结算。"
+          );
+        } else if (capacity === 12) {
+          vision[0] = "梅林看见莫甘娜、刺客、红兰斯洛特和奥伯伦的座位，无法分辨具体身份。";
+          vision.push("奥伯伦与包括莫甘娜在内的所有红方队友互不相认。");
+        }
+      }
       const knights = board.id.startsWith("knights");
       detail.sections = detail.sections.map((section) => {
         if (section.title === "湖中仙女")
@@ -809,6 +824,7 @@ for (const board of BOARDS.filter((b) => b.available)) {
 }
 // A previously saved room can still open the rules matching its original deal.
 const legacyQueens = module.exports.legacyQueens;
+legacyQueens.name = "阿瓦隆 · 红蓝王后";
 legacyQueens.sections.find(section => section.title === "出牌限制").items.unshift(taskDescription(12));
 module.exports.queens.archivedByCapacity = { 12: legacyQueens };
 delete module.exports.legacyQueens;

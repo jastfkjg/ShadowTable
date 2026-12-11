@@ -864,7 +864,7 @@ test("先选人数：自动匹配可用板子，切板不改变人数", async ()
     p.pickCapacity({ currentTarget: { dataset: { capacity: 12 } } });
     assert.deepEqual(
       Array.from(p.data.availableBoards, (b) => b.id),
-      ["classic-court", "shadow-assist", "chaos", "knights", "lancelot"],
+      ["classic-court", "shadow-assist", "chaos", "knights", "lancelot", "queens"],
     );
     p.pickBoard({ currentTarget: { dataset: { index: 1 } } });
     assert.equal(p.data.capacity, 12);

@@ -110,7 +110,7 @@ function detail(store, id) {
         : game.scorePolicy && !game.scoreEligibilityReason
           ? scoring.optionsFor(game.board, game.scorePolicy)
           : game.funFacts && game.excludedReason !== "对局终止"
-            ? fun.settlementOptions(game.board)
+            ? fun.settlementOptions(game.board, game.capacity)
             : [],
     test: game.recordPurpose === "test",
     companion: players.some((p) => p.companion),

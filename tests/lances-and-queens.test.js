@@ -10,9 +10,9 @@ function deal(room) {
   for (const p of room.players) run(room, "ready", { ready: true }, p.uid);
   run(room, "start");
 }
-function setup() {
-  const room = newRoom("123456", "p1", "房主", "queens", 10);
-  for (let seat = 2; seat <= 10; seat++) enter(room, "p" + seat, "玩家" + seat);
+function setup(capacity = 10) {
+  const room = newRoom("123456", "p1", "房主", "queens", capacity);
+  for (let seat = 2; seat <= capacity; seat++) enter(room, "p" + seat, "玩家" + seat);
   deal(room);
   return room;
 }
@@ -29,13 +29,13 @@ function vote(room, p, value = "approve", voteSkill) {
   run(room, "submit", { value, voteSkill }, p.uid);
 }
 function finishQuest(room, value) {
-  const actor = player(room, "redLancelot");
+  const actor = player(room, "morgana");
   run(room, "beginActivity", { kind: "quest", team: [actor.seat], threshold: 1 });
   run(room, "submit", { value }, actor.uid);
 }
 
 test("十人六蓝四红，开局刺杀私密，红王后的随机座位固定且只透露阵营", () => {
-  assert.throws(() => newRoom("123456", "p1", "房主", "queens", 12), /人数/);
+  assert.throws(() => newRoom("123456", "p1", "房主", "queens", 13), /人数/);
   const room = setup();
   assert.deepEqual(Object.values(room.roles).sort(), ["merlin","percival","servant","servant","blueLancelot","blueQueen","morgana","assassin","redQueen","redLancelot"].sort());
   assert.equal(room.phase, "openingStrike");
@@ -55,8 +55,8 @@ test("十人六蓝四红，开局刺杀私密，红王后的随机座位固定�
   }
   assert.deepEqual(vision(room, "merlin").players, expected(["morgana","assassin","redLancelot"], false));
   assert.deepEqual(vision(room, "morgana").players, expected(["assassin","redLancelot","redQueen"], true));
-  for (const role of ["assassin","redQueen"]) assert.deepEqual(vision(room, role).players, expected(["morgana"], true));
-  for (const role of ["blueLancelot","redLancelot","servant","blueQueen"]) assert.ok(vision(room, role).empty, role);
+  for (const role of ["assassin","redQueen","redLancelot"]) assert.deepEqual(vision(room, role).players, expected(["morgana"], true));
+  for (const role of ["blueLancelot","servant","blueQueen"]) assert.ok(vision(room, role).empty, role);
   assert.deepEqual(vision(room, "percival").players, []);
   const blueSeat = room.queens.blueSeat;
   assert.ok(["merlin","percival","servant","blueQueen","blueLancelot"].includes(room.roles[room.players.find(p => p.seat === blueSeat).uid]));
@@ -71,6 +71,28 @@ test("十人六蓝四红，开局刺杀私密，红王后的随机座位固定�
   for (const p of [...room.players, ...room.spectators])
     assert.doesNotMatch(JSON.stringify(publicView(room, p.uid)), /openingTarget|blueSeat|你看到的蓝方玩家/);
   assert.throws(() => run(room, "beginActivity", { kind: "conversion" }), /不支持/);
+});
+
+test("红兰斯上车必出失败，其他红方可选两种牌，蓝方只能成功", () => {
+  const room = setup();
+  strike(room, "servant");
+  run(room, "beginActivity", { kind: "quest", team: room.players.map(p => p.seat), threshold: 1 });
+  for (const p of room.players) {
+    const role = room.roles[p.uid];
+    const choices = privateView(room, p.uid).action.choices;
+    if (role === "redLancelot") {
+      assert.deepEqual(choices, ["fail"]);
+      assert.throws(() => run(room, "submit", { value: "success" }, p.uid), /不合法/);
+      run(room, "submit", { value: "fail" }, p.uid);
+    } else {
+      const otherRed = ["morgana", "assassin", "redQueen"].includes(role);
+      assert.deepEqual(choices, otherRed ? ["success", "fail"] : ["success"]);
+      if (!otherRed) assert.throws(() => run(room, "submit", { value: "fail" }, p.uid), /不合法/);
+      run(room, "submit", { value: "success" }, p.uid);
+    }
+  }
+  assert.equal(room.history.at(-1).fails, 1);
+  assert.equal(room.history.at(-1).success, false);
 });
 
 test("被刺中的派西或蓝王后只在首个实际结算的任务后恢复", () => {
@@ -172,3 +194,47 @@ test("作废投票保留次数，提前截止保留弃权，最后一票使用�
   assert.deepEqual(loaded.queens.used, {});
   assert.deepEqual(loaded.queens.reports, []);
 });
+
+for (const capacity of [11, 12]) {
+  test(capacity + "人扩展沿用开局刺杀，按人数发牌并执行扩展角色规则", () => {
+    const room = setup(capacity);
+    const reverseGame = capacity === 11;
+    const view = publicView(room, room.host);
+    assert.equal(view.boardName, "阿瓦隆 · 兰斯与王后");
+    assert.equal(room.phase, "openingStrike");
+    assert.equal(view.supportsConversion, false);
+    assert.deepEqual(view.roleConfiguration.map(side => side.count), [7, reverseGame ? 4 : 5]);
+    const base = ["merlin", "percival", "servant", "servant", "blueLancelot", "blueQueen", "morgana", "assassin", "redLancelot", "redQueen"];
+    assert.deepEqual(Object.values(room.roles).sort(), base.concat(reverseGame ? ["reverse"] : ["servant", "oberon"]).sort());
+    const extra = player(room, reverseGame ? "reverse" : "oberon");
+    assert.ok(vision(room, "merlin").players.some(p => p.seat === extra.seat && !p.role));
+    assert.deepEqual(vision(room, "morgana").players.map(p => p.seat),
+      room.players.filter(p => ["assassin", "redQueen", "redLancelot"].includes(room.roles[p.uid])).map(p => p.seat));
+    for (const role of ["redQueen", "redLancelot", "assassin"]) {
+      assert.deepEqual(vision(room, role).players.map(p => p.seat), [player(room, "morgana").seat]);
+    }
+    if (reverseGame) assert.deepEqual(vision(room, "reverse").players.map(p => p.seat), [player(room, "assassin").seat]);
+    else assert.ok(vision(room, "oberon").empty);
+    strike(room, room.roles[extra.uid]);
+    for (const choice of reverseGame ? ["success"] : ["success", "fail"]) {
+      run(room, "beginActivity", { kind: "quest", team: [extra.seat], threshold: 1 });
+      assert.deepEqual(privateView(room, extra.uid).action.choices, reverseGame ? ["success"] : ["success", "fail"]);
+      if (reverseGame) assert.throws(() => run(room, "submit", { value: "fail" }, extra.uid), /不合法/);
+      run(room, "submit", { value: choice }, extra.uid);
+      assert.equal(room.history.at(-1).success, choice === "success");
+      assert.equal(room.phase, "tools");
+    }
+    if (reverseGame) {
+      const result = { funReason: "assassination", funTarget: player(room, "merlin").seat };
+      assert.equal(view.funSettlement.find(o => o.id === "assassination").requiresReverseTarget, true);
+      assert.throws(() => run(room, "finishTools", result), /逆仆刀/);
+      for (const hit of [false, true]) {
+        const copy = structuredClone(room);
+        run(copy, "finishTools", { ...result, reverseTarget: hit ? extra.seat : result.funTarget });
+        const record = copy.matchRecord.players.find(p => p.uid === extra.uid);
+        assert.equal(record.faction, hit ? "evil" : "good");
+        assert.equal(record.outcome, hit ? "win" : "loss");
+      }
+    }
+  });
+}

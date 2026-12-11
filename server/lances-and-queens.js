@@ -2,8 +2,9 @@
 const { randomInt } = require("node:crypto");
 
 const abilities = {
+  oberon: "你与包括莫甘娜在内的所有红方队友互不相认。上车时可出成功或失败。",
   assassin: "发牌后秘密选择一人刺杀。命中派西维尔会延迟其视野，命中蓝王后会暂时封锁其技能，均在首个任务结算后恢复。",
-  redLancelot: "每局一次，组队投票时可反转自己左邻或右邻一人的赞成票或反对票。",
+  redLancelot: "开局认出莫甘娜，上车执行任务时必须出失败。每局一次，组队投票时可反转自己左邻或右邻一人的赞成票或反对票。",
   blueLancelot: "每局一次，组队投票时可反转红兰斯的赞成票或反对票。",
   blueQueen: "每次组队投票后，可在「我的身份」查看两名兰斯各自是否用技。每局一次，可使本次投票中两名兰斯的技能失效。",
   redQueen: "认识莫甘娜，并在开局得知一名随机蓝方玩家的座号。梅林看不见你。",
@@ -22,7 +23,7 @@ function silenced(room, role) {
 function vision(room, role, seats, namedAllies) {
   switch (role) {
     case "merlin":
-      return `你看见的举手座位：${seats(r => ["morgana", "assassin", "redLancelot"].includes(r))}号（不区分身份）。`;
+      return `你看见的举手座位：${seats(r => ["morgana", "assassin", "redLancelot", "reverse", "oberon"].includes(r))}号（不区分身份）。`;
     case "percival":
       if (room.queens.openingTarget === null) return "等待开局刺杀完成，再打开「我的身份」查看视野。";
       if (silenced(room, role)) return "首个任务结算后，可在「我的身份」查看梅林与莫甘娜的座位。";
@@ -31,6 +32,7 @@ function vision(room, role, seats, namedAllies) {
       return `你的坏人同伴：${namedAllies(["assassin", "redLancelot", "redQueen"])}。`;
     case "redQueen":
       return `你的坏人同伴：${namedAllies(["morgana"])}。你看到的蓝方玩家是 ${room.queens.blueSeat} 号。`;
+    case "redLancelot":
     case "assassin":
       return `你的坏人同伴：${namedAllies(["morgana"])}。`;
     default:

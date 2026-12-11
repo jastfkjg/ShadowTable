@@ -119,10 +119,9 @@ const BOARDS = [
   {
     id: "queens",
     name: "阿瓦隆 · 兰斯与王后",
-    namesByCapacity: { 12: "阿瓦隆 · 红蓝王后" },
     available: true,
-    counts: [10],
-    description: "10人6蓝4红，刺客开局刺杀，双兰斯反转组队票，蓝王后可封锁反转",
+    counts: [10, 11, 12],
+    description: "10人6蓝4红，11人加逆仆，12人在十人基础上加忠臣和奥伯伦。刺客开局刺杀，双兰斯反转组队票，蓝王后可封锁反转",
   },
 ];
 const ROLES = {
@@ -207,6 +206,7 @@ function newRoom(code, uid, name, boardId = "classic", capacity = 6) {
     host: uid,
     board: boardId,
     capacity,
+    ...(boardId === "queens" && capacity === 12 ? { queensVoteRules: true } : {}),
     scoreEnabled: false,
     badgeEnabled: false,
     recordPurpose: "normal",
@@ -322,7 +322,7 @@ function archiveResult(room) {
   for (const player of room.matchRecord.players) player.fun = projections.find(row => row.uid === player.uid).fun;
 }
 function roleDeck(boardId, capacity) {
-  // Previously saved twelve-seat rooms keep their original deck and night rules.
+  if (boardId === "queens" && capacity === 11) return [...variants.decks.queens, "reverse"];
   if (boardId === "queens" && capacity === 12)
     return [...variants.decks.queens, "servant", "oberon"];
   if (variants.decks[boardId]) return [...variants.decks[boardId]];
@@ -505,8 +505,8 @@ function start(room, flexible = false) {
     room.players.length === room.capacity && room.players.every((p) => p.ready),
     "需要所有座位入座且全员准备",
   );
-  const legacyQueens = room.board === "queens" && room.capacity === 12;
-  if (!legacyQueens) board(room.board, room.capacity);
+  const legacyQueens = usesLegacyQueens(room);
+  board(room.board, room.capacity);
   delete room.previousCardRefunds;
   room.fairyEnabled = fairy.enabled(room);
   room.players.sort((a, b) => a.seat - b.seat);
@@ -572,6 +572,7 @@ function questChoices(room, uid) {
     if (role === "blueThief") return ["success"];
   }
   if (
+    (room.queens && role === "redLancelot") ||
     (room.knights && role === "redSwordsman") ||
     ((room.knights || room.lancelot) &&
       ["blueLancelot", "redLancelot"].includes(role) &&
@@ -732,7 +733,9 @@ function privateIdentity(room, uid) {
     else if (room.board === "chaos" && ["blueThief", "redThief"].includes(role))
       information = `你的盗贼同伴：${visible(["blueThief", "redThief"])}号。`;
     else if (role === "oberon") information = "没有视野。你与其他坏人不互认。";
-  } else if (room.queens) {
+  } else if (role === "reverse")
+    information = `刺客位于：${seats((r) => r === "assassin")}号。${room.convertedReverse === uid ? "你已被命中，现随坏人阵营结算。" : "你只能投任务成功；被逆仆刀命中后转入坏人阵营。"}`;
+  else if (room.queens) {
     information = lancesAndQueens.vision(room, role, seats, namedInitialAllies);
   } else if (room.board === "queens" && role !== "percival") {
     if (role === "merlin")
@@ -741,9 +744,7 @@ function privateIdentity(room, uid) {
       information = `你的坏人同伴：${namedInitialAllies(["assassin", "oberon", "redLancelot"])}。`;
     else if (role === "assassin")
       information = `你的坏人同伴：${namedInitialAllies(["morgana"])}。`;
-  } else if (role === "reverse")
-    information = `刺客位于：${seats((r) => r === "assassin")}号。${room.convertedReverse === uid ? "你已被命中，现随坏人阵营结算。" : "你只能投任务成功；被逆仆刀命中后转入坏人阵营。"}`;
-  else if (role === "merlin")
+  } else if (role === "merlin")
     information = `你看见的举手座位：${seats((r) => (ROLES[r][1] === "evil" && r !== "mordred") || r === "reverse" || (room.board === "knights-11" && r === "blueLancelot"))}${room.board === "knights-11" ? "（蓝兰斯洛特对你可见，视为坏人；莫德雷德不在视野中）" : room.board !== "classic" ? "（莫德雷德不在视野中）" : ""}`;
   else if (role === "percival")
     information = `梅林与莫甘娜位于：${seats((r) => ["merlin", "morgana"].includes(r))}号。你无法区分谁是梅林。`;
@@ -904,7 +905,12 @@ function offlineAssassination(room) {
       !Object.values(room.roles).includes("assassin"))
   );
 }
+// Twelve-seat rooms saved before the vote rules have no edition marker.
+function usesLegacyQueens(room) {
+  return room.board === "queens" && room.capacity === 12 && !room.queensVoteRules;
+}
 function boardName(room) {
+  if (usesLegacyQueens(room)) return "阿瓦隆 · 红蓝王后";
   const b = BOARDS.find((b) => b.id === room.board);
   return b.namesByCapacity?.[room.capacity] || b.name;
 }
@@ -1399,7 +1405,7 @@ function publicView(room, uid) {
   const settlementSnapshot = hasActiveOperation(room) ? room.knights?.snapshot : null;
   const settlementRoles = settlementSnapshot?.roles || room.roles;
   const settlementPlayers = settlementSnapshot?.players || room.knights?.players;
-  const requiresActor = fun.settlementOptions(room.board).length > 0 && !room.players.some(player =>
+  const requiresActor = fun.settlementOptions(room.board, room.capacity).length > 0 && !room.players.some(player =>
     settlementRoles?.[player.uid] === "assassin" && settlementPlayers?.[player.uid].alive !== false);
   const registrationOptions = options => options.filter(option => !["early_assassination", "five_rejections"].includes(option.id))
     .map(option => scoring.isReverseBoard(room) && option.requiresTarget ? { ...option, requiresReverseTarget: true } : option);
@@ -1415,6 +1421,7 @@ function publicView(room, uid) {
     testRoom: room.testRoom === true,
     recordPurpose: room.recordPurpose || "normal",
     board: room.board,
+    ...(usesLegacyQueens(room) ? { archivedBoardRules: true } : {}),
     boardName:
       room.board === "classic" && room.capacity === 10
         ? "旧版10人配置（请更换板子）"
@@ -1456,7 +1463,7 @@ function publicView(room, uid) {
     unrecordedCardNotice: "本局已扣的回避卡和阵营卡将退还给对应玩家。",
     scoreSettlement: registrationOptions(scoring.settlementOptions(room)),
     reverseSettlement: scoring.isReverseBoard(room),
-    funSettlement: registrationOptions(fun.settlementOptions(room.board)),
+    funSettlement: registrationOptions(fun.settlementOptions(room.board, room.capacity)),
     settlementRequiresActor: room.host === uid && canUseTools(room) ? requiresActor : null,
     recordSettings: {purpose:room.recordPurpose || "normal",editable:room.phase === "lobby"},
     recordNotice,
@@ -1782,7 +1789,7 @@ function applyCommand(room, uid, input) {
       const players = next.players.map(player => ({ seat: player.seat, roleId: next.roles[player.uid], alive: next.knights?.players[player.uid].alive ?? true }));
       ({ winner, facts } = scoring.resolveSettlement(option, input, players, next.board, next.scorePolicy));
     } else if (input.funReason !== undefined) {
-      const option = fun.settlementOptions(next.board).find(item => item.id === input.funReason);
+      const option = fun.settlementOptions(next.board, next.capacity).find(item => item.id === input.funReason);
       requireRule(option, "趣味结束原因无效");
       const players = next.players.map(player => ({ seat: player.seat, roleId: next.roles[player.uid], alive: next.knights?.players[player.uid].alive ?? true }));
       const rules = { targetModes: next.knights ? { [next.board]: "living_merlin" } : {} };
@@ -1948,6 +1955,8 @@ function applyCommand(room, uid, input) {
     }
     if (room.board !== input.board || room.capacity !== input.capacity)
       room.scoreEnabled = false;
+    if (input.board === "queens" && input.capacity === 12) room.queensVoteRules = true;
+    else delete room.queensVoteRules;
     room.board = input.board;
     room.capacity = input.capacity;
     delete room.avoidanceChoices;
