@@ -3027,3 +3027,30 @@ test("网页房主从通过的投票打开任务并修改队员，旧阶段的�
   assert.equal(c.state.toolType, "");
   assert.match(c.state.error, /阶段已变化/);
 });
+
+test("网页投票可保留技能或随选票确认用技，关闭后清空草稿", async () => {
+  const writes = [];
+  const action = { kind: "vote", choices: ["approve", "reject"], voteSkills: [{ value: "flip:10", label: "反转 10 号的票" }] };
+  const c = client(async (url, init) => {
+    if (init.method === "POST") { writes.push(JSON.parse(init.body)); return response({}); }
+    return response({ stage: "vote1", action });
+  });
+  try {
+    c.state.room = { stage: "vote1", phase: "teamVote", team: [1,2,3], needsSubmission: true, me: { submitted: false } };
+    c.setRefresh(async () => {});
+    await c.ACTIONS.openAction();
+    assert.match(c.viewActionDialog(), /本次投票技能[\s\S]*保留技能[\s\S]*反转 10 号的票/);
+    c.INPUTS.voteSkill({ value: "1" });
+    c.ACTIONS.closeAction();
+    await c.ACTIONS.openAction();
+    assert.equal(c.state.voteSkillIndex, 0);
+    c.INPUTS.voteSkill({ value: "1" });
+    c.ACTIONS.submitChoice({ dataset: { value: "reject" } });
+    assert.equal(writes.length, 0);
+    c.ACTIONS.confirmChoice();
+    for (let i = 0; i < 20 && c.state.busy; i++) await Promise.resolve();
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].voteSkill, "flip:10");
+    assert.equal(writes[0].value, "reject");
+  } finally { c.stop(); }
+});

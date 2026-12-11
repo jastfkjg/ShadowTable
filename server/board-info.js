@@ -4,11 +4,40 @@
 // 仅承载规则说明，不参与任何裁决或结算逻辑。
 // schema：{ summary, sections: [{ title, kind: "lines"|"blocks"|"roles", items }] }
 //   lines/blocks 的 items 为字符串；roles 的 items 为 { name, meta, text }。
+const { abilities } = require("./lances-and-queens");
 module.exports = {
   queens: {
-    summary: "12 人，7 好 5 坏。两位王后各有一次私密查验机会。",
+    summary: "10 人，6 蓝 4 红。刺客开局选人，兰斯与蓝王后在组队投票时行动。",
     sections: [
       { title: "身份构成", kind: "lines", items: [] },
+      { title: "初始视野", kind: "lines", items: [
+        "梅林看见莫甘娜、刺客、红兰斯洛特的座位，无法分辨具体身份。",
+        "莫甘娜知道刺客、红兰斯洛特和红王后各自的座位与身份。刺客和红王后各自只认出莫甘娜。红王后额外得知一名随机蓝方玩家的座号。",
+        "派西维尔须等开局刺杀完成，再到「我的身份」查看梅林与莫甘娜的座位，无法区分两人。两名兰斯、蓝王后和忠臣均无开局视野。",
+      ] },
+      { title: "角色技能", kind: "roles", items: [
+        { name: "刺客", meta: "红方", type: "开局刺杀", text: abilities.assassin },
+        { name: "蓝兰斯洛特", meta: "蓝方", type: "投票反转", text: abilities.blueLancelot },
+        { name: "红兰斯洛特", meta: "红方", type: "邻座反转", text: abilities.redLancelot },
+        { name: "蓝王后·桂妮薇儿", meta: "蓝方", type: "观察与封锁", text: abilities.blueQueen },
+        { name: "红王后·桂妮薇儿", meta: "红方", type: "开局情报", text: abilities.redQueen },
+      ] },
+      { title: "开局刺杀", kind: "lines", items: [
+        "发牌后，刺客秘密选择一个其他座位。刺中派西维尔，其视野延迟到首个任务结算后开放。刺中蓝王后，其主动封锁和投票后情报均暂停到首个任务结算，期间的情报不会补发。刺中其他角色无额外效果。",
+        "首个任务成功或失败都能解除限制。组队投票遭否决、任务作废时继续等待。",
+      ] },
+      { title: "组队投票", kind: "lines", items: [
+        "两名兰斯与蓝王后各有一次主动技能。投票时选择是否使用，与自己的选票一起确认。1 号与 10 号相邻，提前截止产生的弃权票保持弃权。",
+        "蓝王后封锁时，两名兰斯本次已提交的技能均消耗次数。公开结果只展示结算后的票型，赞成票严格过半才通过。",
+      ] },
+      { title: "出牌限制", kind: "lines", items: ["蓝方只能出成功，红方可以出成功或失败。两名兰斯的阵营固定。"] },
+      { title: "目标与胜负", kind: "lines", items: ["三次任务失败或连续五次否决，红方胜。三次任务成功后，刺客另行刺梅林，命中则红方胜，未命中则蓝方胜。"] },
+    ],
+  },
+  legacyQueens: {
+    summary: "12 人，7 好 5 坏。两位王后各有一次私密查验机会。",
+    sections: [
+      { title: "身份构成", kind: "lines", items: ["蓝方为梅林、派西维尔、蓝王后、蓝兰斯和三名忠臣。红方为莫甘娜、刺客、红兰斯、红王后和奥伯伦。"] },
       { title: "初始视野", kind: "lines", items: [
         "梅林看见莫甘娜、刺客、奥伯伦、初始红兰斯洛特的座位，无法分辨身份。派西维尔看见梅林和莫甘娜的座位，无法分辨身份。",
         "莫甘娜知道刺客、奥伯伦、初始红兰斯洛特各自的身份与座位。刺客只认识莫甘娜。",
@@ -20,7 +49,8 @@ module.exports = {
       ] },
       { title: "兰斯阵营转换", kind: "lines", items: [
         "房主按线下进度抽转换牌。牌堆含两张转换、五张不转换。转换时两名兰斯交换阵营，保留初始身份与座位。",
-        "满足触发条件后，王后可在「我的身份」选择目标并确认。每人每局一次，结果仅本人可回看。",
+        "实际转换或任务成功时，全员有30秒选择并确认，随后有10秒私看回执，到时统一收屏。即使对应王后已用过技能，大家仍走相同流程。",
+        "跳过或超时保留次数。每位王后每局可查一次，结果可在「我的身份」回看。",
       ] },
       { title: "出牌限制", kind: "lines", items: [
         "当前红方兰斯必须投失败，其余坏人可投成功或失败。好人只能投成功。绿车指按本次失败票门槛结算为成功的任务。",
@@ -777,3 +807,8 @@ for (const board of BOARDS.filter((b) => b.available)) {
   );
   module.exports[board.id] = { ...byCapacity[board.counts[0]], byCapacity };
 }
+// A previously saved room can still open the rules matching its original deal.
+const legacyQueens = module.exports.legacyQueens;
+legacyQueens.sections.find(section => section.title === "出牌限制").items.unshift(taskDescription(12));
+module.exports.queens.archivedByCapacity = { 12: legacyQueens };
+delete module.exports.legacyQueens;

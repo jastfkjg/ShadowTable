@@ -499,7 +499,7 @@ function createApp({
       }
       const personal = path.match(/^\/api\/me\/rooms\/(\d{6})$/);
       const match = path.match(
-        /^\/api\/rooms\/(\d{6})(?:\/(join|commands|private|delete|management|invitation|avoidance))?$/,
+        /^\/api\/rooms\/(\d{6})(?:\/(join|commands|private|night-receipt|delete|management|invitation|avoidance))?$/,
       );
       if (req.method === "GET" && match) {
         const room = store.accessibleRoom(match[1]);
@@ -513,6 +513,10 @@ function createApp({
         if (match[2] === "management") {
           check(room.host === uid, "只有房主可以管理牌桌", 403);
           return send(200, { ...roomSummary(room, uid), stage: room.stage });
+        }
+        if (match[2] === "night-receipt") {
+          res.setHeader("Cache-Control", "no-store");
+          return send(200, require("./queens").receipt(room, uid, requestUrl.searchParams.get("stage")));
         }
         if (match[2] === "avoidance") return send(200, avoidance.roomView(store, room, uid));
         check(!match[2] || match[2] === "private", "接口不存在", 404);

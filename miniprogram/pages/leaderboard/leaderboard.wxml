@@ -2,9 +2,23 @@
 <app-nav title="排行榜" back="{{true}}" backLabel="返回我的" bindback="back" />
 <view class="page personal-page leaderboard-page {{board.fun?'fun-leaderboard':''}} {{board.me.rank>99?'has-wide-rank':''}}">
   <view class="rank-toolbar">
-    <view class="rank-period" aria-label="统计周期">
+    <view wx:if="{{monthMenuOpen}}" class="rank-month-backdrop" catchtap="closeMonthMenu" catchtouchmove="blockScroll" aria-hidden="true"></view>
+    <view class="rank-period {{monthMenuOpen?'has-month-menu':''}}" aria-label="统计周期">
       <button wx:if="{{metric!=='points'}}" class="{{period==='all'?'selected':''}}" bindtap="choosePeriod" data-id="all" aria-pressed="{{period==='all'}}" hover-class="none">全部</button>
-      <button class="{{period==='month'?'selected':''}}" bindtap="choosePeriod" data-id="month" aria-pressed="{{period==='month'}}" hover-class="none">本月</button>
+      <view wx:if="{{metric==='points'}}" class="rank-month-anchor {{monthMenuOpen?'is-open':''}}">
+        <button class="disclosure-button rank-month-trigger {{period==='month'?'selected':''}}" bindtap="choosePeriod" data-id="month" aria-label="{{monthLabel}}，选择积分榜月份" aria-pressed="{{period==='month'}}" aria-expanded="{{monthMenuOpen}}" hover-class="none">
+          <text>{{monthLabel}}</text><view class="rank-month-arrow" aria-hidden="true"></view>
+        </button>
+        <scroll-view wx:if="{{monthMenuOpen}}" class="rank-month-menu" scroll-y="{{true}}" scroll-into-view="{{monthScrollTarget}}" bindscrolltolower="loadEarlierMonths" aria-label="选择积分榜月份">
+          <view wx:for="{{monthGroups}}" wx:key="year" wx:for-item="group" class="rank-month-group">
+            <view class="rank-month-year">{{group.year}}年</view>
+            <button wx:for="{{group.months}}" wx:key="id" id="month-{{item.id}}" class="rank-month-option {{period==='month' && item.id===(pointsMonth || currentMonth)?'is-selected':''}}" bindtap="chooseMonth" data-id="{{item.id}}" aria-label="{{group.year}}年{{item.label}}" aria-pressed="{{period==='month' && item.id===(pointsMonth || currentMonth)}}" hover-class="rank-pressed">
+              <text>{{item.label}}</text><view wx:if="{{period==='month' && item.id===(pointsMonth || currentMonth)}}" class="rank-month-check" aria-hidden="true"></view>
+            </button>
+          </view>
+        </scroll-view>
+      </view>
+      <button wx:else class="{{period==='month'?'selected':''}}" bindtap="choosePeriod" data-id="month" aria-pressed="{{period==='month'}}" hover-class="none">本月</button>
       <button wx:if="{{metric==='points'}}" class="{{period==='recent'?'selected':''}}" bindtap="choosePeriod" data-id="recent" aria-pressed="{{period==='recent'}}" hover-class="none">最近</button>
     </view>
     <view class="rank-tools">

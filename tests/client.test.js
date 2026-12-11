@@ -864,7 +864,7 @@ test("先选人数：自动匹配可用板子，切板不改变人数", async ()
     p.pickCapacity({ currentTarget: { dataset: { capacity: 12 } } });
     assert.deepEqual(
       Array.from(p.data.availableBoards, (b) => b.id),
-      ["classic-court", "shadow-assist", "chaos", "knights", "lancelot", "queens"],
+      ["classic-court", "shadow-assist", "chaos", "knights", "lancelot"],
     );
     p.pickBoard({ currentTarget: { dataset: { index: 1 } } });
     assert.equal(p.data.capacity, 12);
@@ -1110,7 +1110,7 @@ test("10人自动选经典基础；关闭业务提示不离开当前房间", asy
     p.selectCapacity(10);
     assert.deepEqual(
       Array.from(p.data.availableBoards, (b) => b.id),
-      ["classic-court", "knights-10"],
+      ["classic-court", "knights-10", "queens"],
     );
     assert.equal(p.data.boardId, "classic-court");
     assert.equal(p.data.boardName, "阿瓦隆 · 经典基础");
@@ -2847,4 +2847,23 @@ test("发牌前核对实际设置，返回调整、离开和设置变化均不�
   room.players[1].ready = false;
   await p.start();
   assert.equal(commands.length, 1);
+});
+
+test("小程序投票技能与选票一起确认，收屏清空本人选项", async () => {
+  const action = { kind: "vote", choices: ["approve","reject"], voteSkills: [{ value: "block", label: "封锁双兰斯" }] };
+  const p = page({ request: async () => ({ stage: "vote1", action }) });
+  p.data.room = { stage: "vote1", phase: "teamVote", needsSubmission: true, me: { submitted: false } };
+  const writes = [];
+  p.cmd = (type, input) => writes.push({ type, ...input });
+  await p.openAction();
+  assert.deepEqual(Array.from(p.data.voteSkills, option => option.label), ["保留技能","封锁双兰斯"]);
+  p.selectVoteSkill({ detail: { value: "1" } });
+  p.confirmChoice();
+  assert.deepEqual(writes, []);
+  await p.submitChoice({ currentTarget: { dataset: { value: "approve" } } });
+  p.confirmChoice();
+  assert.deepEqual(writes, [{ type: "submit", value: "approve", voteSkill: "block" }]);
+  p.onHide();
+  assert.equal(p.data.voteSkills.length, 0);
+  assert.equal(p.data.voteSkillIndex, 0);
 });

@@ -122,6 +122,7 @@ function funSummaryCard(profile, stats, now) {
 }
 function boardSelection(board) {
   return { kind: "leaderboard", metric: board.metric, period: board.period,
+    ...(board.metric === "points" && board.period === "month" && board.month ? { month: board.month } : {}),
     ...(board.fun ? { mode: board.mode || "all", sort: board.sort || "count", ...(board.role ? { role: board.role } : {}) } : {}) };
 }
 function queryString(values) {
@@ -145,6 +146,11 @@ function parseSelection(options) {
   if (options.kind !== "leaderboard" || !(options.metric === "points" ? ["all", "month", "day", "recent"] : ["all", "month"]).includes(options.period) ||
     !(hasOwn(metricNames, options.metric) || /^fun_[a-z_]+$/.test(options.metric || ""))) throw new Error("分享内容无效，请返回原页面重新生成。");
   const selection = { kind: "leaderboard", metric: options.metric, period: options.period };
+  if (options.month !== undefined) {
+    if (options.metric !== "points" || options.period !== "month" || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(options.month))
+      throw new Error("榜单月份无效，请返回排行榜重新生成。");
+    selection.month = options.month;
+  }
   if (options.metric.startsWith("fun_")) {
     if (!hasOwn(modeNames, options.mode || "all") || !["count", "rate"].includes(options.sort || "count") || options.role && !/^[A-Za-z]{1,32}$/.test(options.role))
       throw new Error("榜单筛选无效，请返回排行榜重新生成。");

@@ -1,3 +1,4 @@
+const { createNightSession } = require("../../queen-night");
 const dialog = require("../../dialog");
 const api = require("../../api");
 const avoidancePresentation = require("../../avoidance");
@@ -288,6 +289,8 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     actionLoading: false,
     actionLabel: "",
     actionChoices: [],
+    voteSkills: [],
+    voteSkillIndex: 0,
     hunterModes: false,
     hunterMode: "",
     hunterChoices: [],
@@ -462,6 +465,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     }, 1500);
   },
   mask() {
+    this.nightSession?.stop();
     clearTimeout(this.dealReturnTimer);
     this.dismissGrantNotice?.();
     this.dismissRoomSwipe();
@@ -484,6 +488,8 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       actionLoading: false,
       actionLabel: "",
       actionChoices: [],
+      voteSkills: [],
+      voteSkillIndex: 0,
       hunterModes: false,
       hunterMode: "",
       hunterChoices: [],
@@ -835,6 +841,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
   },
   async refresh() {
     if (!this.roomCode) return;
+    const requestStart = Date.now();
     const code = this.roomCode,
       sequence = (this.refreshSequence = (this.refreshSequence || 0) + 1);
     let room;
@@ -913,6 +920,8 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
           actionLoading: false,
           actionLabel: "",
           actionChoices: [],
+          voteSkills: [],
+          voteSkillIndex: 0,
           hunterModes: false,
           hunterMode: "",
           hunterChoices: [],
@@ -990,11 +999,11 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     history = history.filter(entry => !(room.history[entry.key].kind === "variant" && /^进入第\d+轮$/.test(entry.text)));
     const latestResult = history.filter((entry) =>
       ["toolVote", "toolQuest", "skillResult", "toolReverse", "toolKnife", "toolOffline", "toolCanceled", "team", "quest", "assassination"].includes(room.history[entry.key].kind) ||
-      (room.history[entry.key].kind === "variant" && (room.history[entry.key].number || room.history[entry.key].resultType === "conversion" || /^本轮(?:阵营转换|不转换)$/.test(room.history[entry.key].text)))
+      (room.history[entry.key].kind === "variant" && (room.history[entry.key].number || ["conversion", "queenNight"].includes(room.history[entry.key].resultType) || /^本轮(?:阵营转换|不转换)$/.test(room.history[entry.key].text)))
     ).pop() || null;
     const previousReveal = this.data.questReveal;
     const questTickets = questBallots.forResult(room, latestResult);
-    const questReveal = this.foreground && !this.skipQuestCatchup
+    const questReveal = !room.queenNight && this.foreground && !this.skipQuestCatchup
       ? questBallots.reveal(room, questTickets, this.data.room, previousReveal) : null;
     if (this.foreground) this.skipQuestCatchup = false;
     if (questReveal !== previousReveal) clearTimeout(this.questRevealTimer);
@@ -1084,6 +1093,14 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       serverConnected: true,
       needsLogin: false,
     });
+    if (this.foreground && (room.queenNight || this.nightSession)) {
+      this.nightSession ||= createNightSession(
+        night => this.setData({ night }),
+        (code, stage) => api.request("/api/rooms/" + code + "/night-receipt?stage=" + encodeURIComponent(stage))
+      );
+      this.nightSession.sync(room, requestStart);
+    }
+    if (room.queenNight) return;
     if (questReveal && questReveal !== previousReveal) this.scheduleQuestFlip(questReveal.id, questBallots.timing.leadInMs);
     this.prepareRoomShare();
     if (
@@ -1778,12 +1795,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
         recoverableError: false,
       });
       if (pending.after === "enter") wx.removeStorageSync("pendingEntry");
-      if (pending.data.type === "queenInspect" && this.foreground && this.data.revealed) {
-        const generation = this.generation;
-        const card = await this.readPrivateCard();
-        if (this.foreground && this.alive && this.data.revealed && generation === this.generation && card.stage === this.data.room?.stage)
-          this.setData({ "secret.queenSkill": card.queenSkill, "secret.queenChoice": null });
-      } else this.mask();
+      if (pending.data.type !== "confirmQueenNight") this.mask();
       if (pending.after === "enter" || pending.after === "entryVisit") {
         if (result.profile) {
           this.lobbyRefreshSequence = (this.lobbyRefreshSequence || 0) + 1;
@@ -2397,6 +2409,8 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       actionLoading: false,
       actionLabel: "",
       actionChoices: [],
+      voteSkills: [],
+      voteSkillIndex: 0,
       hunterModes: false,
       hunterMode: "",
       hunterChoices: [],
@@ -2462,6 +2476,8 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       this.setProcessData({
         actionDialog: true,
         actionLabel: response.action.label,
+        voteSkills: roomSheet.voteSkillChoices(response.action),
+        voteSkillIndex: 0,
         hunterModes: !!response.action.hunterModes,
         hunterMode: "",
         hunterChoices,
@@ -2727,15 +2743,13 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       this.setData({ busy: false, busyAction: "" });
     }
   },
-  chooseQueenTarget(event) {
-    const choice = this.data.secret?.queenSkill?.options[Number(event.detail.value)];
-    if (this.data.revealed && choice && !this.data.busy)
-      this.setData({ "secret.queenChoice": choice });
+  selectNightChoice(event) {
+    if (!this.data.busy && !this.pending) this.nightSession?.select(event.currentTarget.dataset.value);
   },
-  inspectQueenTarget() {
-    const choice = this.data.secret?.queenChoice;
-    if (this.foreground && this.data.revealed && choice && !this.data.busy && this.data.network)
-      return this.cmd("queenInspect", { value: choice.value });
+  confirmNightChoice() {
+    const night = this.data.night;
+    if (night?.phase === "choose" && night.choice && night.stage === this.data.room?.stage)
+      return this.cmd("confirmQueenNight", { value: night.choice });
   },
   toggleIdentityHelp(event) {
     const d = this.data;
@@ -2894,6 +2908,10 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       { value },
     );
   },
+  selectVoteSkill(event) {
+    const index = Number(event.detail.value);
+    if (this.data.actionDialog && this.data.voteSkills[index]) this.setData({ voteSkillIndex: index });
+  },
   confirmChoice() {
     if (
       this.data.busy ||
@@ -2910,7 +2928,8 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     if (!value || value.startsWith("mode:") ||
       !(this.data.actionChoices.some(c => c.value === value) ||
         (this.data.skillAction && this.data.swapOptions.includes(value)))) return;
-    this.cmd("submit", { value: this.data.skillTargetMode === "final" ? Number(value.split(":")[1]) : value });
+    const voteSkill = this.data.voteSkills[this.data.voteSkillIndex]?.value;
+    this.cmd("submit", { value: this.data.skillTargetMode === "final" ? Number(value.split(":")[1]) : value, ...(voteSkill ? { voteSkill } : {}) });
   },
   toggleSkillHelp() {
     if (this.data.actionDialog && this.data.skillSwordHint) this.setProcessData({ skillHelpExpanded: !this.data.skillHelpExpanded });
@@ -2971,7 +2990,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     const seat = Number(e.currentTarget.dataset.seat);
     return this.confirmCommand(
       "确认提交？",
-      `提交 ${seat} 号为最终目标，确认后不可更改。`,
+      this.data.room.phase === "openingStrike" ? `开局刺杀 ${seat} 号？` : `提交 ${seat} 号为最终目标，确认后不可更改。`,
       "submit",
       { value: seat },
     );

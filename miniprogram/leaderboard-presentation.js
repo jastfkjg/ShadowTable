@@ -36,7 +36,7 @@
     const summary = board.period === "recent"
       ? { title: "最近有计分对局的一天", lines: ["按对局结束时间确定日期，只统计当天的积分。", "新的一天有有效计分对局后，榜单才会切换日期。"] }
       : points && board.period !== "day"
-        ? { title: "每月 1 日 00:00 起算并清零", lines: ["积分仅当月有效，上月积分不结转。", "历史对局仍保留在战绩和月报中。"] }
+        ? { title: "每月 1 日 00:00 起算并清零", lines: ["每个月单独排名，上月积分不结转。"] }
         : board.period === "day"
           ? { title: "每日 00:00 起算", lines: ["统计当日零点至次日零点前的有效记录。"] }
           : board.period === "month"
@@ -90,7 +90,8 @@
     const statusLabel = me.rank ? "第 " + me.rank + " 名" : me.status === "hidden" ? "未公开" : me.status === "unsupported" ? "暂不参与排名"
       : me.status === "not_enough" ? "还差 " + me.remaining + (board.fun && board.sort === "rate" ? " 次机会" : board.fun ? " " + countUnit : " 局") + "上榜"
       : me.status === "no_records" ? "尚无完整记录" : me.status === "no_games" ? "暂无有效对局" : "未上榜";
-    const ruleLines = [recent ? "按北京时间选取最近有有效计分对局的一天，仅统计当天积分。" : board.period === "day" ? "今日按北京时间统计，从当日零点起至次日零点前计算。" : board.period === "month" ? "本月按北京时间统计，从每月 1 日零点起计算。" : "全部榜统计历史有效记录。"];
+    const periodLabel = points && board.period === "month" && board.month ? board.month.slice(0, 4) + "年" + Number(board.month.slice(5)) + "月" : periodLabels[board.period];
+    const ruleLines = [recent ? "按北京时间选取最近有有效计分对局的一天，仅统计当天积分。" : board.period === "day" ? "今日按北京时间统计，从当日零点起至次日零点前计算。" : board.period === "month" ? periodLabel + "按北京时间统计，从每月 1 日零点起计算。" : "全部榜统计历史有效记录。"];
     if (roleRecord) {
       ruleLines.push(roleRecord.description, "每局最多计一次，跨玩法累计。", "按达成次数从高到低排名，次数相同则并列。缺失过程不计入。", "至少达成一次且公开展示即可上榜。");
     } else if (countOnly && !voted) {
@@ -113,7 +114,7 @@
     ruleLines.push("仅展示已开启公开展示的玩家。榜单最多展示前 " + (board.maxRows || 100) + " 位玩家，我的排名仍按全部上榜玩家计算。");
     const rows = markTies(board.rows).map(describe), count = board.eligibleCount ?? rows.length;
     const endLabel = count > rows.length ? "已展示前 " + rows.length + " 位 · 共 " + count + " 位玩家上榜" : "已展示全部 " + count + " 位上榜玩家";
-    return { ...board, eligibilityLabel: eligibilityLabel(board), periodLabel: periodLabels[board.period], dateLabel, countOnly, rows, metricLabel, rateLabel, valueHeading: games ? "有效局数" : metricLabel,
+    return { ...board, eligibilityLabel: eligibilityLabel(board), periodLabel, dateLabel, countOnly, rows, metricLabel, rateLabel, valueHeading: games ? "有效局数" : metricLabel,
       currentFunOption: selected || null, rateThreshold, ruleLines, ...presentRules(board, selected, ruleLines), endLabel,
       participantLabel: "共 " + count + " 人上榜", compactEndLabel: count > rows.length ? "已展示前 " + rows.length + " 位" : "已显示全部",
       emptyTitle: recent ? dateLabel ? "当天暂无公开排名" : "暂无计分对局" : board.fun ? "暂无记录" : "暂无公开排名",

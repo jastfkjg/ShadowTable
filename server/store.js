@@ -3,7 +3,7 @@ const { DatabaseSync } = require("node:sqlite");
 const { mkdirSync, chmodSync } = require("node:fs");
 const { dirname } = require("node:path");
 const { randomUUID, createHash } = require("node:crypto");
-const { roomSummary, RuleError, roleName } = require("./engine");
+const { expireQueenNight, roomSummary, RuleError, roleName } = require("./engine");
 const { ROOM_IDLE_DAYS, roomActivityCutoff } = require("./retention");
 const { factionLabels } = require("../miniprogram/role-portraits");
 const scoring = require("./scoring");
@@ -235,6 +235,14 @@ class Store {
   accessibleRoom(code) {
     const room = this.get(code);
     if (this.roomExpired(room)) throw new RuleError("房间已失效", 410);
+    if (room?.phase === "queenNight" && Date.now() >= room.queenNight.endsAt) {
+      const finish = () => {
+        const current = this.get(code);
+        if (expireQueenNight(current)) this.save(current);
+        return current;
+      };
+      return this.inTransaction ? finish() : this.transaction(finish);
+    }
     return room;
   }
   roomsFor(uid) {
@@ -273,7 +281,12 @@ class Store {
     return this.db.prepare(`SELECT room_entries.*, room_lifecycle.activity FROM room_entries
       LEFT JOIN room_lifecycle ON room_lifecycle.code=room_entries.code
       WHERE uid=? AND hidden=0`).all(uid).map(entry => {
-      const snapshot = JSON.parse(entry.snapshot), room = this.get(entry.code);
+      let snapshot = JSON.parse(entry.snapshot);
+      let room = this.get(entry.code);
+      if (room?.phase === "queenNight" && !this.roomExpired(room, entry.activity) && Date.now() >= room.queenNight.endsAt) {
+        room = this.accessibleRoom(entry.code);
+        snapshot = JSON.parse(this.entry(uid, entry.code).snapshot);
+      }
       const member = room && (room.host === uid || [...room.players, ...(room.spectators || [])].some(p => p.uid === uid));
       const expired = this.roomExpired(room, entry.activity);
       const available = !!member && (room.createdAt || 0) === snapshot.createdAt && !expired;

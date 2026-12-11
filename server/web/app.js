@@ -559,6 +559,8 @@
     actionLoading: false,
     actionLabel: "",
     actionChoices: [],
+    voteSkills: [],
+    voteSkillIndex: 0,
     hunterModes: false,
     hunterMode: "",
     hunterChoices: [],
@@ -1798,7 +1800,9 @@
       if (navigator.vibrate) navigator.vibrate(pattern);
     } catch (e) {}
   }
+  let nightSession;
   function mask() {
+    nightSession?.stop();
     if (state.page === 'player-badges') state.selectedBadgeId = '';
     badgeNoticeCancel?.();
     if (grantNoticeOpen) modalCancel.onclick?.();
@@ -1821,6 +1825,8 @@
       actionLoading: false,
       actionLabel: "",
       actionChoices: [],
+      voteSkills: [],
+      voteSkillIndex: 0,
       hunterModes: false,
       hunterMode: "",
       hunterChoices: [],
@@ -2036,6 +2042,7 @@ function roomListItems(rooms) {
 
   // ===== polling / refresh =====
   async function refresh() {
+    const requestStart = Date.now();
     if (!roomCode) return;
     var code = roomCode;
     refreshSequence++;
@@ -2114,6 +2121,8 @@ function roomListItems(rooms) {
       patch.actionLoading = false;
       patch.actionLabel = "";
       patch.actionChoices = [];
+      patch.voteSkills = [];
+      patch.voteSkillIndex = 0;
       patch.hunterModes = false;
       patch.hunterMode = "";
       patch.hunterChoices = [];
@@ -2196,7 +2205,7 @@ function roomListItems(rooms) {
     patch.history = history;
     patch.latestResult = history.filter(function (entry) {
       var h = room.history[entry.key];
-      return ["toolVote", "toolQuest", "skillResult", "toolReverse", "toolKnife", "toolOffline", "toolCanceled", "team", "quest", "assassination"].indexOf(h.kind) !== -1 || (h.kind === "variant" && (h.number || h.resultType === "conversion" || /^本轮(?:阵营转换|不转换)$/.test(h.text)));
+      return ["toolVote", "toolQuest", "skillResult", "toolReverse", "toolKnife", "toolOffline", "toolCanceled", "team", "quest", "assassination"].indexOf(h.kind) !== -1 || (h.kind === "variant" && (h.number || ["conversion", "queenNight"].includes(h.resultType) || /^本轮(?:阵营转换|不转换)$/.test(h.text)));
     }).pop() || null;
     patch.canStart =
       room.players.length === room.capacity &&
@@ -2255,6 +2264,13 @@ function roomListItems(rooms) {
       state.settings.error = "房主已变更，你不再拥有管理权限。";
     }
     setState(patch);
+    if (foreground && state.page === "table" && (room.queenNight || nightSession)) {
+      nightSession ||= window.shadowtableQueenNight.createNightSession(
+        night => setState({ night }), (code, stage) => request("/api/rooms/" + code + "/night-receipt?stage=" + encodeURIComponent(stage))
+      );
+      nightSession.sync(room, requestStart);
+    }
+    if (room.queenNight) return;
     if (
       (!room.needsSubmission || room.me.submitted) &&
       (state.actionDialog || state.actionLoading)
@@ -2318,12 +2334,7 @@ function roomListItems(rooms) {
         recoverableError: false,
       });
       if (p.after === "enter") storage.remove("pendingEntry");
-      if (p.data.type === "queenInspect" && foreground && state.revealed) {
-        const gen = generation;
-        const card = await request("/api/rooms/" + roomCode + "/private");
-        if (alive && foreground && state.revealed && gen === generation && card.stage === state.room?.stage)
-          setState({ secret: { ...state.secret, queenSkill: card.queenSkill, queenChoice: null } });
-      } else mask();
+      if (p.data.type !== "confirmQueenNight") mask();
       if (p.after === "enter" || p.after === "entryVisit") {
         if (result.profile) { profileSequence++; state.profile = result.profile; state.profileLoading = false; }
         roomCode = result.code;
@@ -3265,6 +3276,8 @@ function roomListItems(rooms) {
       actionLoading: false,
       actionLabel: "",
       actionChoices: [],
+      voteSkills: [],
+      voteSkillIndex: 0,
       hunterModes: false,
       hunterMode: "",
       hunterChoices: [],
@@ -3335,6 +3348,8 @@ function roomListItems(rooms) {
       setState({
         actionDialog: true,
         actionLabel: response.action.label,
+        voteSkills: roomSheets.voteSkillChoices(response.action),
+        voteSkillIndex: 0,
         hunterModes: !!response.action.hunterModes,
         hunterMode: "",
         hunterChoices: hunterChoices,
@@ -3474,12 +3489,13 @@ function roomListItems(rooms) {
     if (!value || value.startsWith("mode:") ||
       !(state.actionChoices.some(c => c.value === value) ||
         (state.skillAction && state.swapOptions.includes(value)))) return;
-    cmd("submit", { value: state.skillTargetMode === "final" ? Number(value.split(":")[1]) : value });
+    const voteSkill = state.voteSkills[state.voteSkillIndex]?.value;
+    cmd("submit", { value: state.skillTargetMode === "final" ? Number(value.split(":")[1]) : value, ...(voteSkill ? { voteSkill } : {}) });
   }
   async function submitTarget(seatNum) {
     return confirmCommand(
       "确认提交？",
-      "提交 " + seatNum + " 号为最终目标，确认后不可更改。",
+      state.room.phase === "openingStrike" ? `开局刺杀 ${seatNum} 号？` : "提交 " + seatNum + " 号为最终目标，确认后不可更改。",
       "submit",
       { value: seatNum },
     );
@@ -4316,7 +4332,7 @@ function roomListItems(rooms) {
   function viewSkillHistory(secret, currentCard) {
     if (!secret?.skillHistory?.length) return "";
     return '<div class="identity-skill-history' + (currentCard ? ' private-info' : '') + '"><div class="' + (currentCard ? 'label' : 'small muted') + '">技能记录</div>' +
-      secret.skillHistory.map(record => '<div class="identity-skill-record"><span class="identity-skill-round small muted">第' + esc(record.round) + '轮</span><span class="identity-skill-text">' + esc(record.text) + '</span></div>').join('') + '</div>';
+      secret.skillHistory.map(record => '<div class="identity-skill-record"><span class="identity-skill-round small muted">' + esc(record.roundLabel || ("第" + record.round + "轮")) + '</span><span class="identity-skill-text">' + esc(record.text) + '</span></div>').join('') + '</div>';
   }
   function viewSkillDialog() {
     var locked = state.busy || state.hasPendingRequest || !state.network;
@@ -4457,6 +4473,12 @@ function roomListItems(rooms) {
       html +=
         "</div>" +
         btn("primary", "confirmSwap", "确认换号", null, state.busy || !state.network || state.swapSeats.length !== 2);
+    }
+    if (r.phase === "teamVote" && state.voteSkills.length) {
+      html += '<label>本次投票技能<select class="input" data-input="voteSkill"' +
+        (state.busy || pending || !state.network ? ' disabled' : '') + '>' +
+        state.voteSkills.map((option, index) => '<option value="' + index + '"' +
+          (index === state.voteSkillIndex ? ' selected' : '') + '>' + esc(option.label) + '</option>').join('') + '</select></label>';
     }
     if (state.stagedChoice) {
       html +=
@@ -4752,15 +4774,31 @@ function roomListItems(rooms) {
       (status?.detail ? '<div class="identity-info-note compact-review-detail">' + esc(status.detail) + '</div>' : '') +
       viewQueenInspection(identity) + viewIdentityInformation(identity, state.seats, false, true, 'review', info) + viewSkillHistory(identity, true) + '</div>';
   }
+  function viewQueenNight(night) {
+    const locked = state.busy || !!pending;
+    const option = (value, label, name, cls) => {
+      const chosen = night.choice === value;
+      return '<button type="button" class="' + cls + (chosen ? ' is-selected' : '') +
+        '" data-action="selectNightChoice" data-value="' + esc(value) + '" aria-pressed="' + chosen + '"' +
+        (locked ? ' disabled' : '') + '><span>' + esc(label) + '</span>' +
+        (name ? '<span class="queen-night-name">' + esc(name) + '</span>' : '') + '</button>';
+    };
+    const controls = night.phase === "choose" ?
+      '<div class="queen-night-options' + (night.conversion ? ' is-pair' : '') + '">' +
+      night.options.map(item => option(item.value, item.label, item.name, 'queen-night-option')).join('') + '</div>' +
+      option("pass", "本轮跳过", "", "queen-night-pass") +
+      btn("queen-night-confirm", "confirmNightChoice", state.busy ? "正在确认…" : night.choice ? "确认 · " + night.selectedLabel : "确认选择", null, !night.choice || locked || !state.network) :
+      '<div class="queen-night-receipt" role="status">' + esc(night.phase === "waiting" ? "等待统一揭晓" : night.detail || (night.receiptError ? "正在重新连接…" : "正在读取回执…")) + '</div>';
+    return '<section class="queen-night" role="dialog" aria-modal="true" aria-label="全员夜晚行动"><div class="queen-night-scroll"><div class="queen-night-panel">' +
+      '<div class="queen-night-header"><span>全员夜晚行动 · ' + esc(night.event) + '</span><span class="queen-night-time">' + night.seconds + ' 秒</span></div>' +
+      '<h2 class="queen-night-title">' + esc(night.title) + '</h2><div class="queen-night-hint">' + esc(night.hint) + '</div>' + controls +
+      (state.error || state.hasPendingRequest || !state.network ? btn('queen-night-pass', 'retry', '重新连接', null, state.busy) : '') + '</div></div></section>';
+  }
   function viewQueenInspection(identity) {
     const skill = identity.queenSkill;
     if (!skill) return "";
-    const choice = identity.queenChoice, locked = state.busy || !state.network;
-    const options = skill.options.map(option => '<option value="' + esc(option.value) + '"' + (choice?.value === option.value ? ' selected' : '') + '>' + esc(option.label) + '</option>').join('');
     return '<div class="queen-inspection"><div class="label">王后查验 · ' + esc(skill.status) + '</div>' +
-      (skill.detail ? '<div role="status">' + esc(skill.detail) + '</div>' : '') +
-      (options ? '<select class="queen-target" data-change="queenTarget" aria-label="选择查验目标"' + (locked ? ' disabled' : '') + '><option value="">选择查验目标</option>' + options + '</select>' +
-        btn('primary', 'inspectQueenTarget', '确认查验', null, locked || !choice) : '') + '</div>';
+      (skill.detail ? '<div>' + esc(skill.detail) + '</div>' : '') + '</div>';
   }
   function viewPlayerAction(r, card) {
     const { progress } = card;
@@ -5318,7 +5356,7 @@ function roomListItems(rooms) {
   function enhanceSelects(root) {
     root.querySelectorAll("select[data-change]").forEach(function (select) {
       var key = select.dataset.change;
-      if (key === "clearingMonth" || key === "queenTarget") return;
+      if (key === "clearingMonth") return;
       var label = key.startsWith('funRank') ? ({funRankMode:'玩法',funRankMetric:'趣味指标',funRankRole:'出刀角色'})[key] : key === "settingsKick" ? "要移出的玩家" : key === "settingsTransfer" ? "新房主" : /Capacity$/.test(key) ? "人数" : "板子";
       var trigger = document.createElement("button");
       trigger.type = "button";
@@ -5460,6 +5498,11 @@ function roomListItems(rooms) {
     const shell = ["lobby", "me", "table"].includes(state.page);
     const roomSheet = state.entrySheet || state.showRoomRules || state.showBoardDetails;
     var next = document.createElement("div");
+    if (state.night && state.page === "table" && state.room?.stage === state.night.stage) {
+      next.innerHTML = viewQueenNight(state.night);
+      patchDOM(app, next);
+      return;
+    }
     next.innerHTML =
       viewFairyResult() +
       viewIdentityChange() +
@@ -5525,10 +5568,11 @@ function roomListItems(rooms) {
     monthlyRules: () => { if (state.monthlyReport) return confirm('月报统计口径', state.monthlyReport.rules.join('\n\n'), false, '知道了'); },
     monthlyShare: shareMonthlyReport,
     toggleIdentityHelp, openIdentityRoleHelp, closeIdentityRoleHelp, openIdentityHistory, closeIdentityHistory, toggleIdentityHistory, hideIdentityHistory,
-    inspectQueenTarget: function () {
-      const choice = state.secret?.queenChoice;
-      if (foreground && state.revealed && choice && !state.busy && state.network)
-        return cmd("queenInspect", { value: choice.value });
+    selectNightChoice: el => { if (!state.busy && !pending) nightSession?.select(el.dataset.value); },
+    confirmNightChoice: () => {
+      const night = state.night;
+      if (night?.phase === "choose" && night.choice && night.stage === state.room?.stage)
+        return cmd("confirmQueenNight", { value: night.choice });
     },
     startWebLogin, continueAsGuest,
     loadBadgeManager,
@@ -5994,11 +6038,7 @@ function roomListItems(rooms) {
     },
   };
   var CHANGES = {
-    queenTarget: function (el) {
-      if (!state.revealed || !state.secret?.queenSkill || state.busy) return;
-      const choice = state.secret.queenSkill.options.find(option => option.value === el.value);
-      setState({ secret: { ...state.secret, queenChoice: choice || null } });
-    },
+
     clearingMonth: function (el) {
       if (state.clearingLoading || state.clearingSaving || state.clearingConfirming || clearingPending || !state.clearingMonths.includes(el.value)) return;
       state.clearingMonth = el.value; state.clearingNotice = '';
@@ -6050,6 +6090,10 @@ function roomListItems(rooms) {
     },
   };
   var INPUTS = {
+    voteSkill: function (el) {
+      const index = Number(el.value);
+      if (state.actionDialog && state.voteSkills[index]) setState({ voteSkillIndex: index });
+    },
     rankPickerSearch: el => rankPicker?.search(el.value),
     badgeLookup: el => badgeRankController?.search(el.value),
     boardDetailSearch: function (el) { setState({ boardDetailQuery: el.value }); },

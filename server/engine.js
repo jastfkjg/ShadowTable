@@ -5,6 +5,7 @@ const variants = require("./variants");
 const knights = require("./knights");
 const fairy = require("./fairy");
 const queens = require("./queens");
+const lancesAndQueens = require("./lances-and-queens");
 const scoring = require("./scoring");
 const RuleError = require("./rule-error");
 const fun = require("./fun");
@@ -117,10 +118,11 @@ const BOARDS = [
   },
   {
     id: "queens",
-    name: "阿瓦隆 · 红蓝王后",
+    name: "阿瓦隆 · 兰斯与王后",
+    namesByCapacity: { 12: "阿瓦隆 · 红蓝王后" },
     available: true,
-    counts: [12],
-    description: "12人7蓝5红；兰斯转换后蓝王后可寻人，任务成功后红王后可秘密查验",
+    counts: [10],
+    description: "10人6蓝4红，刺客开局刺杀，双兰斯反转组队票，蓝王后可封锁反转",
   },
 ];
 const ROLES = {
@@ -138,6 +140,7 @@ const ROLES = {
   redTraitor: ["红内奸", "evil"],
 };
 const PHASES = {
+  openingStrike: "开局刺杀",
   tools: "等待房主发起操作",
   lobby: "入座与准备",
   identity: "私密身份确认",
@@ -319,6 +322,9 @@ function archiveResult(room) {
   for (const player of room.matchRecord.players) player.fun = projections.find(row => row.uid === player.uid).fun;
 }
 function roleDeck(boardId, capacity) {
+  // Previously saved twelve-seat rooms keep their original deck and night rules.
+  if (boardId === "queens" && capacity === 12)
+    return [...variants.decks.queens, "servant", "oberon"];
   if (variants.decks[boardId]) return [...variants.decks[boardId]];
   if (boardId === "lancelot")
     return [
@@ -454,6 +460,8 @@ function clearGame(room) {
     "roles",
     "knights",
     "lancelot",
+    "queenNight",
+    "queens",
     "fairy",
     "submissions",
     "leader",
@@ -497,7 +505,8 @@ function start(room, flexible = false) {
     room.players.length === room.capacity && room.players.every((p) => p.ready),
     "需要所有座位入座且全员准备",
   );
-  board(room.board, room.capacity);
+  const legacyQueens = room.board === "queens" && room.capacity === 12;
+  if (!legacyQueens) board(room.board, room.capacity);
   delete room.previousCardRefunds;
   room.fairyEnabled = fairy.enabled(room);
   room.players.sort((a, b) => a.seat - b.seat);
@@ -535,15 +544,16 @@ function start(room, flexible = false) {
   room.toolSequence = 0;
   if (isKnights(room.board)) knights.init(room, shuffle);
   replay.init(room, ROLES);
-  if (["lancelot", "queens"].includes(room.board)) room.lancelot = {
+  if (room.board === "lancelot" || legacyQueens) room.lancelot = {
     conversions: shuffle([true, true, false, false, false, false, false]),
     players: Object.fromEntries(Object.entries(room.roles)
       .filter(([, role]) => ["blueLancelot", "redLancelot"].includes(role))
       .map(([uid, role]) => [uid, { faction: ROLES[role][1], identityRevision: 0, identityAcknowledged: 0 }])),
   };
+  if (room.board === "queens" && !legacyQueens) lancesAndQueens.init(room, ROLES);
   fairy.init(room);
-  if (isKnights(room.board) || room.board === "chaos" || room.lancelot) room.flexible = true;
-  stage(room, room.flexible ? "tools" : "identity");
+  if (isKnights(room.board) || room.board === "chaos" || room.lancelot || room.queens) room.flexible = true;
+  stage(room, room.queens ? "openingStrike" : room.flexible ? "tools" : "identity");
 }
 function faction(room, uid) {
   if (room.knights) return knights.side(room, uid, ROLES);
@@ -607,6 +617,10 @@ function actionSpec(room, uid) {
     return null;
   const targets = room.players.map((p) => ({ seat: p.seat, name: p.name }));
   switch (room.phase) {
+    case "openingStrike":
+      return room.roles[uid] === "assassin"
+        ? { kind: "target", label: "选择开局刺杀目标", targets: targets.filter(t => t.seat !== p.seat) }
+        : null;
     case "identity":
       return {
         kind: "confirm",
@@ -618,6 +632,7 @@ function actionSpec(room, uid) {
         kind: "vote",
         label: "是否同意这支队伍？",
         choices: ["approve", "reject"],
+        ...(room.queens ? { voteSkills: lancesAndQueens.voteOptions(room, p) } : {}),
       };
     case "quest":
       return room.team.includes(p.seat)
@@ -717,6 +732,8 @@ function privateIdentity(room, uid) {
     else if (room.board === "chaos" && ["blueThief", "redThief"].includes(role))
       information = `你的盗贼同伴：${visible(["blueThief", "redThief"])}号。`;
     else if (role === "oberon") information = "没有视野。你与其他坏人不互认。";
+  } else if (room.queens) {
+    information = lancesAndQueens.vision(room, role, seats, namedInitialAllies);
   } else if (room.board === "queens" && role !== "percival") {
     if (role === "merlin")
       information = `你看见的举手座位：${seats(r => ["morgana", "assassin", "oberon", "redLancelot"].includes(r))}号（不区分身份）。`;
@@ -782,7 +799,9 @@ function privateIdentity(room, uid) {
   const fairyResult = fairy.result(room, uid);
   if (fairyResult?.fairyInfo) information += ` ${fairyResult.fairyInfo}`;
   if (room.knights) information += require("./knight-role-help").identityHelp(role, room.capacity);
-  const queenSkill = room.board === "queens" ? queens.privateSkill(room, role) : null;
+  if (room.queens && lancesAndQueens.abilities[role])
+    information += "\n\n角色能力\n一句话：" + lancesAndQueens.abilities[role];
+  const queenSkill = room.board === "queens" && room.lancelot ? queens.privateSkill(room, role) : null;
   if (queenSkill) {
     information += "\n\n角色能力\n一句话：" + queens.abilities[role];
     if (role === "redQueen") information += "\n初始视野：你看不见任何人，也不会被任何人看见。";
@@ -792,8 +811,8 @@ function privateIdentity(room, uid) {
     game: room.game,
     stage: room.stage,
     identityRevision: identityRevision(room, uid),
-    skillStatus: room.knights ? knights.skillStatus(room, uid) : null,
-    skillHistory: room.knights ? knights.skillHistory(room, uid) : [],
+    skillStatus: room.queens ? lancesAndQueens.skillStatus(room, role) : room.knights ? knights.skillStatus(room, uid) : null,
+    skillHistory: room.queens && role === "blueQueen" ? room.queens.reports : room.knights ? knights.skillHistory(room, uid) : [],
     passiveVision: !!room.knights && role === "prophet",
     fairyResult: fairyResult?.fairyInfo
       ? {
@@ -927,6 +946,19 @@ function convertLancelots(room) {
     text: change ? "本轮阵营转换" : "本轮不转换",
     resultType: "conversion",
   });
+  return change;
+}
+function startQueenNight(room, kind) {
+  queens.startNight(room, kind);
+  stage(room, "queenNight");
+}
+function expireQueenNight(room, now = Date.now()) {
+  if (room?.phase !== "queenNight" || now < room.queenNight.endsAt) return false;
+  const startedAt = room.queenNight.endsAt;
+  queens.finishNight(room);
+  room.history.push({ kind: "variant", resultType: "queenNight", text: "夜晚行动结束", startedAt });
+  stage(room, "tools");
+  return true;
 }
 function beginActivity(room, input) {
   requireRule(canUseTools(room), "请先发放身份，结束后需重新开局");
@@ -974,9 +1006,10 @@ function beginActivity(room, input) {
       room.toolSequence++;
       room.activity = { kind, number: room.toolSequence, threshold: null, startedAt: Date.now() };
     } else {
-      convertLancelots(room);
+      const changed = convertLancelots(room);
       room.flexible = true;
-      stage(room, "tools");
+      if (changed && room.board === "queens") startQueenNight(room, "conversion");
+      else stage(room, "tools");
     }
     return;
   }
@@ -1141,6 +1174,7 @@ function settleActivity(room, defaulted = []) {
           ? null
           : room.submissions[p.uid] === "approve",
     }));
+    if (room.queens) lancesAndQueens.settleVote(room, votes);
     recordVote(room, {
       kind: "toolVote",
       number,
@@ -1170,6 +1204,12 @@ function settleActivity(room, defaulted = []) {
     };
     room.history.push(result);
     fun.recordQuest(room, result, faction, defaulted);
+    if (room.board === "queens" && room.lancelot && result.success) {
+      room.activity = null;
+      room.team = [];
+      startQueenNight(room, "quest");
+      return;
+    }
   } else {
     const assassin = room.players.find((p) =>
       room.knights
@@ -1230,7 +1270,9 @@ function closeWaitingPolicy(room) {
       label: "未交者记弃权并结算",
       title: "提前截止投票？",
       description:
-        "未提交者记为弃权；赞成票仍需超过本次全部有投票资格玩家的一半才通过。已提交的票不会更改。",
+        room.queens
+          ? "未提交者记为弃权。已提交的投票技能照常结算，最终赞成票须超过全桌半数。"
+          : "未提交者记为弃权；赞成票仍需超过本次全部有投票资格玩家的一半才通过。已提交的票不会更改。",
     };
   if (room.phase === "quest")
     return {
@@ -1267,6 +1309,7 @@ function settleIfComplete(room, defaulted = []) {
     settleActivity(room, defaulted);
 }
 function phaseName(room) {
+  if (room.phase === "queenNight") return "全员夜晚行动";
   if (SPECIAL_PHASES.includes(room.phase))
     return {
       skillPrepare: "同时秘密使用技能",
@@ -1407,7 +1450,8 @@ function publicView(room, uid) {
           }
         : null,
     flexible: !!room.flexible,
-    canUseTools: room.host === uid && canUseTools(room),
+    canUseTools: room.host === uid && canUseTools(room) && !["queenNight", "openingStrike"].includes(room.phase),
+    ...(room.phase === "queenNight" ? { queenNight: { kind: room.queenNight.kind, chooseUntil: room.queenNight.chooseUntil, endsAt: room.queenNight.endsAt, serverTime: Date.now(), confirmed: !!room.queenNight.confirmed[uid] } } : {}),
     winnerOptions: winnerOptions(room),
     unrecordedCardNotice: "本局已扣的回避卡和阵营卡将退还给对应玩家。",
     scoreSettlement: registrationOptions(scoring.settlementOptions(room)),
@@ -1463,7 +1507,8 @@ function publicView(room, uid) {
         !!fairyResult?.fairyInfo &&
         (fairyResult.fairyRevision || 1) >
           (fairyResult.fairyAcknowledged || 0),
-      identityChanged:
+      // This board delivers conversion notices privately during the common receipt window.
+      identityChanged: room.board !== "queens" &&
         identityRevision(room, uid) >
         (identityState(room, uid)?.identityAcknowledged || 0),
     },
@@ -1538,6 +1583,11 @@ function applyCommand(room, uid, input) {
   if (input.type === "avoidance") requireRule(room.phase === "lobby", "身份已发放，无法修改本局用卡", 409);
   requireRule(input.stage === room.stage, "阶段已变化，请刷新后重新操作", 409);
   const { type } = input;
+  if (type === "confirmQueenNight") return queens.confirm(room, uid, input.value, faction);
+  if (room.phase === "openingStrike" && ["beginActivity", "advance", "settleTool", "closeWaiting", "cancelActivity", "finishTools"].includes(type))
+    throw new RuleError("请等待刺客完成开局刺杀", 409);
+  if (room.phase === "queenNight" && ["beginActivity", "advance", "settleTool", "closeWaiting", "cancelActivity", "finishTools"].includes(type))
+    throw new RuleError("全员夜晚行动中，请在统一收屏后继续", 409);
   if (
     [
       "configure",
@@ -1620,11 +1670,6 @@ function applyCommand(room, uid, input) {
       409,
     );
     state.fairyAcknowledged = input.revision;
-    return;
-  }
-  if (type === "queenInspect") {
-    requireRule(room.board === "queens" && canUseTools(room) && p.seat !== null, "当前不能使用王后查验");
-    queens.inspect(room, uid, input.value, faction);
     return;
   }
   if (type === "ackIdentity") {
@@ -1934,6 +1979,7 @@ function applyCommand(room, uid, input) {
       !["lobby", "ended", "terminated"].includes(room.phase),
       "没有进行中的对局",
     );
+    if (room.phase === "queenNight") queens.finishNight(room);
     room.result = { winner: null, reason: "房主终止了对局，本局不判胜负" };
     stage(room, "terminated");
     return;
@@ -1999,8 +2045,17 @@ function applyCommand(room, uid, input) {
         : spec.choices.includes(input.value),
       "该操作或目标不合法",
     );
+    if (input.voteSkill !== undefined)
+      requireRule(spec.voteSkills?.some(option => option.value === input.voteSkill), "本次投票技能或目标不合法");
+    if (room.phase === "openingStrike") {
+      room.queens.openingTarget = input.value;
+      stage(room, "tools");
+      return;
+    }
     // Last submission and settlement commit together, including any hunter interruption.
     const next = room.flexible && room.activity ? structuredClone(room) : room;
+    if (input.voteSkill !== undefined)
+      (next.activity.voteSkills ||= {})[room.roles[uid]] = input.voteSkill;
     next.submissions[uid] = input.value;
     settleIfComplete(next);
     Object.assign(room, next);
@@ -2156,6 +2211,7 @@ module.exports = {
   setLobbyScoring,
   setLobbyBadges,
   privateView,
+  expireQueenNight,
   actionSpec,
   roleIds: Object.keys(ROLES),
   roleName: (role) => ROLES[role]?.[0] || null,

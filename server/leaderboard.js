@@ -4,6 +4,7 @@ const { RuleError, roleName } = require("./engine");
 const { roles: variantRoles } = require("./variants");
 const { readProfile } = require("./profile");
 const { RANK_MIN_PLAYERS } = require("./match-management");
+const { monthAt, monthRange } = require("../miniprogram/monthly-report");
 const fun = require("./fun");
 const eligibleRole = (def, role) => {
   if (def.countOnly) return false;
@@ -31,12 +32,16 @@ function periodRange(period, now) {
     end: Date.UTC(local.getUTCFullYear(), local.getUTCMonth() + 1, 1) - 8 * 3600000,
   };
 }
-function parseQuery(params) {
-  const allowed = new Set(["metric", "period", "offset", "version", "mode", "role", "sort", "nearby"]);
+function parseQuery(params, now) {
+  const allowed = new Set(["metric", "period", "month", "offset", "version", "mode", "role", "sort", "nearby"]);
   for (const key of params.keys())
     if (!allowed.has(key) || params.getAll(key).length !== 1) throw new RuleError("排行榜参数无效", 400);
   const metric = params.get("metric") ?? "games", requestedPeriod = params.get("period") ?? "month";
   const period = metric === "points" && requestedPeriod === "all" ? "month" : requestedPeriod;
+  const month = params.get("month");
+  if (month !== null && (metric !== "points" || requestedPeriod !== "month" ||
+      !/^20\d{2}-(0[1-9]|1[0-2])$/.test(month) || month > monthAt(now)))
+    throw new RuleError("请选择有效的积分榜月份", 400);
   const offset = params.get("offset") ?? "0", version = params.get("version");
   const nearby = params.has("nearby");
   if (nearby && (params.get("nearby") !== "1" || offset !== "0")) throw new RuleError("排行榜参数无效", 400);
@@ -48,7 +53,7 @@ function parseQuery(params) {
   if (funMetric ? mode !== "all" && !Object.hasOwn(fun.modes, mode) || !["count", "rate"].includes(sort) || role && !eligibleRole(funMetric, role) || role && !roleName(role)
     : ["mode", "role", "sort"].some(key => params.has(key))) throw new RuleError("排行榜参数无效",400);
   if (funMetric?.countOnly && (sort !== "count" || role || mode !== "all")) throw new RuleError("该趣味指标仅支持总次数榜，不提供比例或身份筛选", 400);
-  return { metric, period, offset: Number(offset), version, funMetric, mode, role, sort, nearby };
+  return { metric, period, month, offset: Number(offset), version, funMetric, mode, role, sort, nearby };
 }
 const summary = row => {
   const total = row?.total || 0, wins = row?.wins || 0;
@@ -84,8 +89,9 @@ class Leaderboard {
       WHERE p.outcome IN ('win','loss') AND s.ended<=? ORDER BY s.ended DESC LIMIT 1`).get(now);
     return latest ? periodRange("day", latest.ended) : { start: null, end: null };
   }
-  snapshot(metric, period, now) {
-    const range = period === "recent" ? this.recentRange(now) : periodRange(period, now), key = metric + ":" + period;
+  snapshot(metric, period, now, month) {
+    const range = month ? monthRange(month) : period === "recent" ? this.recentRange(now) : periodRange(period, now);
+    const key = [metric, period, range.start].join(":");
     const old = this.cache.get(key);
     if (old && old.revision === this.store.leaderboardRevision && old.start === range.start && now >= old.updatedAt && now - old.updatedAt < CACHE_MS) return old;
     const faction = ["good", "evil"].includes(metric) ? metric : null;
@@ -125,10 +131,10 @@ class Leaderboard {
     return snapshot;
   }
   read(uid, params, now = Date.now()) {
-    const selection = parseQuery(params);
+    const selection = parseQuery(params, now);
     if (selection.funMetric) return this.readFun(uid, selection, now);
-    const { metric, period, offset, version, nearby } = selection;
-    const snapshot = this.snapshot(metric, period, now);
+    const { metric, period, month, offset, version, nearby } = selection;
+    const snapshot = this.snapshot(metric, period, now, month);
     if (version && version !== snapshot.version) throw new RuleError("榜单已更新，请刷新后继续查看", 409);
     const own = snapshot.aggregates.get(uid), ownStats = summary(own);
     if (metric === "points") ownStats.points = own?.points || 0;
@@ -142,6 +148,7 @@ class Leaderboard {
     });
     return {
       metric, period, availableMetrics: Object.keys(METRICS), periodStart: snapshot.start, periodEnd: snapshot.end, timezone: "Asia/Shanghai",
+      ...(metric === "points" ? { currentMonth: monthAt(now), ...(period === "month" ? { month: monthAt(snapshot.start) } : {}) } : {}),
       availableFunMetrics: fun.publicMetrics(),
       minPlayers: RANK_MIN_PLAYERS, threshold: METRICS[metric], eligibleCount: snapshot.eligible.length, maxRows: MAX_ROWS,
       updatedAt: snapshot.updatedAt, version: snapshot.version,

@@ -362,6 +362,38 @@ test('今日积分按北京时间半开日区间累计计分局和调整，零�
       assert.throws(() => query(board, 'wx:me', 'metric=' + metric + '&period=day'), e => e.status === 400);
   } finally { store.close(); }
 });
+test('历史月积分按北京时间归档，公开榜、我的排名和分页版本属于同一个月份', () => {
+  const boundary = Date.parse('2025-12-31T16:00:00Z');
+  let now = boundary - 1;
+  const store = new Store(':memory:', { clock: () => now });
+  try {
+    const board = new Leaderboard(store);
+    const read = (params = '') => board.read('wx:me', new URLSearchParams('metric=points' + params), now);
+    function score(own, other) {
+      store.archiveMatch({ id: randomUUID(), board: 'classic', capacity: 9, endedAt: now,
+        players: [['wx:me', own], ['wx:other', other]].map(([uid, total]) => ({
+          uid, faction: 'good', outcome: 'win', score: { status: 'scored', total, breakdown: [] },
+        })) });
+    }
+    score(2, 7);
+    store.transaction(() => store.adjustPlayerScore({ uid: 'wx:me', mode: 'delta', points: 3, revision: store.scoreRevision('wx:me') }));
+    now = boundary;
+    score(9, 1);
+    const jan = read(), dec = read('&period=month&month=2025-12&nearby=1');
+    assert.deepEqual([jan.currentMonth, jan.month, jan.me.rank, jan.me.points], ['2026-01', '2026-01', 1, 9]);
+    assert.deepEqual([dec.currentMonth, dec.month, dec.periodEnd, dec.me.rank, dec.me.points], ['2026-01', '2025-12', boundary, 2, 5]);
+    assert.deepEqual(dec.rows.map(r => [r.rank, r.points, r.isSelf]), [[1, 7, false], [2, 5, true]]);
+    assert.deepEqual(dec.nearby, dec.rows);
+    assert.equal(read('&month=2025-12&version=' + dec.version).version, dec.version);
+    assert.equal(read('&month=2026-01').version, jan.version);
+    assert.throws(() => read('&month=2025-12&version=' + jan.version), e => e.status === 409);
+    const nov = read('&month=2025-11');
+    assert.deepEqual([nov.rows, nov.me.rank, nov.me.points], [[], null, 0]);
+    for (const suffix of ['&month=', '&month=2026-02', '&month=2025-13', '&month=2025-1', '&month=2025-12&month=2025-11', '&period=recent&month=2025-12'])
+      assert.throws(() => read(suffix), e => e.status === 400);
+    assert.throws(() => board.read('wx:me', new URLSearchParams('metric=games&month=2025-12'), now), e => e.status === 400);
+  } finally { store.close(); }
+});
 test('最近积分跨月保留最后一个计分日，由首场有效计分局切换日期和分页版本', () => {
   const monthStart = Date.parse('2026-09-30T16:00:00Z'), day = 86400000;
   let now = monthStart - 1;

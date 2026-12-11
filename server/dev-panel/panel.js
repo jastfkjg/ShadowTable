@@ -626,6 +626,9 @@ if (typeof document !== "undefined") {
               ),
             )
             .join("");
+          for (const skill of spec.voteSkills || []) {
+            actions += choices.map(value => `<button data-action="${escape(value)}" data-vote-skill="${escape(skill.value)}">${escape(names[value])} · ${escape(skill.label)}</button>`).join("");
+          }
           if (spec.hunterModes) {
             actions = hunterMode ? `<p>第 2 步：${hunterMode === "detonate" ? "选择相邻一人，自爆开枪" : "选择出局时开枪的目标"}</p>` + actions + button("hunterMode:", "返回选择技能方式") : '<p>第 1 步：选择技能方式</p>' + button("hunterMode:detonate", "主动技能") + button("hunterMode:passive", "被动技能") + button("pass", "不使用技能");
           }
@@ -642,7 +645,7 @@ if (typeof document !== "undefined") {
           }
         } else if (spec?.targets) {
           actions =
-            `<label>最终目标<select data-target><option value="">选择座位</option>${spec.targets.map((t) => `<option value="${t.seat}" ${String(targets[actor.id]) === String(t.seat) ? "selected" : ""}>${t.seat}号 · ${escape(t.name)}</option>`).join("")}</select></label>` +
+            `<label>${r.phase === "openingStrike" ? "开局刺杀目标" : "最终目标"}<select data-target><option value="">选择座位</option>${spec.targets.map((t) => `<option value="${t.seat}" ${String(targets[actor.id]) === String(t.seat) ? "selected" : ""}>${t.seat}号 · ${escape(t.name)}</option>`).join("")}</select></label>` +
             button("target", "确认目标");
         }
         if (
@@ -913,7 +916,7 @@ if (typeof document !== "undefined") {
     }
   });
   $("players").addEventListener("click", (e) => {
-    const action = e.target.closest("[data-action]")?.dataset.action;
+    const { action, voteSkill } = e.target.closest("[data-action]")?.dataset || {};
     const actor = companion.actors.find(
       (a) => a.id === e.target.closest("[data-actor]")?.dataset.actor,
     );
@@ -1055,7 +1058,7 @@ if (typeof document !== "undefined") {
         });
       if (action === "closeOffline") return companion.command(actor, action, { keepPlaying: true });
       if (actor.secret?.action?.choices?.includes(action))
-        return companion.command(actor, "submit", { value: action });
+        return companion.command(actor, "submit", { value: action, ...(voteSkill ? { voteSkill } : {}) });
       return companion.command(actor, action);
     });
   });

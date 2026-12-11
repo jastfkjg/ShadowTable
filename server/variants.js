@@ -29,8 +29,8 @@ const roles = {
 };
 const decks = {
   queens: [
-    "merlin", "percival", "blueLancelot", "blueQueen", "servant", "servant", "servant",
-    "redQueen", "morgana", "assassin", "oberon", "redLancelot",
+    "merlin", "percival", "blueLancelot", "blueQueen", "servant", "servant",
+    "redQueen", "morgana", "assassin", "redLancelot",
   ],
   chaos: [
     "merlin",
