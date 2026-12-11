@@ -137,6 +137,8 @@ class Companion {
           return;
         }
         actor.unavailable = false;
+        if (room.stage !== actor.voteSkillDraft?.stage || room.me.submitted) delete actor.voteSkillDraft;
+        if (room.queenNight) actor.nightClockOffset = room.queenNight.serverTime - Date.now();
         actor.room = room;
         actor.secret = secret;
         actor.error = "";
@@ -273,6 +275,15 @@ class Companion {
     this.cleanup = null;
     this.save();
   }
+  selectedVoteSkill(actor) {
+    const draft = actor.voteSkillDraft;
+    return draft && actor.room.phase === "teamVote" && draft.stage === actor.room.stage
+      && actor.secret?.action?.voteSkills?.some(skill => skill.value === draft.value) ? draft.value : "";
+  }
+  submitChoice(actor, value) {
+    const voteSkill = this.selectedVoteSkill(actor);
+    return this.command(actor, "submit", { value, ...(voteSkill ? { voteSkill } : {}) });
+  }
   async batch(value, progress = () => {}) {
     let count = 0;
     if (value === "ready") {
@@ -293,7 +304,7 @@ class Companion {
         !actor.secret?.action?.choices?.includes(value)
       )
         continue;
-      await this.command(actor, "submit", { value });
+      await this.submitChoice(actor, value);
       count++;
     }
     return count;
@@ -405,6 +416,25 @@ if (typeof document !== "undefined") {
     );
   const button = (action, label, disabled = false) =>
     `<button data-action="${action}" ${disabled ? "disabled" : ""}>${label}</button>`;
+  function renderPrivateRole(secret) {
+    const status = secret.skillStatus;
+    const report = secret.skillHistory?.at(-1);
+    return `<p class="role">${escape(secret.role)} · ${escape(secret.faction)}</p><p class="private-information">${escape(secret.information)}</p>` +
+      (status ? `<p>${escape(status.title)} ${escape(status.detail)}</p>` : "") +
+      (report?.roundLabel && report.text ? `<p>${escape(report.roundLabel)} · ${escape(report.text)}</p>` : "") +
+      (secret.queenSkill?.detail ? `<p>${escape(secret.queenSkill.detail)}</p>` : "");
+  }
+  function nightActions(actor) {
+    const { queenNight, players } = actor.room;
+    if (Date.now() + actor.nightClockOffset >= queenNight.chooseUntil) return "夜晚选择已截止";
+    if (queenNight.confirmed) return '<span class="submitted">夜晚选择已确认</span>';
+    const conversion = queenNight.kind === "conversion";
+    const options = conversion ? [["redLancelot", "初始红兰斯"], ["blueLancelot", "初始蓝兰斯"]]
+      : players.map(player => [player.seat, player.seat + "号 · " + player.name]);
+    return '<fieldset class="companion-skill"><legend>' + (conversion ? "选择寻找对象" : "选择查验座位") +
+      '</legend>' + options.map(([value, label]) => button("night:" + value, escape(label))).join(" ") +
+      " " + button("night:pass", "本轮跳过") + "</fieldset>";
+  }
   function honorSelection(actor) {
     const h = actor.room?.honors;
     if (h?.status !== "open" || !h.canVote) return null;
@@ -601,6 +631,7 @@ if (typeof document !== "undefined") {
           actions = button("ready", r.me.ready ? "取消准备" : "准备");
         else if (r?.phase === "ended")
           actions = renderHonors(actor);
+        else if (r?.queenNight && r.me.seat != null) actions = nightActions(actor);
         else if (r?.me.submitted)
           actions = '<span class="submitted">已提交</span>';
         else if (spec?.choices) {
@@ -626,8 +657,12 @@ if (typeof document !== "undefined") {
               ),
             )
             .join("");
-          for (const skill of spec.voteSkills || []) {
-            actions += choices.map(value => `<button data-action="${escape(value)}" data-vote-skill="${escape(skill.value)}">${escape(names[value])} · ${escape(skill.label)}</button>`).join("");
+          if (spec.voteSkills?.length) {
+            const selected = companion.selectedVoteSkill(actor);
+            const options = [{ value: "", label: "保留技能" }, ...spec.voteSkills];
+            actions = '<fieldset class="companion-skill"><legend>本次投票技能</legend>' +
+              options.map(skill => `<button data-action="voteSkill:${escape(skill.value)}" aria-pressed="${selected === skill.value}">${escape(skill.label)}</button>`).join(" ") +
+              '<p>选好技能后，点「赞成」或「反对」一起提交。批量投票也使用当前选择。</p></fieldset>' + actions;
           }
           if (spec.hunterModes) {
             actions = hunterMode ? `<p>第 2 步：${hunterMode === "detonate" ? "选择相邻一人，自爆开枪" : "选择出局时开枪的目标"}</p>` + actions + button("hunterMode:", "返回选择技能方式") : '<p>第 1 步：选择技能方式</p>' + button("hunterMode:detonate", "主动技能") + button("hunterMode:passive", "被动技能") + button("pass", "不使用技能");
@@ -693,8 +728,8 @@ if (typeof document !== "undefined") {
                 ["vote", "发起投票"],
                 ["quest", "发起任务"],
               ];
-              if (r.knights)
-                kinds.push(["skills", "发起技能"], ["conversion", "执行转化"]);
+              if (r.knights) kinds.push(["skills", "发起技能"]);
+              if (r.supportsConversion || r.knights) kinds.push(["conversion", "执行转化"]);
               if (r.fairyEnabled) kinds.push(["fairy", "发起仙女查验"]);
               if (!r.knifeOffline) kinds.push(["assassination", "发起刀人"]);
               if (r.hasReverse && !r.assisted)
@@ -721,9 +756,7 @@ if (typeof document !== "undefined") {
           actions += hostActions + '</section>';
         }
         const role =
-          $("reveal").checked && actor.secret
-            ? `<p class="role">${escape(actor.secret.role)} · ${escape(actor.secret.faction)}</p><p class="private-information">${escape(actor.secret.information)}</p>`
-            : "";
+          $("reveal").checked && actor.secret ? renderPrivateRole(actor.secret) : "";
         const status = r?.phase === "ended" ? (r.winnerOptions || []).find(option => option.value === r.result?.winner)?.label || "本局已结束 · 不计战绩"
           : r?.phase === "terminated" ? "本局已终止 · 不判胜负"
           : spec?.label || (r?.phase === "lobby" ? (r.me.ready ? "已准备" : "等待准备") : r?.me.isHost ? "可管理本局流程" : "等待下一阶段");
@@ -916,7 +949,7 @@ if (typeof document !== "undefined") {
     }
   });
   $("players").addEventListener("click", (e) => {
-    const { action, voteSkill } = e.target.closest("[data-action]")?.dataset || {};
+    const { action } = e.target.closest("[data-action]")?.dataset || {};
     const actor = companion.actors.find(
       (a) => a.id === e.target.closest("[data-actor]")?.dataset.actor,
     );
@@ -934,6 +967,19 @@ if (typeof document !== "undefined") {
         { actor, refresh: false },
       );
       return;
+    }
+    if (action.startsWith("voteSkill:")) {
+      const value = action.slice("voteSkill:".length), skills = actor.secret?.action?.voteSkills;
+      if (actor.pending || actor.room?.phase !== "teamVote" || actor.room.me.submitted ||
+          !skills?.length || (value && !skills.some(skill => skill.value === value))) return;
+      actor.voteSkillDraft = { stage: actor.room.stage, value };
+      render();
+      return;
+    }
+    if (action.startsWith("night:")) {
+      const night = actor.room?.queenNight, value = action.slice("night:".length);
+      if (actor.pending || !night || night.confirmed || Date.now() + actor.nightClockOffset >= night.chooseUntil) return;
+      return run(() => companion.command(actor, "confirmQueenNight", { value }), "夜晚选择已确认");
     }
     if (action.startsWith("hunterMode:")) {
       if (!actor.secret?.action?.hunterModes) return;
@@ -1058,7 +1104,7 @@ if (typeof document !== "undefined") {
         });
       if (action === "closeOffline") return companion.command(actor, action, { keepPlaying: true });
       if (actor.secret?.action?.choices?.includes(action))
-        return companion.command(actor, "submit", { value: action, ...(voteSkill ? { voteSkill } : {}) });
+        return companion.submitChoice(actor, action);
       return companion.command(actor, action);
     });
   });

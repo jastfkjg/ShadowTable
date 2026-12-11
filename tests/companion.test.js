@@ -630,3 +630,29 @@ test("失效房间或凭据的未确认请求可显式移除，网络错误保�
     assert.equal(companion.actors.length, status === 500 ? 1 : 0);
   }
 });
+
+test("兰斯与王后陪测台批量投票同时提交三名玩家各自选好的技能", async t => {
+  const a = await launch();
+  t.after(a.close);
+  const { token } = await a.request("/api/dev-login", null, {});
+  const { code } = await a.request("/api/rooms", token, { name: "陪测房主", board: "queens", capacity: 10 });
+  const host = { id: "host", token, name: "陪测房主", joined: true };
+  const panel = new Companion({ request: a.request, state: { code, actors: [host] } });
+  await panel.fill();
+  await panel.batch("ready");
+  await panel.command(host, "start");
+  await panel.refresh();
+  const assassin = panel.actors.find(actor => actor.secret.action?.kind === "target");
+  const red = panel.actors.find(actor => actor.secret.role.includes("红兰斯"));
+  await panel.command(assassin, "submit", { value: red.room.me.seat });
+  await panel.refresh();
+  await panel.command(host, "beginActivity", { kind: "vote", team: [] });
+  await panel.refresh();
+  const skilled = panel.actors.filter(actor => actor.secret.action.voteSkills.length);
+  assert.equal(skilled.length, 3);
+  for (const actor of skilled) actor.voteSkillDraft = { stage: actor.room.stage, value: actor.secret.action.voteSkills[0].value };
+  assert.equal(await panel.batch("approve"), 10);
+  const { queens } = a.app.store.get(code);
+  assert.deepEqual(queens.used, { redLancelot: true, blueLancelot: true, blueQueen: true });
+  assert.match(queens.reports[0].text, /红兰斯已使用改票技能，蓝兰斯已使用改票技能/);
+});

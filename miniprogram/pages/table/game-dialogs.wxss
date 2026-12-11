@@ -118,7 +118,14 @@
 .process-vote button.quest-choice { min-height: 76px; padding: 14px; border-radius: 15px; }
 .process-vote .quest-choice-symbol { width: 34px; height: 34px; border-radius: 11px; }
 .process-vote .quest-choice-symbol image { width: 20px; height: 20px; }
-.vote-skill-picker { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; margin-top: 8px; padding: 0 12px; border: 1px solid var(--border); border-radius: 12px; color: var(--text); font-size: 14px; }
+.vote-skill-panel { margin-top: 9px; }
+.vote-skill-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 600; }
+.vote-skill-count { color: var(--muted); font-size: 11px; font-weight: 400; }
+.vote-skill-options { display: flex; gap: 7px; margin-top: 7px; }
+.vote-skill-options button.vote-skill-option, .vote-skill-options button.vote-skill-option[disabled]:not([type]) { display: flex; flex: 1; align-items: center; justify-content: center; gap: 5px; width: auto; min-width: 0; min-height: 44px; margin: 0; padding: 7px 3px; border: 1px solid var(--border); border-radius: 9px; background: var(--control-bg); color: var(--text); font-size: 13px; line-height: 1.35; }
+.vote-skill-options button.vote-skill-option.is-selected, .vote-skill-options button.vote-skill-option.is-selected[disabled]:not([type]) { border-color: var(--accent); background: rgba(229,198,139,.08); color: var(--accent); }
+.vote-skill-option .process-choice-radio { width: 13px; height: 13px; font-size: 10px; line-height: 1; }
+.vote-skill-hint { margin-top: 6px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .process-vote .task-choice-context { margin-top: 3px; }
 .process-vote .process-sheet-fields { padding-top: 0; }
 .table-sheet-backdrop .quest-card-sheet { background: var(--bg); }

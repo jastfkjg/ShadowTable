@@ -2857,7 +2857,7 @@ test("小程序投票技能与选票一起确认，收屏清空本人选项", as
   p.cmd = (type, input) => writes.push({ type, ...input });
   await p.openAction();
   assert.deepEqual(Array.from(p.data.voteSkills, option => option.label), ["保留技能","封锁双兰斯"]);
-  p.selectVoteSkill({ detail: { value: "1" } });
+  p.selectVoteSkill({ currentTarget: { dataset: { index: 1 } } });
   p.confirmChoice();
   assert.deepEqual(writes, []);
   await p.submitChoice({ currentTarget: { dataset: { value: "approve" } } });

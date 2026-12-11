@@ -555,3 +555,44 @@ test("陪测猎人先选方式再选号码，切换不发送请求，仅提交�
   await flush();
   assert.equal(p.calls.find(c => c.method === "POST").data.value, "passive:5");
 });
+
+test("陪测玩家先选择投票技能，刷新保留选择，投票时只提交本人的技能", async () => {
+  const overrides = { phase: "teamVote", action: { choices: ["approve", "reject"],
+    voteSkills: [{ value: "block", label: "封锁双兰斯" }] } };
+  const p = panel({ overrides });
+  await flush();
+  p.click("0", "voteSkill:block");
+  await p.poll();
+  assert.match(p.element("players").innerHTML, /data-action="voteSkill:block" aria-pressed="true"/);
+  assert.equal(p.calls.filter(c => c.method === "POST").length, 0);
+  p.click("1", "reject");
+  await flush();
+  p.click("0", "approve");
+  await flush();
+  assert.deepEqual(p.calls.filter(c => c.method === "POST").map(c => c.data), [
+    { type: "submit", stage: "s1", value: "reject" },
+    { type: "submit", stage: "s1", value: "approve", voteSkill: "block" },
+  ]);
+  overrides.stage = "s2";
+  await p.poll();
+  assert.doesNotMatch(p.element("players").innerHTML, /data-action="voteSkill:block" aria-pressed="true"/);
+});
+
+test("陪测台按夜晚事件提供座位或初始兰斯，确认后收起选择", async () => {
+  const now = Date.now();
+  const overrides = { phase: "queenNight", players: [{ seat: 2, name: "陪测" }],
+    queenNight: { kind: "quest", serverTime: now, chooseUntil: now + 30000, confirmed: false } };
+  const p = panel({ overrides });
+  await flush();
+  assert.match(p.element("players").innerHTML, /data-action="night:2"/);
+  p.click("0", "night:2");
+  await flush();
+  assert.deepEqual(p.calls.find(c => c.method === "POST").data, { type: "confirmQueenNight", value: "2", stage: "s1" });
+  overrides.queenNight.confirmed = true;
+  await p.poll();
+  assert.doesNotMatch(p.element("players").innerHTML, /data-action="night:/);
+  Object.assign(overrides.queenNight, { kind: "conversion", confirmed: false });
+  overrides.stage = "s2";
+  await p.poll();
+  assert.match(p.element("players").innerHTML, /night:redLancelot.*night:blueLancelot.*night:pass/);
+});

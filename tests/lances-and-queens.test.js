@@ -58,6 +58,7 @@ test("十人六蓝四红，开局刺杀私密，红王后的随机座位固定�
   for (const role of ["assassin","redQueen","redLancelot"]) assert.deepEqual(vision(room, role).players, expected(["morgana"], true));
   for (const role of ["blueLancelot","servant","blueQueen"]) assert.ok(vision(room, role).empty, role);
   assert.deepEqual(vision(room, "percival").players, []);
+  assert.equal(card(room, "percival").skillStatus, null);
   const blueSeat = room.queens.blueSeat;
   assert.ok(["merlin","percival","servant","blueQueen","blueLancelot"].includes(room.roles[room.players.find(p => p.seat === blueSeat).uid]));
   assert.match(vision(room, "redQueen").note, new RegExp("蓝方玩家是 " + blueSeat + " 号"));
@@ -67,6 +68,7 @@ test("十人六蓝四红，开局刺杀私密，红王后的随机座位固定�
   assert.throws(() => command(room, player(room, "assassin").uid, { stage: before, type: "submit", value: 1 }), /阶段已变化/);
   assert.equal(room.phase, "tools");
   assert.deepEqual(vision(room, "percival").players, expected(["merlin","morgana"], false));
+  assert.equal(card(room, "percival").skillStatus, null);
   assert.equal(room.history.length, 0);
   for (const p of [...room.players, ...room.spectators])
     assert.doesNotMatch(JSON.stringify(publicView(room, p.uid)), /openingTarget|blueSeat|你看到的蓝方玩家/);
@@ -108,17 +110,22 @@ test("被刺中的派西或蓝王后只在首个实际结算的任务后恢复",
       for (const p of room.players) vote(room, p, "reject", room.roles[p.uid] === "blueLancelot" ? "flipRed" : undefined);
       run(room, "beginActivity", { kind: "quest", team: [1], threshold: 1 });
       run(room, "cancelActivity");
-      if (role === "percival") assert.deepEqual(vision(room, role).players, []);
-      else assert.deepEqual(card(room, role).skillHistory, []);
+      if (role === "percival") {
+        assert.equal(card(room, role).skillStatus.title, "视野被封锁");
+        assert.match(vision(room, role).text, /开局被刺中，首个任务结算后/);
+        assert.deepEqual(vision(room, role).players, []);
+      } else assert.deepEqual(card(room, role).skillHistory, []);
       finishQuest(room, questCard);
       assert.equal(room.phase, "tools");
       startVote(room);
-      if (role === "percival") assert.equal(vision(room, role).players.length, 2);
-      else {
+      if (role === "percival") {
+        assert.equal(card(room, role).skillStatus, null);
+        assert.equal(vision(room, role).players.length, 2);
+      } else {
         assert.deepEqual(card(room, role).action.voteSkills.map(o => o.value), ["block"]);
         run(room, "closeWaiting", { confirm: true });
         assert.deepEqual(card(room, role).skillHistory.map(e => e.id), [2]);
-        assert.equal(card(room, role).skillHistory[0].text, "红兰斯未用技，蓝兰斯未用技。");
+        assert.equal(card(room, role).skillHistory[0].text, "红兰斯未使用改票技能，蓝兰斯未使用改票技能。");
       }
     }
   }
@@ -150,9 +157,9 @@ test("红兰斯只能反转环形邻座，蓝兰斯可独立反转红兰斯，�
     assert.equal(result.approved, !block);
     assert.equal(result.votes.filter(v => v.approve).length, block ? 5 : 7);
     const queen = card(copy, "blueQueen");
-    assert.equal(queen.skillHistory[0].text, "红兰斯已用技，蓝兰斯已用技。");
+    assert.equal(queen.skillHistory[0].text, "红兰斯已使用改票技能，蓝兰斯已使用改票技能。");
     for (const p of copy.players) {
-      assert.doesNotMatch(JSON.stringify(publicView(copy, p.uid)), /flip:|flipRed|voteSkills|已用技|openingTarget/);
+      assert.doesNotMatch(JSON.stringify(publicView(copy, p.uid)), /flip:|flipRed|voteSkills|已使用改票技能|openingTarget/);
       if (copy.roles[p.uid] !== "blueQueen") assert.deepEqual(privateView(copy, p.uid).skillHistory, []);
     }
     startVote(copy);
@@ -178,7 +185,7 @@ test("作废投票保留次数，提前截止保留弃权，最后一票使用�
   const loaded = JSON.parse(JSON.stringify(room));
   run(loaded, "closeWaiting", { confirm: true });
   assert.equal(loaded.history.at(-1).votes.find(v => v.seat === Number(target.slice(5))).approve, null);
-  assert.equal(card(loaded, "blueQueen").skillHistory[0].text, "红兰斯已用技，蓝兰斯未用技。");
+  assert.equal(card(loaded, "blueQueen").skillHistory[0].text, "红兰斯已使用改票技能，蓝兰斯未使用改票技能。");
   startVote(loaded);
   for (const p of loaded.players.filter(p => p.uid !== blue.uid)) vote(loaded, p);
   vote(loaded, blue, "approve", "flipRed");

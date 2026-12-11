@@ -342,11 +342,17 @@
             <view class="quest-choice-radio" aria-hidden="true">{{draftChoice===item.value?'✓':''}}</view>
           </button>
         </view>
-        <picker wx:if="{{voteSkills.length}}" mode="selector" range="{{voteSkills}}" range-key="label" value="{{voteSkillIndex}}" bindchange="selectVoteSkill" disabled="{{hasPendingRequest || busy || !network}}">
-          <view class="vote-skill-picker" aria-role="button" aria-label="{{'本次投票技能，当前'+voteSkills[voteSkillIndex].label}}"><text>本次投票技能</text><text>{{voteSkills[voteSkillIndex].label}} ›</text></view>
-        </picker>
+        <view wx:if="{{room.phase==='teamVote' && voteSkills.length}}" class="vote-skill-panel">
+          <view class="vote-skill-heading"><text>本次投票技能</text><text class="vote-skill-count">剩余 1 次</text></view>
+          <view class="vote-skill-options">
+            <button wx:for="{{voteSkills}}" wx:key="value" hover-class="none" class="vote-skill-option {{index===voteSkillIndex?'is-selected':''}}" bindtap="selectVoteSkill" data-index="{{index}}" aria-label="{{item.shortLabel?item.label+'，'+item.shortLabel:item.label}}" aria-pressed="{{index===voteSkillIndex}}" disabled="{{hasPendingRequest || busy || !network}}">
+              <view class="process-choice-radio" aria-hidden="true">{{index===voteSkillIndex?'✓':''}}</view><text>{{item.shortLabel || item.label}}</text>
+            </button>
+          </view>
+          <view wx:if="{{voteSkillHint}}" class="vote-skill-hint">{{voteSkillHint}}</view>
+        </view>
       </view></scroll-view>
-      <view class="table-sheet-footer process-sheet-footer"><view class="task-choice-hint muted" aria-live="polite">{{draftChoice?'已选：'+draftLabel+'，确认提交后不可更改':room.phase==='quest'?'请选择一张任务牌':'请先选择，再确认提交'}}</view><button hover-class="none" class="primary" bindtap="confirmChoice" disabled="{{hasPendingRequest || busy || !network || !draftChoice}}" loading="{{busy && busyAction==='submit'}}">确认提交</button><button hover-class="none" class="text-button" bindtap="closeAction" disabled="{{busy}}">稍后</button></view>
+      <view class="table-sheet-footer process-sheet-footer"><view class="task-choice-hint muted" aria-live="polite">{{draftChoice?'已选：'+draftLabel+(voteSkills.length?' · '+voteSkills[voteSkillIndex].label:'')+'，确认提交后不可更改':room.phase==='quest'?'请选择一张任务牌':'请先选择，再确认提交'}}</view><button hover-class="none" class="primary" bindtap="confirmChoice" disabled="{{hasPendingRequest || busy || !network || !draftChoice}}" loading="{{busy && busyAction==='submit'}}">确认提交</button><button hover-class="none" class="text-button" bindtap="closeAction" disabled="{{busy}}">稍后</button></view>
     </view>
     <view wx:else class="error-dialog action-dialog table-sheet process-sheet process-generic {{processBodyHeight?'has-measured-body':''}}" role="dialog" aria-modal="true" aria-label="当前操作">
       <view class="process-sheet-top"><view class="table-sheet-handle" aria-hidden="true" /><view class="table-sheet-heading"><view class="table-sheet-title"><view class="table-symbol blue"><image src="/assets/table-cards.svg" aria-hidden="true" /></view><text>{{room.phase==='identity'?'查看身份':actionLabel}}</text></view><button class="table-sheet-close" hover-class="none" bindtap="closeAction" disabled="{{busy}}" aria-label="稍后完成当前操作">×</button></view></view>
@@ -378,7 +384,7 @@
       </view>
       </view></scroll-view><view class="process-sheet-footer table-sheet-footer">
       <block wx:if="{{stagedChoice}}">
-        <view class="small muted">{{draftChoice?'已选：'+draftLabel+'，确认提交后不可更改':'请先选择，再确认提交'}}</view>
+        <view class="small muted">{{draftChoice?'已选：'+draftLabel+(voteSkills.length?' · '+voteSkills[voteSkillIndex].label:'')+'，确认提交后不可更改':'请先选择，再确认提交'}}</view>
         <button hover-class="none" class="primary" bindtap="confirmChoice" disabled="{{hasPendingRequest || busy || !network || !draftChoice}}" loading="{{busy && busyAction==='submit'}}">确认提交</button>
       </block>
       <button hover-class="none" class="text-button" bindtap="closeAction" disabled="{{busy}}">稍后</button></view>
