@@ -118,6 +118,7 @@
 .process-vote button.quest-choice { min-height: 76px; padding: 14px; border-radius: 15px; }
 .process-vote .quest-choice-symbol { width: 34px; height: 34px; border-radius: 11px; }
 .process-vote .quest-choice-symbol image { width: 20px; height: 20px; }
+.vote-skill-picker { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; margin-top: 8px; padding: 0 12px; border: 1px solid var(--border); border-radius: 12px; color: var(--text); font-size: 14px; }
 .process-vote .task-choice-context { margin-top: 3px; }
 .process-vote .process-sheet-fields { padding-top: 0; }
 .table-sheet-backdrop .quest-card-sheet { background: var(--bg); }

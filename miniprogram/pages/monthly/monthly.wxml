@@ -1,40 +1,344 @@
 <app-nav title="月度战报" back="{{true}}" backLabel="返回我的" bindback="back" />
 <view class="page monthly-page">
-  <view wx:if="{{error && !connectionVisible}}" class="inline-error" role="alert">{{error}}<button class="secondary" bindtap="retry" hover-class="none">重试</button></view>
-  <view class="monthly-stage">
-    <view class="monthly-tools {{imagePath ? 'monthly-cover-tools' : ''}}">
-      <picker class="monthly-month-control" mode="date" fields="month" value="{{month}}" start="{{minMonth}}" end="{{maxMonth}}" bindchange="chooseMonth" aria-label="{{'选择月报月份，'+month}}">
-        <view class="monthly-picker"><text wx:if="{{!imagePath}}">{{month}}</text><view class="monthly-arrow" /></view>
+  <view class="monthly-bar" style="top:{{navTop}}px;">
+    <view class="monthly-month-switch">
+      <button class="monthly-month-step" bindtap="prevMonth" disabled="{{!monthNav.canPrev || loading}}" hover-class="none" aria-label="上一个月"><view class="monthly-step-arrow prev" aria-hidden="true" /></button>
+      <picker class="monthly-month-picker" mode="date" fields="month" value="{{month}}" start="{{minMonth}}" end="{{maxMonth}}" bindchange="chooseMonth" aria-label="{{'选择月报月份，'+monthNav.label}}">
+        <view class="monthly-month-current"><text>{{monthNav.label}}</text><view class="monthly-month-caret" aria-hidden="true" /></view>
       </picker>
-      <button wx:if="{{report}}" class="monthly-rules-link" bindtap="openRules" hover-class="none" aria-label="统计口径"><text wx:if="{{imagePath}}" class="monthly-info">i</text><text wx:else>统计口径</text></button>
+      <button class="monthly-month-step" bindtap="nextMonth" disabled="{{!monthNav.canNext || loading}}" hover-class="none" aria-label="下一个月"><view class="monthly-step-arrow next" aria-hidden="true" /></button>
     </view>
-    <view wx:if="{{imagePath}}" class="monthly-poster">
-      <image class="monthly-poster-image" src="{{imagePath}}" data-path="{{imagePath}}" mode="widthFix" binderror="imageError" aria-label="{{description}}" />
-      <button wx:for="{{targets}}" wx:key="key" class="monthly-player" hover-class="none" data-id="{{item.publicId}}" data-board="{{item.boardId}}" data-rank="{{item.rank}}" bindtap="openMonthlyTarget" aria-label="{{item.label}}" style="left:{{item.x}}%;top:{{item.y}}%;width:{{item.width}}%;height:{{item.height}}%"><view wx:if="{{item.boardId}}" class="monthly-count-arrow" aria-hidden="true" /></button>
-    </view>
+    <view wx:if="{{view && view.isPreview && view.canShare}}" class="monthly-live"><view class="monthly-live-dot" aria-hidden="true" /><text>实时更新</text></view>
+    <button wx:if="{{report}}" class="monthly-rules-btn" bindtap="openRules" hover-class="none" aria-label="统计口径"><text class="monthly-rules-icon" aria-hidden="true">i</text><text>统计口径</text></button>
   </view>
-  <view wx:if="{{loading && !imagePath && !connectionVisible}}" class="monthly-message" role="status">正在生成月度战报…</view>
-  <view wx:elif="{{report && !report.canShare && !loading && !error}}" class="monthly-message">这个月还没有有效对局</view>
-  <view wx:if="{{imagePath && (report.pendingTitles.length || report.pendingAppearances)}}" class="monthly-role-index">
-    <view class="monthly-role-index-title">待达成角色称号</view>
-    <view wx:if="{{report.pendingTitles.length}}" class="monthly-role-grid">
-      <view wx:for="{{report.pendingTitles}}" wx:key="role" class="monthly-role-entry">
-        <text class="monthly-role-label">{{item.role}}</text>
-        <view class="monthly-role-name">{{item.title}}<image wx:if="{{item.badge}}" src="{{item.badge}}" mode="aspectFit" class="monthly-role-badge" aria-hidden="true" /></view>
-        <text class="monthly-role-note">{{item.condition}}</text>
+
+  <view wx:if="{{error && !connectionVisible}}" class="inline-error monthly-error" role="alert"><view>{{error}}</view><button class="secondary" bindtap="retry" hover-class="none">重试</button></view>
+  <view wx:if="{{loading && !view && !connectionVisible}}" class="monthly-message" role="status">正在加载月度战报…</view>
+  <view wx:elif="{{view && !view.canShare && !loading && !error}}" class="monthly-empty">
+    <view class="monthly-empty-title">这个月还没有有效对局</view>
+    <view class="monthly-empty-note">可以切换其他月份查看往期战报</view>
+  </view>
+
+  <block wx:if="{{view && view.canShare}}">
+    <view class="monthly-hero">
+      <image class="monthly-hero-art" src="/assets/room-share-background.jpg" mode="aspectFill" aria-hidden="true" />
+      <view class="monthly-hero-mask" aria-hidden="true" />
+      <view class="monthly-hero-top">
+        <text class="monthly-kicker">{{view.hero.kicker}}</text>
+        <view class="monthly-hero-title">{{view.hero.title}}</view>
+      </view>
+      <view class="monthly-hero-stats">
+        <view wx:for="{{view.hero.stats}}" wx:key="label" class="monthly-hero-stat">
+          <text class="monthly-num monthly-hero-num">{{item.value}}</text>
+          <text class="monthly-hero-label">{{item.label}}</text>
+        </view>
       </view>
     </view>
-    <view wx:if="{{report.pendingAppearances}}" class="monthly-role-other">
-      <view class="monthly-role-name">角色常驻王</view>
-      <text class="monthly-role-note">以下角色本月暂无公开出场记录。{{report.pendingAppearances}}</text>
+
+    <view wx:if="{{view.pointsBoard}}" class="monthly-card {{view.pointsBoard.usePodium ? 'monthly-podium-card' : ''}}">
+      <view class="monthly-card-head">
+        <image wx:if="{{view.pointsBoard.badge}}" class="monthly-head-badge" src="{{view.pointsBoard.badge}}" mode="aspectFit" aria-hidden="true" />
+        <text class="monthly-card-title">{{view.pointsBoard.title}}</text>
+        <text class="monthly-card-sub">{{view.pointsBoard.subtitle}}</text>
+      </view>
+
+      <view wx:if="{{view.pointsBoard.usePodium}}" class="monthly-podium">
+        <view wx:for="{{view.pointsBoard.slots}}" wx:key="rank" wx:for-item="slot" class="monthly-lane {{slot.slotClass}}">
+          <block wx:if="{{!slot.empty}}">
+            <button wx:if="{{slot.single}}" class="monthly-podium-who" bindtap="openMonthlyPlayer" data-id="{{slot.lane.members[0].publicId}}" hover-class="none" aria-label="{{'本月积分榜，'+slot.lane.place+'，'+slot.lane.members[0].name+'，'+slot.lane.value+'分，查看玩家战绩'}}">
+              <view class="monthly-ring {{slot.ringClass}}">
+                <image wx:if="{{slot.isFirst}}" class="monthly-crown" src="/assets/rank-1.svg" mode="aspectFit" aria-hidden="true" />
+                <image wx:if="{{slot.lane.members[0].avatar && !avatarErrors[slot.lane.members[0].avatar]}}" class="monthly-av {{slot.isFirst ? 'av-70' : 'av-56'}}" src="{{slot.lane.members[0].avatar}}" mode="aspectFill" data-src="{{slot.lane.members[0].avatar}}" binderror="avatarError" />
+                <view wx:else class="monthly-av monthly-av-ph {{slot.isFirst ? 'av-70' : 'av-56'}}">{{slot.lane.members[0].initial}}</view>
+              </view>
+              <text class="monthly-podium-name {{slot.isFirst ? 'first' : ''}}">{{slot.lane.members[0].name}}</text>
+            </button>
+            <view wx:else class="monthly-podium-who">
+              <view class="monthly-podium-stack">
+                <button wx:for="{{slot.lane.members}}" wx:key="publicId" wx:for-item="member" class="monthly-podium-avatar-btn" bindtap="openMonthlyPlayer" data-id="{{member.publicId}}" hover-class="none" aria-label="{{'本月积分榜，'+slot.lane.place+'，'+member.name+'，'+slot.lane.value+'分，查看玩家战绩'}}">
+                  <view class="monthly-ring {{slot.ringClass}}">
+                    <image wx:if="{{member.avatar && !avatarErrors[member.avatar]}}" class="monthly-av av-46" src="{{member.avatar}}" mode="aspectFill" data-src="{{member.avatar}}" binderror="avatarError" />
+                    <view wx:else class="monthly-av monthly-av-ph av-46">{{member.initial}}</view>
+                  </view>
+                </button>
+              </view>
+              <view class="monthly-podium-tie-names">
+                <button wx:for="{{slot.lane.members}}" wx:key="publicId" wx:for-item="member" wx:for-index="mi" class="monthly-podium-name-btn" bindtap="openMonthlyPlayer" data-id="{{member.publicId}}" hover-class="none">{{member.name}}<text wx:if="{{mi < slot.lane.members.length - 1}}" class="monthly-name-dot"> · </text></button>
+              </view>
+            </view>
+            <view class="monthly-plinth">
+              <view class="monthly-num monthly-plinth-val {{slot.lane.valueCompact ? 'compact' : ''}}">{{slot.lane.value}}<text class="monthly-unit">{{slot.lane.unit}}</text></view>
+              <text wx:if="{{slot.single && slot.metaLabel}}" class="monthly-plinth-meta">{{slot.metaLabel}}</text>
+              <text wx:elif="{{slot.tied}}" class="monthly-plinth-tag">{{slot.lane.tieLabel}}</text>
+            </view>
+          </block>
+        </view>
+      </view>
+
+      <block wx:else>
+        <block wx:for="{{view.pointsBoard.lanes}}" wx:key="rank" wx:for-item="lane">
+          <button wx:if="{{!lane.tied}}" class="monthly-row {{lane.rank === 1 ? 'r1' : ''}}" bindtap="openMonthlyPlayer" data-id="{{lane.members[0].publicId}}" hover-class="none" aria-label="{{'本月积分榜，'+lane.place+'，'+lane.members[0].name+'，'+lane.value+lane.unit+'，查看玩家战绩'}}">
+            <view class="monthly-medal {{lane.medalClass}}">{{lane.rank}}</view>
+            <image wx:if="{{lane.members[0].avatar && !avatarErrors[lane.members[0].avatar]}}" class="monthly-av av-32" src="{{lane.members[0].avatar}}" mode="aspectFill" data-src="{{lane.members[0].avatar}}" binderror="avatarError" />
+            <view wx:else class="monthly-av monthly-av-ph av-32">{{lane.members[0].initial}}</view>
+            <view class="monthly-row-body">
+              <view class="monthly-row-name">{{lane.members[0].name}}</view>
+              <view wx:if="{{lane.members[0].secondary}}" class="monthly-row-sec">{{lane.members[0].secondary}}</view>
+            </view>
+            <view class="monthly-row-val"><text class="monthly-num {{lane.valueCompact ? 'compact' : ''}}">{{lane.value}}</text><text class="monthly-unit">{{lane.unit}}</text></view>
+          </button>
+          <button wx:elif="{{lane.folded}}" class="monthly-row {{lane.rank === 1 ? 'r1' : ''}}" bindtap="openMonthlyRoster" data-board="points" data-rank="{{lane.rank}}" hover-class="none" aria-label="{{'本月积分榜，'+lane.place+'，查看全部 '+lane.members.length+' 位玩家'}}">
+            <view class="monthly-medal {{lane.medalClass}}">{{lane.rank}}</view>
+            <view class="monthly-row-body">
+              <view class="monthly-more">
+                <view class="monthly-mini-stack">
+                  <block wx:for="{{lane.previewMembers}}" wx:key="publicId" wx:for-item="member">
+                    <image wx:if="{{member.avatar && !avatarErrors[member.avatar]}}" class="monthly-mini-av" src="{{member.avatar}}" mode="aspectFill" data-src="{{member.avatar}}" binderror="avatarError" />
+                    <view wx:else class="monthly-mini-av monthly-av-ph">{{member.initial}}</view>
+                  </block>
+                </view>
+                <text class="monthly-more-text">{{lane.foldedLabel}}</text>
+                <view class="monthly-chev" aria-hidden="true" />
+              </view>
+            </view>
+            <view class="monthly-row-val"><text class="monthly-num {{lane.valueCompact ? 'compact' : ''}}">{{lane.value}}</text><text class="monthly-unit">{{lane.unit}}</text></view>
+          </button>
+          <view wx:else class="monthly-tie-group {{lane.rank === 1 ? 'r1' : ''}}">
+            <view class="monthly-medal {{lane.medalClass}}">{{lane.rank}}</view>
+            <view class="monthly-tie-people">
+              <button wx:for="{{lane.members}}" wx:key="publicId" wx:for-item="member" class="monthly-tie-person" bindtap="openMonthlyPlayer" data-id="{{member.publicId}}" hover-class="none" aria-label="{{'本月积分榜，'+lane.place+'，'+member.name+'，'+lane.value+lane.unit+'，查看玩家战绩'}}">
+                <image wx:if="{{member.avatar && !avatarErrors[member.avatar]}}" class="monthly-av av-32" src="{{member.avatar}}" mode="aspectFill" data-src="{{member.avatar}}" binderror="avatarError" />
+                <view wx:else class="monthly-av monthly-av-ph av-32">{{member.initial}}</view>
+                <view class="monthly-tie-person-info">
+                  <view class="monthly-row-name"><text>{{member.name}}</text><text class="monthly-tie-pill">并列</text></view>
+                  <view wx:if="{{member.secondary}}" class="monthly-row-sec">{{member.secondary}}</view>
+                </view>
+              </button>
+            </view>
+            <view class="monthly-row-val"><text class="monthly-num {{lane.valueCompact ? 'compact' : ''}}">{{lane.value}}</text><text class="monthly-unit">{{lane.unit}}</text></view>
+          </view>
+        </block>
+      </block>
     </view>
-  </view>
-  <view wx:if="{{imagePath}}" class="monthly-share-bar">
-    <button class="monthly-share" bindtap="share" disabled="{{shareOpening || loading || error}}" hover-class="none">生成分享图</button>
+
+    <block wx:if="{{view.rateBoards.length}}">
+      <view class="monthly-section"><text>胜率与场次</text><view class="monthly-section-line" aria-hidden="true" /></view>
+      <view wx:for="{{view.rateBoards}}" wx:key="id" wx:for-item="board" class="monthly-card">
+        <view class="monthly-card-head">
+          <image wx:if="{{board.badge}}" class="monthly-head-badge" src="{{board.badge}}" mode="aspectFit" aria-hidden="true" />
+          <text class="monthly-card-title">{{board.title}}</text>
+          <text class="monthly-card-sub">{{board.subtitle}}</text>
+        </view>
+        <block wx:for="{{board.lanes}}" wx:key="rank" wx:for-item="lane">
+          <button wx:if="{{!lane.tied}}" class="monthly-row {{lane.rank === 1 ? 'r1' : ''}}" bindtap="openMonthlyPlayer" data-id="{{lane.members[0].publicId}}" hover-class="none" aria-label="{{board.title+'，'+lane.place+'，'+lane.members[0].name+'，'+lane.value+lane.unit+'，查看玩家战绩'}}">
+            <view class="monthly-medal {{lane.medalClass}}">{{lane.rank}}</view>
+            <image wx:if="{{lane.members[0].avatar && !avatarErrors[lane.members[0].avatar]}}" class="monthly-av av-32" src="{{lane.members[0].avatar}}" mode="aspectFill" data-src="{{lane.members[0].avatar}}" binderror="avatarError" />
+            <view wx:else class="monthly-av monthly-av-ph av-32">{{lane.members[0].initial}}</view>
+            <view class="monthly-row-body">
+              <view class="monthly-row-name">{{lane.members[0].name}}</view>
+              <view wx:if="{{board.showBar}}" class="monthly-bar-track"><view class="monthly-bar-fill" style="width:{{lane.ratePercent}}%;" /></view>
+              <view wx:if="{{lane.members[0].secondary}}" class="monthly-row-sec">{{lane.members[0].secondary}}</view>
+            </view>
+            <view class="monthly-row-val"><text class="monthly-num {{lane.valueCompact ? 'compact' : ''}}">{{lane.value}}</text><text class="monthly-unit">{{lane.unit}}</text></view>
+          </button>
+          <button wx:elif="{{lane.folded}}" class="monthly-row {{lane.rank === 1 ? 'r1' : ''}}" bindtap="openMonthlyRoster" data-board="{{board.id}}" data-rank="{{lane.rank}}" hover-class="none" aria-label="{{board.title+'，'+lane.place+'，查看全部 '+lane.members.length+' 位玩家'}}">
+            <view class="monthly-medal {{lane.medalClass}}">{{lane.rank}}</view>
+            <view class="monthly-row-body">
+              <view class="monthly-more">
+                <view class="monthly-mini-stack">
+                  <block wx:for="{{lane.previewMembers}}" wx:key="publicId" wx:for-item="member">
+                    <image wx:if="{{member.avatar && !avatarErrors[member.avatar]}}" class="monthly-mini-av" src="{{member.avatar}}" mode="aspectFill" data-src="{{member.avatar}}" binderror="avatarError" />
+                    <view wx:else class="monthly-mini-av monthly-av-ph">{{member.initial}}</view>
+                  </block>
+                </view>
+                <text class="monthly-more-text">{{lane.foldedLabel}}</text>
+                <view class="monthly-chev" aria-hidden="true" />
+              </view>
+              <view wx:if="{{board.showBar}}" class="monthly-bar-track"><view class="monthly-bar-fill" style="width:{{lane.ratePercent}}%;" /></view>
+            </view>
+            <view class="monthly-row-val"><text class="monthly-num {{lane.valueCompact ? 'compact' : ''}}">{{lane.value}}</text><text class="monthly-unit">{{lane.unit}}</text></view>
+          </button>
+          <view wx:else class="monthly-tie-group {{lane.rank === 1 ? 'r1' : ''}}">
+            <view class="monthly-medal {{lane.medalClass}}">{{lane.rank}}</view>
+            <view class="monthly-tie-people">
+              <button wx:for="{{lane.members}}" wx:key="publicId" wx:for-item="member" class="monthly-tie-person" bindtap="openMonthlyPlayer" data-id="{{member.publicId}}" hover-class="none" aria-label="{{board.title+'，'+lane.place+'，'+member.name+'，'+lane.value+lane.unit+'，查看玩家战绩'}}">
+                <image wx:if="{{member.avatar && !avatarErrors[member.avatar]}}" class="monthly-av av-32" src="{{member.avatar}}" mode="aspectFill" data-src="{{member.avatar}}" binderror="avatarError" />
+                <view wx:else class="monthly-av monthly-av-ph av-32">{{member.initial}}</view>
+                <view class="monthly-tie-person-info">
+                  <view class="monthly-row-name"><text>{{member.name}}</text><text class="monthly-tie-pill">并列</text></view>
+                  <view wx:if="{{member.secondary}}" class="monthly-row-sec">{{member.secondary}}</view>
+                </view>
+              </button>
+            </view>
+            <view class="monthly-row-val"><text class="monthly-num {{lane.valueCompact ? 'compact' : ''}}">{{lane.value}}</text><text class="monthly-unit">{{lane.unit}}</text></view>
+          </view>
+        </block>
+      </view>
+    </block>
+
+    <block wx:for="{{view.honorChapters}}" wx:key="title" wx:for-item="chapter">
+      <view class="monthly-section">
+        <text>{{chapter.title}}</text>
+        <view class="monthly-section-line" aria-hidden="true" />
+        <text wx:if="{{chapter.hint}}" class="monthly-section-hint">{{chapter.hint}}</text>
+      </view>
+      <view class="monthly-honor-grid {{chapter.isFun ? 'is-fun' : ''}}">
+        <view wx:for="{{chapter.boards}}" wx:key="id" wx:for-item="board" class="monthly-honor {{board.wide ? 'wide' : ''}}">
+          <view class="monthly-honor-head {{board.wide ? 'wide-head' : ''}}">
+            <image wx:if="{{board.badge}}" class="monthly-honor-badge" src="{{board.badge}}" mode="aspectFit" aria-hidden="true" />
+            <view class="monthly-honor-titles">
+              <view class="monthly-honor-name">{{board.title}}</view>
+              <view wx:if="{{board.subtitle}}" class="monthly-honor-role">{{board.subtitle}}</view>
+            </view>
+          </view>
+
+          <view class="{{board.wide ? 'monthly-honor-wide-lanes' : 'monthly-honor-lanes'}}">
+            <block wx:for="{{board.lanes}}" wx:key="rank" wx:for-item="lane" wx:for-index="li">
+              <block wx:if="{{li === 0 || board.wide}}">
+                <button wx:if="{{!lane.tied}}" class="monthly-champ {{li === 0 ? 'first' : ''}}" bindtap="openMonthlyPlayer" data-id="{{lane.members[0].publicId}}" hover-class="none" aria-label="{{board.title+'，'+lane.place+'，'+lane.members[0].name+'，'+lane.value+lane.unit+'，查看玩家战绩'}}">
+                  <view class="monthly-medal {{lane.medalClass}}">{{lane.rank}}</view>
+                  <image wx:if="{{lane.members[0].avatar && !avatarErrors[lane.members[0].avatar]}}" class="monthly-av av-28" src="{{lane.members[0].avatar}}" mode="aspectFill" data-src="{{lane.members[0].avatar}}" binderror="avatarError" />
+                  <view wx:else class="monthly-av monthly-av-ph av-28">{{lane.members[0].initial}}</view>
+                  <text class="monthly-champ-name">{{lane.members[0].name}}</text>
+                  <view class="monthly-champ-val"><text class="monthly-num {{lane.valueCompact ? 'compact' : ''}}">{{lane.value}}</text><text class="monthly-unit">{{lane.unit}}</text></view>
+                </button>
+                <button wx:elif="{{lane.folded}}" class="monthly-honor-folded {{li === 0 ? 'first' : ''}}" bindtap="openMonthlyRoster" data-board="{{board.id}}" data-rank="{{lane.rank}}" hover-class="none" aria-label="{{board.title+'，'+lane.place+'，查看全部 '+lane.members.length+' 位玩家'}}">
+                  <view class="monthly-honor-folded-top">
+                    <view class="monthly-medal {{lane.medalClass}}">{{lane.rank}}</view>
+                    <view class="monthly-mini-stack">
+                      <block wx:for="{{lane.previewMembers}}" wx:key="publicId" wx:for-item="member">
+                        <image wx:if="{{member.avatar && !avatarErrors[member.avatar]}}" class="monthly-mini-av lg" src="{{member.avatar}}" mode="aspectFill" data-src="{{member.avatar}}" binderror="avatarError" />
+                        <view wx:else class="monthly-mini-av lg monthly-av-ph">{{member.initial}}</view>
+                      </block>
+                    </view>
+                    <view class="monthly-champ-val"><text class="monthly-num {{lane.valueCompact ? 'compact' : ''}}">{{lane.value}}</text><text class="monthly-unit">{{lane.unit}}</text></view>
+                  </view>
+                  <view class="monthly-honor-folded-foot">
+                    <text class="monthly-more-text">{{lane.foldedLabel}}</text>
+                    <view class="monthly-chev" aria-hidden="true" />
+                  </view>
+                </button>
+                <view wx:else class="monthly-honor-tie {{li === 0 ? 'first' : ''}}">
+                  <view class="monthly-honor-tie-head">
+                    <view class="monthly-medal {{lane.medalClass}}">{{lane.rank}}</view>
+                    <text class="monthly-honor-tie-label">{{lane.tieLabel}}</text>
+                    <view class="monthly-champ-val"><text class="monthly-num {{lane.valueCompact ? 'compact' : ''}}">{{lane.value}}</text><text class="monthly-unit">{{lane.unit}}</text></view>
+                  </view>
+                  <button wx:for="{{lane.members}}" wx:key="publicId" wx:for-item="member" class="monthly-honor-tie-member" bindtap="openMonthlyPlayer" data-id="{{member.publicId}}" hover-class="none" aria-label="{{board.title+'，'+lane.place+'，'+member.name+'，'+lane.value+lane.unit+'，查看玩家战绩'}}">
+                    <image wx:if="{{member.avatar && !avatarErrors[member.avatar]}}" class="monthly-av av-24" src="{{member.avatar}}" mode="aspectFill" data-src="{{member.avatar}}" binderror="avatarError" />
+                    <view wx:else class="monthly-av monthly-av-ph av-24">{{member.initial}}</view>
+                    <text class="monthly-champ-name">{{member.name}}</text>
+                  </button>
+                </view>
+              </block>
+              <block wx:else>
+                <button wx:if="{{!lane.tied}}" class="monthly-runner" bindtap="openMonthlyPlayer" data-id="{{lane.members[0].publicId}}" hover-class="none" aria-label="{{board.title+'，'+lane.place+'，'+lane.members[0].name+'，'+lane.value+lane.unit+'，查看玩家战绩'}}">
+                  <view class="monthly-medal sm {{lane.medalClass}}">{{lane.rank}}</view>
+                  <text class="monthly-runner-name">{{lane.members[0].name}}</text>
+                  <view class="monthly-runner-val"><text class="monthly-num">{{lane.value}}</text><text class="monthly-unit">{{lane.unit}}</text></view>
+                </button>
+                <button wx:elif="{{lane.folded}}" class="monthly-honor-more" bindtap="openMonthlyRoster" data-board="{{board.id}}" data-rank="{{lane.rank}}" hover-class="none" aria-label="{{board.title+'，'+lane.place+'，查看全部 '+lane.members.length+' 位玩家'}}">
+                  <view class="monthly-mini-stack">
+                    <block wx:for="{{lane.previewMembers}}" wx:key="publicId" wx:for-item="member">
+                      <image wx:if="{{member.avatar && !avatarErrors[member.avatar]}}" class="monthly-mini-av" src="{{member.avatar}}" mode="aspectFill" data-src="{{member.avatar}}" binderror="avatarError" />
+                      <view wx:else class="monthly-mini-av monthly-av-ph">{{member.initial}}</view>
+                    </block>
+                  </view>
+                  <text class="monthly-more-text">{{lane.foldedLabel}}</text>
+                  <view class="monthly-chev" aria-hidden="true" />
+                </button>
+                <view wx:else class="monthly-runner-tie">
+                  <view class="monthly-runner-tie-names">
+                    <view class="monthly-medal sm {{lane.medalClass}}">{{lane.rank}}</view>
+                    <button wx:for="{{lane.members}}" wx:key="publicId" wx:for-item="member" wx:for-index="mi" class="monthly-runner-tie-btn" bindtap="openMonthlyPlayer" data-id="{{member.publicId}}" hover-class="none">{{member.name}}<text wx:if="{{mi < lane.members.length - 1}}"> · </text></button>
+                  </view>
+                  <view class="monthly-runner-val"><text class="monthly-num">{{lane.value}}</text><text class="monthly-unit">{{lane.unit}}</text></view>
+                </view>
+              </block>
+            </block>
+            <view wx:if="{{board.soloNote}}" class="monthly-solo-note">{{board.soloNote}}</view>
+          </view>
+        </view>
+
+        <button wx:if="{{chapter.pendingCard}}" class="monthly-honor monthly-pending-card {{chapter.pendingCard.wide ? 'wide' : ''}}" bindtap="openPending" hover-class="none" aria-label="查看待达成角色称号">
+          <image wx:if="{{chapter.pendingCard.badge}}" class="monthly-honor-badge pending-badge" src="{{chapter.pendingCard.badge}}" mode="aspectFit" aria-hidden="true" />
+          <view class="monthly-pending-copy">
+            <view class="monthly-pending-title">{{chapter.pendingCard.title}}</view>
+            <view class="monthly-honor-role">{{chapter.pendingCard.subtitle}}</view>
+          </view>
+          <view class="monthly-pending-link"><text>查看解锁条件</text><view class="monthly-chev gold" aria-hidden="true" /></view>
+        </button>
+      </view>
+    </block>
+
+    <view wx:if="{{view.standalonePending}}" class="monthly-honor-grid standalone-pending">
+      <button class="monthly-honor monthly-pending-card wide" bindtap="openPending" hover-class="none" aria-label="查看待达成角色称号">
+        <image wx:if="{{view.standalonePending.badge}}" class="monthly-honor-badge pending-badge" src="{{view.standalonePending.badge}}" mode="aspectFit" aria-hidden="true" />
+        <view class="monthly-pending-copy">
+          <view class="monthly-pending-title">{{view.standalonePending.title}}</view>
+          <view class="monthly-honor-role">{{view.standalonePending.subtitle}}</view>
+        </view>
+        <view class="monthly-pending-link"><text>查看解锁条件</text><view class="monthly-chev gold" aria-hidden="true" /></view>
+      </button>
+    </view>
+
+    <view class="monthly-foot">
+      <view>{{view.footerTime}}</view>
+      <view>桌边助手 ShadowTable</view>
+    </view>
+  </block>
+
+  <view wx:if="{{view && view.canShare}}" class="monthly-share-bar">
+    <view wx:if="{{actionError}}" class="monthly-action-error" role="alert"><text>{{actionError}}</text><button wx:if="{{albumDenied}}" class="monthly-perm-btn" bindtap="openAlbumSettings" hover-class="none">去开启权限</button></view>
+    <view class="monthly-share-actions">
+      <button class="monthly-save-btn" bindtap="savePoster" disabled="{{saving || shareOpening || loading || error}}" hover-class="none" aria-label="保存分享长图到相册">
+        <image class="monthly-save-icon" src="/assets/share-save.svg" mode="aspectFit" aria-hidden="true" />
+      </button>
+      <button class="monthly-share" bindtap="share" disabled="{{shareOpening || saving || loading || error}}" hover-class="none">
+        <image class="monthly-share-icon" src="/assets/share-dark.svg" mode="aspectFit" aria-hidden="true" />
+        <text>{{saving ? '正在保存…' : shareOpening ? '正在生成…' : '生成分享长图'}}</text>
+      </button>
+    </view>
   </view>
 </view>
 <canvas type="2d" id="share-canvas" class="monthly-canvas" aria-hidden="true" />
+
 <view wx:if="{{rulesExpanded && report}}" class="monthly-rules-backdrop" catchtap="closeRules" catchtouchmove="blockScroll"><view class="monthly-rules-sheet" style="max-height: calc(100vh - {{navTop}}px - 16px);" role="dialog" aria-modal="true" aria-label="月报统计口径" catchtap="blockScroll"><view class="monthly-sheet-handle" aria-hidden="true" /><view class="monthly-rules-heading"><image src="/assets/record-info.svg" aria-hidden="true" /><view>统计口径<text>{{report.monthLabel}}</text></view><button bindtap="closeRules" hover-class="none" aria-label="关闭统计说明">×</button></view><scroll-view scroll-y class="monthly-rules-body"><view wx:for="{{report.rules}}" wx:key="*this" class="monthly-rule"><text>{{index+1}}</text><view>{{item}}</view></view></scroll-view><view class="monthly-rules-footer"><button bindtap="closeRules" hover-class="none">知道了</button></view></view></view>
+
+<view wx:if="{{pendingExpanded && view && view.hasPending}}" class="monthly-rules-backdrop" catchtap="closePending" catchtouchmove="blockScroll">
+  <view class="monthly-rules-sheet" style="max-height: calc(100vh - {{navTop}}px - 16px);" role="dialog" aria-modal="true" aria-label="待达成角色称号" catchtap="blockScroll">
+    <view class="monthly-sheet-handle" aria-hidden="true" />
+    <view class="monthly-rules-heading"><image src="/assets/record-medal.svg" aria-hidden="true" /><view>待达成角色称号<text>{{report.monthLabel}}{{view.pendingTitles.length ? ' · ' + view.pendingTitles.length + ' 个待解锁' : ''}}</text></view><button bindtap="closePending" hover-class="none" aria-label="关闭待达成角色称号">×</button></view>
+    <scroll-view scroll-y class="monthly-rules-body monthly-pending-body">
+      <view wx:if="{{view.pendingTitles.length}}" class="monthly-role-list">
+        <view wx:for="{{view.pendingTitles}}" wx:key="role" class="monthly-role-card">
+          <image wx:if="{{item.badge}}" src="{{item.badge}}" mode="aspectFit" class="monthly-role-badge" aria-hidden="true" />
+          <view class="monthly-role-content">
+            <view class="monthly-role-head">
+              <text class="monthly-role-name">{{item.title}}</text>
+              <text class="monthly-role-tag">{{item.role}}</text>
+            </view>
+            <text class="monthly-role-note">{{item.condition}}</text>
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{view.pendingAppearanceList.length}}" class="monthly-role-other">
+        <button class="disclosure-button monthly-role-other-toggle" bindtap="togglePendingAppearances" hover-class="none" aria-expanded="{{appearancesExpanded}}">
+          <view class="monthly-role-other-meta">
+            <text class="monthly-role-other-title">角色常驻王 · 暂无出场</text>
+            <text class="monthly-role-other-count">{{view.pendingAppearanceList.length}} 个角色</text>
+          </view>
+          <view class="monthly-role-other-action"><text>{{appearancesExpanded ? '收起' : '查看'}}</text><view class="monthly-role-caret {{appearancesExpanded ? 'open' : ''}}" aria-hidden="true" /></view>
+        </button>
+        <view wx:if="{{appearancesExpanded}}" class="monthly-role-chips">
+          <text wx:for="{{view.pendingAppearanceList}}" wx:key="*this" class="monthly-role-chip">{{item}}</text>
+        </view>
+      </view>
+    </scroll-view>
+    <view class="monthly-rules-footer"><button bindtap="closePending" hover-class="none">知道了</button></view>
+  </view>
+</view>
+
 <view wx:if="{{roster}}" class="monthly-roster-backdrop" catchtap="closeRoster" catchtouchmove="blockScroll">
   <view class="monthly-roster-sheet" style="max-height:calc(100vh - {{navTop}}px - 16px)" role="dialog" aria-modal="true" aria-label="{{roster.title+'，'+roster.place}}" catchtap="blockScroll">
     <view class="monthly-roster-grip" aria-hidden="true" />
@@ -44,7 +348,7 @@
     <text class="monthly-roster-total">{{roster.members.length}} 位玩家</text>
     <scroll-view scroll-y class="monthly-roster-scroll"><view class="monthly-roster-grid">
       <button wx:for="{{roster.members}}" wx:key="publicId" class="monthly-roster-person" hover-class="none" data-id="{{item.publicId}}" bindtap="openMonthlyPlayer" aria-label="{{'查看'+item.name+'的战绩'}}">
-        <view class="monthly-roster-avatar"><image wx:if="{{item.avatar}}" class="monthly-roster-image" src="{{item.avatar}}" mode="aspectFill" lazy-load data-src="{{item.avatar}}" data-index="{{index}}" binderror="rosterAvatarError" /></view>
+        <view class="monthly-roster-avatar"><image wx:if="{{item.avatar}}" class="monthly-roster-image" src="{{item.avatar}}" mode="aspectFill" lazy-load data-src="{{item.avatar}}" data-index="{{index}}" binderror="rosterAvatarError" /><text wx:else class="monthly-roster-initial">{{item.initial}}</text></view>
         <view>{{item.name}}<text wx:if="{{item.sample}}" class="monthly-roster-sample">{{item.sample}}</text></view>
       </button>
     </view></scroll-view>

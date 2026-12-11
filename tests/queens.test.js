@@ -1,13 +1,15 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { BOARDS, newRoom, enter, command, privateView, publicView } = require("../server/engine");
+const { BOARDS, newRoom, enter, command, privateView, publicView, expireQueenNight } = require("../server/engine");
+const { receipt } = require("../server/queens");
 const { presentIdentity } = require("../miniprogram/identity-vision");
 
 function run(room, type, extra = {}, uid = room.host) {
   command(room, uid, { type, stage: room.stage, ...extra });
 }
 function setup() {
-  const room = newRoom("123456", "p1", "房主", "queens", 12);
+  // A lobby saved before the twelve-seat board was retired.
+  const room = { ...newRoom("123456", "p1", "房主", "classic-court", 12), board: "queens" };
   for (let seat = 2; seat <= 12; seat++) enter(room, "p" + seat, "玩家" + seat);
   start(room);
   return room;
@@ -20,8 +22,15 @@ function player(room, role) {
   return room.players.find(p => room.roles[p.uid] === role);
 }
 function card(room, role) { return privateView(room, player(room, role).uid); }
-function inspect(room, role, value) {
-  run(room, "queenInspect", { value }, player(room, role).uid);
+function confirm(room, role, value) {
+  run(room, "confirmQueenNight", { value }, player(room, role).uid);
+}
+function finish(room) {
+  const deadline = room.queenNight.endsAt;
+  assert.equal(expireQueenNight(room, deadline - 1), false);
+  assert.equal(expireQueenNight(room, deadline), true);
+  assert.equal(expireQueenNight(room, deadline + 1), false);
+  assert.equal(room.history.at(-1).text, "夜晚行动结束");
 }
 function convert(room) { run(room, "beginActivity", { kind: "conversion" }); }
 function quest(room, participants, threshold) {
@@ -29,8 +38,8 @@ function quest(room, participants, threshold) {
   for (const [p,value] of participants) run(room, "submit", { value }, p.uid);
 }
 
-test("红蓝王后仅开放12人，发牌为7蓝5红，指定角色的开局视野在转换后仍然准确", () => {
-  assert.deepEqual(BOARDS.find(b => b.id === "queens").counts, [12]);
+test("旧版12人王后房保留7蓝5红，指定角色的开局视野在转换后仍然准确", () => {
+  assert.deepEqual(BOARDS.find(b => b.id === "queens").counts, [10]);
   assert.throws(() => newRoom("123456", "p", "甲", "queens", 11), /人数/);
   const room = setup();
   assert.deepEqual(Object.values(room.roles).sort(), ["merlin","percival","blueLancelot","blueQueen","servant","servant","servant","redQueen","morgana","assassin","oberon","redLancelot"].sort());
@@ -56,83 +65,138 @@ test("红蓝王后仅开放12人，发牌为7蓝5红，指定角色的开局视�
   check();
 });
 
-test("蓝王后只在真实转换后可选初始身份，第二次转换不补次数，私密结果随同局保存", () => {
-  const room = setup(), blue = player(room,"blueQueen"), red = player(room,"redQueen");
-  room.lancelot.conversions = [false,true,true];
+test("仅真实转换与成功任务触发全员夜晚，提前收齐、王后跳过和次数用完均不改变公开流程", () => {
+  const room = setup(), blue = player(room, "blueQueen"), other = player(room, "servant");
+  room.lancelot.conversions = [false, true, true, true];
   convert(room);
-  assert.deepEqual(card(room,"blueQueen").queenSkill.options, []);
-  assert.throws(() => inspect(room,"blueQueen","redLancelot"), /查验/);
+  assert.equal(room.phase, "tools");
+  assert.throws(() => confirm(room, "blueQueen", "redLancelot"));
+  assert.throws(() => run(room, "queenInspect", { value: "blueLancelot" }, blue.uid));
   convert(room);
-  assert.deepEqual(card(room,"blueQueen").queenSkill.options.map(o=>o.value), ["redLancelot","blueLancelot"]);
-  assert.throws(() => inspect(room,"blueQueen",String(red.seat)), /目标/);
-  assert.throws(() => inspect(room,"assassin","redLancelot"), /本人/);
-  enter(room,"visitor","围观");
-  assert.throws(() => run(room,"queenInspect",{value:"redLancelot"},"visitor"), /不能/);
-  for (const role of ["redLancelot","blueLancelot"]) {
+  assert.equal(room.phase, "queenNight");
+  const {chooseUntil, endsAt} = room.queenNight;
+  assert.equal(endsAt - chooseUntil, 10000);
+  assert.match(receipt(room, player(room, "blueLancelot").uid, room.stage, chooseUntil).detail, /红方/);
+  assert.match(receipt(room, player(room, "redLancelot").uid, room.stage, chooseUntil).detail, /蓝方/);
+  assert.equal(publicView(room, player(room, "redLancelot").uid).me.identityChanged, false);
+  enter(room, "visitor", "旁观者");
+  assert.throws(() => run(room, "confirmQueenNight", {value:"pass"}, "visitor"), /入座/);
+  assert.throws(() => receipt(room, "visitor", room.stage, chooseUntil), /入座/);
+  assert.throws(() => confirm(room, "blueQueen", "1"), /目标/);
+  const before = publicView(room, other.uid);
+  assert.equal(before.operationProgress, null);
+  assert.equal(before.queenNight.kind, "conversion");
+  confirm(room, "blueQueen", "pass");
+  const after = publicView(room, other.uid);
+  before.queenNight.serverTime = after.queenNight.serverTime;
+  assert.deepEqual(before, after);
+  for (const p of room.players.filter(p => p !== blue))
+    run(room, "confirmQueenNight", {value:"redLancelot"}, p.uid);
+  assert.equal(room.phase, "queenNight");
+  for (const type of ["settleTool","cancelActivity","closeWaiting","beginActivity","finishTools"])
+    assert.throws(() => run(room, type, { replace: true }), /统一收屏/);
+  finish(room);
+  assert.equal(card(room, "blueQueen").queenSkill.status, "尚未使用");
+  convert(room);
+  for (const value of ["redLancelot","blueLancelot"]) {
     const copy = structuredClone(room);
-    const publicHistory = structuredClone(copy.history), stage = copy.stage;
-    inspect(copy,"blueQueen",role);
-    assert.equal(copy.stage,stage);
-    assert.deepEqual(copy.history, publicHistory);
-    const detail = card(copy,"blueQueen").queenSkill.detail;
-    assert.ok(detail.includes(" " + player(copy,role).seat + " 号"));
-    assert.ok(!JSON.stringify(privateView(copy,red.uid)).includes(detail));
-    assert.ok(!JSON.stringify(publicView(copy,blue.uid)).includes(detail));
-    assert.throws(() => inspect(copy,"blueQueen",role), /次数/);
+    confirm(copy,"blueQueen",value);
+    assert.throws(() => confirm(copy, "blueQueen", value), /已确认/);
+    const { chooseUntil, endsAt } = copy.queenNight;
+    const detail = receipt(copy, blue.uid, copy.stage, chooseUntil).detail;
+    assert.ok(detail.includes(" " + player(copy, value).seat + " 号"));
+    assert.equal(receipt(copy, blue.uid, copy.stage, chooseUntil-1).detail,null);
+    assert.throws(() => receipt(copy, blue.uid, copy.stage, endsAt), /结束/);
+    assert.throws(() => receipt(copy, blue.uid, "old", chooseUntil), /结束/);
+    assert.ok(!JSON.stringify(publicView(copy, blue.uid)).includes(detail));
+    assert.ok(!JSON.stringify(privateView(copy, blue.uid)).includes(detail));
+    assert.ok(!receipt(copy, other.uid, copy.stage, chooseUntil).detail.includes(detail));
+    finish(copy);
+    assert.equal(card(copy,"blueQueen").queenSkill.detail, detail);
+    assert.ok(!JSON.stringify(privateView(copy, other.uid)).includes(detail));
     convert(copy);
-    assert.equal(card(JSON.parse(JSON.stringify(copy)),"blueQueen").queenSkill.detail,detail);
+    confirm(copy,"blueQueen",value);
+    assert.equal(receipt(copy, blue.uid, copy.stage, copy.queenNight.chooseUntil).detail,"本轮没有新的查验信息。");
+    finish(copy);
+    assert.equal(card(JSON.parse(JSON.stringify(copy)),"blueQueen").queenSkill.detail, detail);
     run(copy,"finishTools",{winner:"good"});
-    assert.throws(() => inspect(copy,"blueQueen",role), /不能/);
     run(copy,"rematch");
     start(copy);
-    assert.equal(card(copy,"blueQueen").queenSkill.status,"尚未解锁");
+    assert.equal(card(copy,"blueQueen").queenSkill.status,"尚未使用");
   }
 });
 
-test("任务按当前阵营出牌，只有已结算绿车解锁红王后，查验按当时颜色且只消耗一次", () => {
+test("只有结算为绿车进入选座，保留默认补牌、当前颜色和单次查验规则", () => {
   const room = setup(), red = player(room,"redLancelot"), blue = player(room,"blueLancelot");
-  room.lancelot.conversions=[true,true];
-  const all = room.players.map(p=>p.seat);
+  room.lancelot.conversions = [true];
   function checkCards(currentRed) {
-    run(room,"beginActivity",{kind:"quest",team:all,threshold:1});
+    run(room,"beginActivity",{kind:"quest",team:room.players.map(p=>p.seat),threshold:1});
     for (const p of room.players) {
       const secret = privateView(room,p.uid);
-      const choices = p.uid===currentRed.uid ? ["fail"] : secret.faction==="好人阵营" ? ["success"] : ["success","fail"];
-      assert.deepEqual(secret.action.choices,choices);
+      const choices = p.uid === currentRed.uid ? ["fail"] : secret.faction === "好人阵营" ? ["success"] : ["success","fail"];
+      assert.deepEqual(secret.action.choices, choices);
     }
     assert.throws(()=>run(room,"submit",{value:"success"},currentRed.uid), /不合法/);
     run(room,"cancelActivity");
+    assert.equal(room.phase,"tools");
   }
   checkCards(red);
   quest(room,[[red,"fail"]],1);
-  assert.throws(()=>inspect(room,"redQueen",String(blue.seat)), /查验/);
+  assert.equal(room.phase,"tools");
   run(room,"beginActivity",{kind:"vote",team:[red.seat]});
   for (const p of room.players) run(room,"submit",{value:"approve"},p.uid);
-  assert.equal(card(room,"redQueen").queenSkill.status,"尚未解锁");
-  quest(room,[[red,"fail"],[blue,"success"]],2);
-  assert.equal(card(room,"redQueen").queenSkill.options.length,12);
-  assert.throws(()=>inspect(room,"redQueen","blueLancelot"), /目标/);
+  assert.equal(room.phase,"tools");
   function checkInspections() {
-    for(const p of room.players){
-      const copy = structuredClone(room), role = copy.roles[p.uid];
-      inspect(copy,"redQueen",String(p.seat));
-      const readsGood = ["morgana","servant","blueQueen","merlin","percival"].includes(role);
+    assert.equal(room.queenNight.kind, "quest");
+    assert.throws(()=>confirm(room,"redQueen","blueLancelot"), /目标/);
+    for (const p of room.players) {
+      const copy = structuredClone(room);
+      confirm(copy,"redQueen",String(p.seat));
+      finish(copy);
+      const readsGood = ["morgana","servant","blueQueen","merlin","percival"].includes(copy.roles[p.uid]);
       const detail = card(copy,"redQueen").queenSkill.detail;
-      assert.equal(detail, p.seat+" 号的查验结果为"+(readsGood?"好人":"坏人")+"。");
-      assert.throws(()=>inspect(copy,"redQueen",String(p.seat)), /次数/);
+      assert.equal(detail,p.seat + " 号的查验结果为" + (readsGood ? "好人" : "坏人") + "。");
       assert.ok(!JSON.stringify(publicView(copy,p.uid)).includes(detail));
       assert.ok(!JSON.stringify(card(copy,"blueQueen")).includes(detail));
     }
+    room.queenNight.chooseUntil = Date.now()-1;
+    assert.throws(() => confirm(room,"redQueen","1"), /截止/);
+    finish(room);
+    assert.equal(card(room,"redQueen").queenSkill.status,"尚未使用");
   }
+  quest(room,[[red,"fail"],[blue,"success"]],2);
   checkInspections();
   convert(room);
+  finish(room);
   checkCards(blue);
+  run(room,"beginActivity",{kind:"quest",team:[blue.seat,red.seat],threshold:2});
+  run(room,"closeWaiting",{confirm:true});
   checkInspections();
-  inspect(room,"redQueen",String(red.seat));
   run(room,"finishTools",{winner:"good"});
   assert.equal(card(room,"redLancelot").outcome,"本局你获胜");
   assert.equal(card(room,"blueLancelot").outcome,"本局你失败");
-  run(room,"rematch");
-  start(room);
-  assert.equal(card(room,"redQueen").queenSkill.status,"尚未解锁");
+});
+
+test("房间重载后保留自己的确认并按原定时间结算，查验结果只归技能持有者", () => {
+  const { Store } = require("../server/store");
+  const store = new Store(":memory:");
+  try {
+    const room = setup(), blue = player(room, "blueQueen");
+    room.lancelot.conversions = [true];
+    convert(room);
+    confirm(room, "blueQueen", "blueLancelot");
+    store.save(room);
+    const loaded = store.accessibleRoom(room.code);
+    assert.equal(publicView(loaded, blue.uid).queenNight.confirmed, true);
+    assert.equal(publicView(loaded, player(room, "servant").uid).queenNight.confirmed, false);
+    loaded.queenNight.endsAt = Date.now() - 1;
+    store.save(loaded);
+    assert.equal(store.personalRooms(blue.uid)[0].phase, "tools");
+    const finished = store.accessibleRoom(room.code);
+    assert.equal(finished.queenNight, undefined);
+    assert.match(privateView(finished, blue.uid).queenSkill.detail, /初始蓝兰斯/);
+    assert.equal(finished.history.filter(record => record.resultType === "queenNight").length, 1);
+  } finally {
+    store.close();
+  }
 });

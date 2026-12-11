@@ -84,6 +84,9 @@ test("排名图片保留附近玩家并隐藏分区标题", () => {
   assert.equal(cards.shanghaiTime(Date.UTC(2026, 8, 30, 16)), "2026.10.01 00:00");
 });
 test("最近积分分享保留周期与北京时间日期，旧今日入口兼容", async () => {
+  const historical = cards.boardSelection({ ...fixtures.board, month: '2026-09' });
+  assert.equal(cards.parseSelection(historical).month, '2026-09');
+  assert.throws(() => cards.parseSelection({ ...historical, period: 'recent' }), /月份无效/);
   const board = { ...copy(fixtures.board), period: 'recent', periodStart: Date.parse('2026-10-15T16:00:00Z') };
   const selection = cards.boardSelection(board);
   assert.deepEqual(cards.parseSelection(selection), selection);

@@ -9,6 +9,7 @@ const labels = {
   setSkillVisibility: "设置技能过程展示",
   ackFairyResult: "确认查验结果",
   queenInspect: "王后私密查验",
+  confirmQueenNight: "确认夜晚行动",
   ackIdentity: "确认身份",
   settleTool: "结算当前操作",
   closeWaiting: "提前结束等待",
@@ -124,6 +125,8 @@ function actionDetails(room, uid, type, input) {
         : spec.kind === "target" && input.value === 0
           ? "空刀"
           : values[input.value] || String(input.value));
+    const voteSkill = spec.voteSkills?.find(option => option.value === input.voteSkill);
+    if (voteSkill) details.choice += " · " + voteSkill.label;
   }
   if (details.choice && spec?.options) {
     details.choice = details.choice.replace(/(\d+)号/g, (match, seat) => {

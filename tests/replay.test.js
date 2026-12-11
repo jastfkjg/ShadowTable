@@ -15,6 +15,11 @@ function startBoard(board, count) {
   for (let i = 2; i <= count; i++) enter(room, "p" + i, "玩家" + i);
   room.players.forEach(p => p.ready = true);
   run(room, "start", { flexible: true });
+  if (room.phase === "openingStrike") {
+    const assassin = room.players.find(p => room.roles[p.uid] === "assassin");
+    const value = privateView(room, assassin.uid).action.targets[0].seat;
+    run(room, "submit", { value }, assassin.uid);
+  }
   return room;
 }
 

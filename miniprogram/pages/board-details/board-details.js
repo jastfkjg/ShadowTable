@@ -50,7 +50,8 @@ Page({
       if (!this.alive) return;
       const source = (boards || []).find((board) => board.id === this.boardId);
       if (!source) throw new Error("未找到该板子");
-      if (this.requestedCapacity != null && !source.counts.includes(this.capacity)) throw new Error("该板子不支持此人数，请返回帮助页重新选择");
+      const archived = !!source.detail?.archivedByCapacity?.[this.capacity];
+      if (this.requestedCapacity != null && !source.counts.includes(this.capacity) && !archived) throw new Error("该板子不支持此人数，请返回帮助页重新选择");
       const board = decorateBoard(presentation.presentBoard(source, this.capacity));
       this.capacity = board.capacity;
       const metadata = discovery.boardMetadata(source, board);
@@ -60,7 +61,7 @@ Page({
       this.setData({
         board,
         metadata,
-        canCreate: !!source.available && !this.fromRoom && !this.data.singlePage,
+        canCreate: !!source.available && !archived && !this.fromRoom && !this.data.singlePage,
         selectedGroup,
         tab: board.defaultTab,
         query: "",

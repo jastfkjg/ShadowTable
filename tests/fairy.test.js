@@ -29,6 +29,11 @@ function setup(board = "classic", capacity = 8, enabled) {
   if (enabled !== undefined) settings(r, enabled);
   for (let i = 2; i <= capacity; i++) enter(r, `p${i}`, `玩家${i}`);
   readyAndStart(r);
+  if (r.phase === "openingStrike") {
+    const assassin = r.players.find(p => r.roles[p.uid] === "assassin");
+    const value = privateView(r, assassin.uid).action.targets[0].seat;
+    run(r, assassin.uid, "submit", { value });
+  }
   return r;
 }
 const begin = (r) => run(r, r.host, "beginActivity", { kind: "fairy" });

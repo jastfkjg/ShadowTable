@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const renderer = require("../miniprogram/monthly-report-card");
 const monthly = require("../miniprogram/monthly-report");
+const { monthControls, presentMonthlyView } = require("../miniprogram/pages/monthly/presentation");
 const avatars = require("../miniprogram/builtin-avatars");
 const root = path.resolve(__dirname, "../miniprogram");
 const library = ["fun-copy.js", "badges.js", "monthly-report.js", "poster-canvas.js", "monthly-report-card.js"]
@@ -14,10 +15,22 @@ urls["/assets/monthly-report-background.jpg"] = "/miniprogram/pages/share/assets
 urls[renderer.BACKGROUND_PATH] = "/miniprogram" + renderer.BACKGROUND_PATH;
 const placeholder = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 function homeData(response) {
-  const report = monthly.presentReport(response);
-  const card = report.canShare && renderer.cardFromReport(report);
-  return { month:report.month, report, navTop:68, loading:false, imagePath:card ? placeholder : "",
-    targets:card ? renderer.playerTargets(card, report) : [], description:card ? renderer.describe(card) : "" };
+  const assetUrl = path => urls[path] || path;
+  const report = monthly.presentReport(response, assetUrl);
+  const view = presentMonthlyView(report, assetUrl);
+  const minMonth = report.firstMonth < report.month ? report.firstMonth : report.month;
+  const maxMonth = report.currentMonth;
+  return {
+    month: report.month,
+    minMonth,
+    maxMonth,
+    monthNav: monthControls(report.month, minMonth, maxMonth),
+    report,
+    view,
+    avatarErrors: {},
+    navTop: 68,
+    loading: false,
+  };
 }
 function posterScript(response, selector) {
   if (!response) return "<script>window.posterReady=true;</script>";

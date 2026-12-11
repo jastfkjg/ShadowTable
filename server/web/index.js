@@ -38,6 +38,7 @@ const assets = {
   "/match-story.css": ["../../miniprogram/match-story.wxss", "text/css; charset=utf-8"],
   "/": ["index.html", "text/html; charset=utf-8"],
   "/app.js": ["app.js", "text/javascript; charset=utf-8"],
+  "/queen-night.js": ["../../miniprogram/queen-night.js", "text/javascript; charset=utf-8"],
   "/identity-vision.js": ["../../miniprogram/identity-vision.js", "text/javascript; charset=utf-8"],
   "/role-portraits.js": ["../../miniprogram/role-portraits.js", "text/javascript; charset=utf-8"],
   "/room-sheets.js": ["../../miniprogram/room-sheet-presentation.js", "text/javascript; charset=utf-8"],

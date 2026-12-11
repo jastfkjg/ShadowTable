@@ -110,7 +110,7 @@
       .replace(/^阿瓦隆\s*[·/]\s*/, "")
       .replace(/[（(]\d+人[）)]$/, "")
       .trim();
-    const detail = board.detail?.byCapacity?.[capacity] || board.detail;
+    const detail = board.detail?.byCapacity?.[capacity] || board.detail?.archivedByCapacity?.[capacity] || board.detail;
     const source = detail?.sections || [];
     const groups = [],
       roles = [],

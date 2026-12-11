@@ -4,6 +4,8 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { wxmlToJs } = require("./miniprogram-compiler");
 const { homeData, posterScript, placeholder, urls } = require("./monthly-poster-preview");
+const { monthControls } = require("../miniprogram/pages/monthly/presentation");
+const { honors, roleRecords } = require("../miniprogram/fun-copy");
 const { monthlyFixture } = require("../tests/helpers/monthly-fixtures");
 const root = path.resolve(__dirname, "../miniprogram");
 const output = path.resolve(process.argv[2] || path.join(__dirname, "../output/playwright/monthly"));
@@ -19,7 +21,7 @@ function html(node) {
   const attrs = Object.entries(node.attr || {}).flatMap(([key, value]) => {
     if (key === "disabled") return value ? ["disabled"] : [];
     if (key.startsWith("aria")) key = key.replace(/[A-Z]/g, c => "-" + c.toLowerCase());
-    if (key === "src" && String(value).startsWith("/")) value = urls[value] || "/miniprogram" + value;
+    if (key === "src" && String(value).startsWith("/")) value = urls[value] || (/^\/(miniprogram|server)\//.test(value) ? value : "/miniprogram" + value);
     if (key === "style") value = String(value).replace(/(-?[\d.]+)rpx/g, "calc($1 * 100vw / 750)");
     return ["id", "class", "src", "role", "style"].includes(key) || key.startsWith("aria-") ? [`${key}="${safe(value)}"`] : [];
   }).join(" ");
@@ -69,12 +71,22 @@ Object.assign(longFixture.mainBoards[0].rows[0], { nickname: "非常非常长的
 const emptyFixture = { ...fixture, overview: { games:0,players:0,activeDays:0 }, mainBoards:[], funBoards:[] };
 const scenes = { readme:[readmeFixture], summary:[fixture], approved:[approvedFixture], sparse:[sparseFixture], empty:[emptyFixture],
   long:[longFixture], loading:[null,{loading:true}], error:[null,{error:"请求超时，请重试。"}], rules:[fixture,{rulesExpanded:true}] };
-const styles = css("app.wxss") + css("components/app-nav/app-nav.wxss") + css("pages/monthly/monthly.wxss");
+const pendingTitles = ["percival_green", "morgana_with_percival"].map(signature => {
+  const { roleLabel, title, description } = honors[signature] || roleRecords[signature];
+  return { role: roleLabel, signature, title, condition: description };
+});
+const merlin = { role: "梅林", boardId: "merlin_evade:count" };
+const assassin = { role: "刺客", boardId: "assassin_hit:count" };
+scenes["pending-wide"] = [{ ...fixture, roleTitles: [merlin, assassin, ...pendingTitles] }];
+scenes["pending-half"] = [{ ...fixture, roleTitles: [merlin, ...pendingTitles] }];
+// WeChat v2 applies this rule before the app and page styles.
+const nativeButtonStyle = "button:not([size=mini]){margin-left:auto;margin-right:auto;width:184px}";
+const styles = nativeButtonStyle + css("app.wxss") + css("components/app-nav/app-nav.wxss") + css("pages/monthly/monthly.wxss");
 fs.mkdirSync(output, { recursive:true });
 for (const [name, [response, patch]] of Object.entries(scenes)) {
-  const scene = { ...(response ? homeData(response) : { month:fixture.month }), ...patch };
+  const scene = { ...(response ? homeData(response) : { month: fixture.month, navTop: 68, avatarErrors: {}, monthNav: monthControls(fixture.month, fixture.firstMonth, fixture.currentMonth) }), ...patch };
   const template = html(factory("pages/monthly/monthly.wxml")(scene));
-  fs.writeFileSync(path.join(output,name+".html"), `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>月度战报 · ${name}</title><style>body{margin:0}button{font:inherit;border:0}${styles}</style>${template}${posterScript(scene.imagePath && response,".monthly-poster-image")}</html>`);
+  fs.writeFileSync(path.join(output,name+".html"), `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>月度战报 · ${name}</title><style>body{margin:0}button{font:inherit;border:0}${styles}</style>${template}<script>window.posterReady=true;</script></html>`);
 }
 const tiesFixture = structuredClone(fixture);
 tiesFixture.mainBoards[0].rows = Array.from({ length:55 }, (_,i)=>({ ...fixture.mainBoards[0].rows[0], publicId:"tie"+i, nickname:"并列玩家"+(i+1),rank:1,tied:true }));

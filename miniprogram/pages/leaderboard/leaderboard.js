@@ -3,10 +3,25 @@ const { initialPlayerCardData, playerCardMethods } = require("../../player-card"
 const { groups, metrics, presentLeaderboard, isPointsUnavailable } = require("../../leaderboard");
 const picker = require("./picker");
 const rankPresentation = require("../../leaderboard-presentation");
+const { monthAt } = require("../../monthly-report");
 const { backToMe } = require("../../profile");
 const { boardSelection, queryString, leaderboardShareError } = require("../../share-card");
+
+function monthGroup(year, lastMonth = 12) {
+  const months = Array.from({ length: lastMonth }, (_, index) => {
+    const number = lastMonth - index;
+    return { id: year + "-" + String(number).padStart(2, "0"), label: number + "月" };
+  });
+  return { year, months };
+}
+function monthLabel(month, current) {
+  const [year, number] = month.split("-");
+  return (year === current.slice(0, 4) ? "" : year + "年") + Number(number) + "月";
+}
+const currentMonth = monthAt();
 Page({
-  data: { ...initialPlayerCardData, mineExpanded: false, metricsExpanded: false, rulesExpanded: false, funCategories: rankPresentation.categories, funCategory: "all", pendingFunMetric: "", pendingFunOption: null, filteredFunOptions: [], funOptionsScrollTop: 0, funOptionsScrollTarget: "", funOptionsCanScroll: false, groups, metrics, rateMetrics: metrics.filter(item => ["overall","good","evil"].includes(item.id)), metric: "points", funSelected: false, funAvailable: false, funMode: "all", funSort: "count", funMetrics: [], funOptions: [], pointsAvailable: true, period: "month", loading: true, loadingMore: false, error: "", moreError: false, notice: "", board: null, shareNotice: "", shareOpening: false, visible: false, visibilitySaving: false, visibilityError: "" },
+  data: { ...initialPlayerCardData, currentMonth, pointsMonth: "", monthLabel: monthLabel(currentMonth, currentMonth), monthMenuOpen: false, monthGroups: [], monthScrollTarget: "",
+    mineExpanded: false, metricsExpanded: false, rulesExpanded: false, funCategories: rankPresentation.categories, funCategory: "all", pendingFunMetric: "", pendingFunOption: null, filteredFunOptions: [], funOptionsScrollTop: 0, funOptionsScrollTarget: "", funOptionsCanScroll: false, groups, metrics, rateMetrics: metrics.filter(item => ["overall","good","evil"].includes(item.id)), metric: "points", funSelected: false, funAvailable: false, funMode: "all", funSort: "count", funMetrics: [], funOptions: [], pointsAvailable: true, period: "month", loading: true, loadingMore: false, error: "", moreError: false, notice: "", board: null, shareNotice: "", shareOpening: false, visible: false, visibilitySaving: false, visibilityError: "" },
   ...playerCardMethods(api),
   onLoad() { this.alive = true; this.foreground = true; },
   onShow() {
@@ -15,7 +30,7 @@ Page({
     return this.collectionReturn ? this.restoreCollectionCard() : this.load();
   },
   onResize() { this.syncPlayerCardLayout(); if (this.data.metricsExpanded) this.measureFunOptions(this.data.funOptionsScrollTarget); },
-  onHide() { this.foreground = false; this.closePlayerCard(); },
+  onHide() { this.foreground = false; this.closeMonthMenu(); this.closePlayerCard(); },
   openRankPlayerCard(e) {
     const id = e.currentTarget.dataset.id, row = this.data.board?.rows.find(row => row.publicId === id);
     if (!row || this.foreground === false || this.data.loading || this.data.loadingMore || this.data.visibilitySaving) return;
@@ -51,6 +66,7 @@ Page({
     const sequence = this.sequence = (this.sequence || 0) + 1;
     let { metric } = { ...this.data, ...selection };
     const { board } = this.data;
+    const { pointsMonth = this.data.pointsMonth, ...filters } = selection;
     let period = rankPresentation.normalizePeriod(metric, selection.period || this.data.period);
     const countOnly = rankPresentation.isCountOnly(metric, this.data.funOptions);
     const selected = { ...this.data, ...selection };
@@ -58,13 +74,15 @@ Page({
     let append = more, pointsUnavailable = false, funUnavailable = false;
     this.failedSelection = null;
     // Keep the rendered snapshot mounted until the replacement is ready.
-    this.setData({ ...selection, period, metricsExpanded: false, rulesExpanded: false, funSelected: metric.startsWith("fun_"), loading: !more, loadingMore: more, error: "", moreError: more, notice: "", shareNotice: "" });
+    this.setData({ ...filters, period: metric === "points" && board?.metric === metric ? board.period : period, monthMenuOpen: false, metricsExpanded: false, rulesExpanded: false, funSelected: metric.startsWith("fun_"), loading: !more, loadingMore: more, error: "", moreError: more, notice: "", shareNotice: "" });
     try {
       await api.login();
-      const query = "?metric=" + metric + "&period=" + period + (metric.startsWith("fun_") ? "&mode=" + funMode + "&sort=" + funSort : "") + (more ? "&offset=" + board.nextOffset + "&version=" + board.version : "");
+      const monthQuery = metric === "points" && period === "month" && pointsMonth ? "&month=" + pointsMonth : "";
+      const query = "?metric=" + metric + "&period=" + period + monthQuery + (metric.startsWith("fun_") ? "&mode=" + funMode + "&sort=" + funSort : "") + (more ? "&offset=" + board.nextOffset + "&version=" + board.version : "");
       let response;
       try { response = await api.request("/api/leaderboard" + query); }
       catch (e) {
+        if (monthQuery && isPointsUnavailable(e)) throw new Error("当前服务暂不支持历史月份，请稍后重试。");
         if (!["points"].includes(metric) && !metric.startsWith("fun_") || !isPointsUnavailable(e)) throw e;
         if (!this.alive || sequence !== this.sequence) return;
         // Older services know the existing leaderboards but reject the new metric.
@@ -82,7 +100,9 @@ Page({
       const funOptions = rankPresentation.funOptions(funMetrics);
       const pendingFunOption = funOptions.find(item => item.key === result.metric) || funOptions[0] || null;
       const funCategory = "all";
+      const current = result.currentMonth || monthAt();
       this.setData({ metric: result.metric, pointsAvailable, period: result.period, board: result, loading: false, loadingMore: false,
+        currentMonth: current, pointsMonth, monthLabel: monthLabel(pointsMonth || current, current),
         funSelected: !!result.fun, funAvailable: !funUnavailable && !!funMetrics.length, funMetrics, funOptions, funCategory, pendingFunOption, pendingFunMetric: pendingFunOption?.key || "", filteredFunOptions: funOptions, funMode: resolvedMode, funSort: result.sort || funSort,
         notice: funUnavailable ? "当前服务尚未开放趣味榜，已显示局数榜。" : pointsAvailable ? "" : pointsUnavailable ? "当前服务尚未开放积分榜，已显示局数榜。" : "当前服务尚未开放积分榜。",
         ...(!this.visibilityPending ? { visible: !['hidden','unsupported'].includes(result.me.status) } : {}) });
@@ -93,7 +113,7 @@ Page({
         if (this.alive && sequence + 1 === this.sequence && !this.data.error)
           this.setData({ notice: "榜单已更新，已重新加载。" });
       } else {
-        this.failedSelection = { metric, period, funMode, funSort };
+        this.failedSelection = { metric, period, funMode, funSort, pointsMonth };
         this.setData({ error: e.message, loading: false, loadingMore: false, moreError: append,
           ...(pointsUnavailable ? { pointsAvailable: false, notice: "当前服务尚未开放积分榜。" } : {}),
           ...(!more && board ? { metric: board.metric, period: board.period, funSelected: !!board.fun, funMode: board.mode || funMode, funSort: board.sort || funSort } : {}) });
@@ -122,8 +142,34 @@ Page({
   chooseFunSort(e) { const funSort=e.currentTarget.dataset.id; if(!(this.data.board?.countOnly && funSort === "rate") && ["count","rate"].includes(funSort) && funSort!==this.data.funSort) return this.load(false,{funSort}); },
   choosePeriod(e) {
     const period = e.currentTarget.dataset.id;
-    if (!rankPresentation.periodsFor(this.data.metric).includes(period) || period === this.data.period) return;
+    if (this.data.metric === "points" && period === "month") return this.toggleMonthMenu();
+    if (!rankPresentation.periodsFor(this.data.metric).includes(period)) return;
+    if (period === this.data.period && !(this.data.metric === "points" && this.data.loading)) return this.closeMonthMenu();
     return this.load(false, { period });
+  },
+  toggleMonthMenu() {
+    if (this.data.monthMenuOpen) return this.closeMonthMenu();
+    const { currentMonth, pointsMonth } = this.data;
+    const year = Number(currentMonth.slice(0, 4)), selected = pointsMonth || currentMonth;
+    const groups = [monthGroup(year, Number(currentMonth.slice(5)))];
+    const lastYear = Math.max(2000, Math.min(year - 1, Number(selected.slice(0, 4))));
+    for (let y = year - 1; y >= lastYear; y--) groups.push(monthGroup(y));
+    this.setData({ monthMenuOpen: true, monthGroups: groups, monthScrollTarget: selected === currentMonth ? "" : "month-" + selected });
+  },
+  loadEarlierMonths() {
+    const groups = this.data.monthGroups;
+    const year = groups[groups.length - 1]?.year - 1;
+    if (this.data.monthMenuOpen && year >= 2000) this.setData({ monthGroups: [...groups, monthGroup(year)] });
+  },
+  closeMonthMenu() {
+    if (this.data.monthMenuOpen) this.setData({ monthMenuOpen: false });
+  },
+  chooseMonth(e) {
+    const month = e.currentTarget.dataset.id;
+    if (!this.data.monthMenuOpen || !this.data.monthGroups.some(group => group.months.some(item => item.id === month))) return;
+    const pointsMonth = month === this.data.currentMonth ? "" : month;
+    if (this.data.period === "month" && pointsMonth === this.data.pointsMonth && !this.data.loading && !this.data.error) return this.closeMonthMenu();
+    return this.load(false, { period: "month", pointsMonth });
   },
   toggleMine() { this.closePlayerCard(); this.setData({ mineExpanded: !this.data.mineExpanded, metricsExpanded: false, rulesExpanded: false }); },
   toggleRules() { this.closePlayerCard(); this.setData({ rulesExpanded: !this.data.rulesExpanded, mineExpanded: false, metricsExpanded: false }); },

@@ -10,39 +10,61 @@ const initialNames = { redLancelot: "初始红兰斯洛特", blueLancelot: "初�
 
 function privateSkill(room, role) {
   if (!Object.hasOwn(abilities, role)) return null;
-  const result = room.lancelot.queenResults?.[role];
-  if (result) return { status: "已查验", detail: result, options: [] };
-  if (["ended", "terminated"].includes(room.phase))
-    return { status: "本局未使用", options: [] };
-  const blue = role === "blueQueen";
-  const unlocked = blue
-    ? Object.values(room.lancelot.players).some(player => player.identityRevision > 0)
-    : room.history.some(event => event.kind === "toolQuest" && event.success);
-  if (!unlocked) return { status: "尚未解锁", detail: blue ? "等待兰斯洛特发生转换。" : "等待一次任务成功。", options: [] };
-  const options = blue
-    ? lancelots.map(value => ({ value, label: initialNames[value] }))
-    : room.players.map(player => ({ value: String(player.seat), label: `${player.seat}号 · ${player.name}` }));
-  return { status: "可查验一次", options };
+  const detail = room.lancelot.queenResults?.[role];
+  if (detail) return { status: "已查验", detail, options: [] };
+  if (["ended", "terminated"].includes(room.phase)) return { status: "本局未使用", options: [] };
+  return { status: "尚未使用", options: [], detail: role === "blueQueen" ? "实际转换后的全员夜晚可寻人。" : "任务成功后的全员夜晚可查验。" };
 }
 
-function inspect(room, uid, value, faction) {
-  const role = room.roles[uid];
-  const skill = privateSkill(room, role);
-  if (!skill) throw new RuleError("仅王后本人可以查验", 403);
-  if (!skill.options.length) throw new RuleError("当前没有可用的查验次数", 409);
-  if (!skill.options.some(option => option.value === value)) throw new RuleError("请选择有效的查验目标");
-  let result;
-  if (role === "blueQueen") {
-    const target = room.players.find(player => room.roles[player.uid] === value);
-    result = `${initialNames[value]}位于 ${target.seat} 号。`;
+function startNight(room, kind) {
+  const chooseUntil = Date.now() + 30000;
+  room.queenNight = { kind, chooseUntil, endsAt: chooseUntil + 10000, confirmed: {} };
+}
+
+function nightRole(night) {
+  return night.kind === "conversion" ? "blueQueen" : "redQueen";
+}
+
+function confirm(room, uid, value, faction) {
+  const night = room.queenNight;
+  if (room.phase !== "queenNight" || !night || Date.now() >= night.chooseUntil)
+    throw new RuleError("本次选择已截止", 409);
+  if (!room.players.some(player => player.uid === uid)) throw new RuleError("仅入座玩家参与夜晚行动", 403);
+  if (Object.hasOwn(night.confirmed, uid)) throw new RuleError("本轮已确认", 409);
+  const blue = night.kind === "conversion";
+  const target = room.players.find(player => String(player.seat) === value);
+  if (value !== "pass" && !(blue ? lancelots.includes(value) : target))
+    throw new RuleError("请选择本轮有效目标");
+  night.confirmed[uid] = true;
+  const role = nightRole(night);
+  if (value === "pass" || room.roles[uid] !== role || room.lancelot.queenResults?.[role]) return;
+  if (blue) {
+    const lance = room.players.find(player => room.roles[player.uid] === value);
+    night.result = `${initialNames[value]}位于 ${lance.seat} 号。`;
   } else {
-    const target = room.players.find(player => String(player.seat) === value);
     const targetRole = room.roles[target.uid];
-    const side = faction(room, target.uid);
-    const readsGood = targetRole === "morgana" || (side === "good" && !lancelots.includes(targetRole));
-    result = `${target.seat} 号的查验结果为${readsGood ? "好人" : "坏人"}。`;
+    const good = targetRole === "morgana" || (faction(room, target.uid) === "good" && !lancelots.includes(targetRole));
+    night.result = `${target.seat} 号的查验结果为${good ? "好人" : "坏人"}。`;
   }
-  (room.lancelot.queenResults ||= {})[role] = result;
 }
 
-module.exports = { abilities, privateSkill, inspect };
+function receipt(room, uid, stage, now = Date.now()) {
+  if (!room.players.some(player => player.uid === uid)) throw new RuleError("仅入座玩家可查看自己的回执", 403);
+  const night = room.queenNight;
+  if (room.phase !== "queenNight" || stage !== room.stage || now >= night.endsAt) throw new RuleError("本次夜晚已结束", 409);
+  if (now < night.chooseUntil) return { detail: null };
+  if (night.kind === "conversion" && lancelots.includes(room.roles[uid])) {
+    const side = room.lancelot.players[uid].faction === "good" ? "蓝方" : "红方";
+    return { detail: "本轮转换后，你属于" + side + "。" };
+  }
+  const detail = room.roles[uid] === nightRole(night) && night.result;
+  return { detail: detail || "本轮没有新的查验信息。" };
+}
+
+function finishNight(room) {
+  const night = room.queenNight;
+  if (night.result) (room.lancelot.queenResults ||= {})[nightRole(night)] = night.result;
+  delete room.queenNight;
+}
+
+module.exports = { abilities, privateSkill, startNight, confirm, receipt, finishNight };

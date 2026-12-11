@@ -464,18 +464,26 @@ test('图片预览准备完成后才能发送或保存；不支持发送与相�
   assert.ok(!nodes(ready).some(node=>node.attr?.bindtap==='chooseMode'));
   assert.doesNotMatch(JSON.stringify(ready),/榜单前三位/);
 });
-test('积分榜显示本月与最近，最近日榜在表头上方标出日期', () => {
+test('积分榜显示所选月份与最近，最近日榜在表头上方标出日期', () => {
   const template = factory('pages/leaderboard/leaderboard.wxml');
   for (const [metric, period, expected] of [['points', 'month', ['month', 'recent']], ['points', 'recent', ['month', 'recent']], ['games', 'all', ['all', 'month']], ['overall', 'month', ['all', 'month']], ['fun_good_shield', 'all', ['all', 'month']]]) {
-    const board = require('../miniprogram/leaderboard-presentation').presentBoard({ metric, period, periodStart: Date.parse('2026-11-09T16:00:00Z'), rows: [], me: {} });
-    const tree = template({ metric, period, board, rulesExpanded: true });
+    const board = require('../miniprogram/leaderboard-presentation').presentBoard({ metric, period, month: '2026-11', periodStart: Date.parse('2026-11-09T16:00:00Z'), rows: [], me: {} });
+    const tree = template({ metric, period, board, rulesExpanded: true, monthLabel: '11月' });
     const buttons = nodes(tree).filter(node => node.attr?.bindtap === 'choosePeriod');
     assert.deepEqual(buttons.map(node => node.attr['data-id']), expected);
     assert.deepEqual(buttons.filter(node => node.attr.ariaPressed).map(node => node.attr['data-id']), [period]);
-    if (metric === 'points') assert.match(JSON.stringify(tree), new RegExp('积分 · ' + (period === 'recent' ? '最近' : '本月')));
+    if (metric === 'points') {
+      assert.match(JSON.stringify(buttons[0]), /11月/);
+      assert.match(JSON.stringify(tree), new RegExp('积分 · ' + (period === 'recent' ? '最近' : '2026年11月')));
+    }
     if (period === 'recent') assert.match(JSON.stringify(tree), /2026 年 11 月 10 日 · 单日积分.*rank-list-heading/);
     else assert.doesNotMatch(JSON.stringify(tree), /rank-date/);
   }
+  const menu = template({ metric: 'points', period: 'month', monthMenuOpen: true, pointsMonth: '2026-11', currentMonth: '2026-12',
+    monthGroups: [{ year: 2026, months: [{ id: '2026-12', label: '12月' }, { id: '2026-11', label: '11月' }] }] });
+  const choices = nodes(menu).filter(node => node.attr?.bindtap === 'chooseMonth');
+  assert.deepEqual(choices.map(node => node.attr['data-id']), ['2026-12', '2026-11']);
+  assert.deepEqual(choices.filter(node => node.attr.ariaPressed).map(node => node.attr.ariaLabel), ['2026年11月']);
 });
 test('榜单顶部移除分享入口，保留规则与忙碌状态提示', () => {
   const template=factory('pages/leaderboard/leaderboard.wxml');
@@ -697,20 +705,19 @@ test("初次发牌提醒只提示翻牌，揭示后可收起身份，关闭后�
   const covered = render({ ...data, identityHintVisible: true });
   assert.equal(byHandler(covered, "dismissIdentityHint"), undefined);
 });
-test('王后只在已揭示的私密面板选择目标，确认后遮盖结果', () => {
-  const room = {phase:'tools',code:'123456',capacity:12,team:[],me:{seat:1}};
-  const option = {value:'blueLancelot',label:'初始蓝兰斯洛特'};
-  const secret = {role:'蓝王后·桂妮薇儿',queenSkill:{status:'可查验一次',options:[option]}};
-  const data = {...base,room,secret,revealed:true,network:true};
-  const before = render(data);
-  assert.ok(nodes(before).some(n => n.attr?.bindchange === 'chooseQueenTarget'));
-  assert.ok(byHandler(before,'inspectQueenTarget').attr.disabled);
-  assert.ok(!byHandler(render({...data,secret:{...secret,queenChoice:option}}),'inspectQueenTarget').attr.disabled);
-  const used = {...secret,queenSkill:{status:'已查验',detail:'初始蓝兰斯洛特位于 4 号。',options:[]}};
-  const result = render({...data,secret:used});
-  assert.match(JSON.stringify(result),/初始蓝兰斯洛特位于 4 号/);
-  assert.equal(byHandler(result,'inspectQueenTarget'),undefined);
-  assert.doesNotMatch(JSON.stringify(render({...data,secret:used,revealed:false})),/王后查验|初始蓝兰斯洛特位于/);
+test('全员夜晚统一选目标、确认、阅读回执，收屏后只有身份记录保留私密结果', () => {
+  const room = { phase:'queenNight', stage:'night1', code:'123456', capacity:12, team:[], me:{seat:1} };
+  const night = { stage:room.stage, phase:'choose', event:'本轮阵营转换', seconds:20, options:[{value:'blueLancelot',label:'初始蓝兰斯'}] };
+  const data = { ...base, room, night, network:true };
+  assert.ok(byHandler(render(data),'confirmNightChoice').attr.disabled);
+  assert.ok(!byHandler(render({...data,night:{...night,choice:'blueLancelot'}}),'confirmNightChoice').attr.disabled);
+  const detail = '初始蓝兰斯洛特位于 4 号。';
+  const reading = {...night,phase:'receipt',detail};
+  assert.match(JSON.stringify(render({...data,night:reading})), /初始蓝兰斯洛特位于 4 号/);
+  assert.doesNotMatch(JSON.stringify(render({...data,night:reading,room:{...room,stage:'later'}})), /初始蓝兰斯洛特位于/);
+  const review = {...data,room:{...room,phase:'tools'},night:null,secret:{role:'蓝王后',queenSkill:{status:'已查验',detail}}};
+  assert.match(JSON.stringify(render({...review,revealed:true})), /初始蓝兰斯洛特位于 4 号/);
+  assert.doesNotMatch(JSON.stringify(render({...review,revealed:false})), /初始蓝兰斯洛特位于/);
 });
 test('身份插画与视野一起受主动查看和关闭状态保护', () => {
   const room = {phase:'tools',code:'123456',capacity:12,team:[],me:{seat:1}};
@@ -2718,4 +2725,19 @@ test('两块计分表默认收起，可分别展开，在帮助和单独规则�
       assert.equal(content.includes('三绿车 · 盗贼获胜 · 第四方捣蛋鬼挡刀'),chaos);
     }
   }
+});
+
+test("王后板的投票技能和投票情报仅在对应的私密面板展示", () => {
+  const room = { phase: "teamVote", board: "queens", capacity: 10, team: [1, 2, 3], me: { seat: 4 }, needsSubmission: true };
+  const data = { ...base, room, actionDialog: true, stagedChoice: true, voteSkillIndex: 1,
+    actionChoices: [{ value: "approve", label: "赞成" }, { value: "reject", label: "反对" }],
+    voteSkills: [{ value: "", label: "保留技能" }, { value: "block", label: "封锁双兰斯" }] };
+  const ballot = render(data);
+  assert.ok(nodes(ballot).find(n => n.attr?.bindchange === "selectVoteSkill"));
+  assert.match(JSON.stringify(ballot), /封锁双兰斯/);
+  assert.doesNotMatch(JSON.stringify(render({ ...data, actionDialog: false })), /封锁双兰斯/);
+  const secret = { role: "蓝王后", skillHistory: [{ id: 1, roundLabel: "第 1 次投票", text: "红兰斯已用技，蓝兰斯未用技。" }] };
+  const review = { ...base, room: { ...room, phase: "tools", needsSubmission: false }, secret };
+  assert.match(JSON.stringify(render({ ...review, revealed: true })), /第 1 次投票.*红兰斯已用技，蓝兰斯未用技/);
+  assert.doesNotMatch(JSON.stringify(render(review)), /红兰斯已用技/);
 });

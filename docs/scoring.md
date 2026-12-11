@@ -105,7 +105,7 @@
 - `GET /api/me/matches?offset=0&scored=1`：仅筛选计分局，包含 0 分局；不加筛选时显示完整历史。旧记录标记 `legacy`，排除局标记 `excluded`。
 - `GET /api/me/matches?offset=0&focus=<对局ID>`：直接从本人可见的指定对局开始读取一页，返回其在筛选结果中的实际 `offset`；后续分页使用该偏移加已加载条数，不重复传 `focus`。不存在、已删除或不符合筛选的对局返回 404。
 - `GET /api/me/score-adjustments?offset=0`：仅本人积分调整记录，每页 20 条，不返回账号或管理员身份；对局记录第一页也附带首批 `adjustments`，旧客户端可忽略。
-- `GET /api/leaderboard?metric=points&period=month`：积分榜；至少一场计分局即可参加，同分并列。公开资格、分页版本、本人排名、公开开关与原榜单一致。本月按北京时间结束时间取半开区间。
+- `GET /api/leaderboard?metric=points&period=month` 默认返回北京时间当前自然月的积分榜。传入 `month=YYYY-MM` 可查看历史月份，公开榜、本人排名与附近排名使用同一月份的快照。对局按结束时间计入，独立积分调整按操作时间计入，均以月初为起点、下月初为截止。至少一场计分局即可参加，同分并列。
 - `GET /api/leaderboard?metric=points&period=recent`：按有效计分对局的结束时间确定最近一个北京时间自然日，返回该日的 `periodStart` 和 `periodEnd`。历史上没有有效计分局时，两者为 `null`。独立调分计入其发生当天的积分。
 
 公开排行榜与月报榜单统一按归档的开局人数筛选，积分、局数、胜率、MVP／SVP 及趣味次数和比例只统计 9 人及以上的有效对局。积分榜保留独立调分，并要求至少一场符合人数门槛的计分局。「最近」依据符合人数门槛的计分局确定日期。个人积分明细、胜负战绩、趣味记录和月报概览沿用原有统计。

@@ -6,6 +6,18 @@
 .rank-period { flex-shrink: 0; padding: 3px; gap: 3px; background: var(--surface); border-radius: 12px; }
 .rank-period button { width: 64px; min-width: 48px; min-height: 44px; margin: 0; padding: 6px 10px; border-radius: 9px; color: var(--muted); font-size: 13px; font-weight: 400; }
 .rank-period button.selected { color: var(--text); background: #30424d; font-weight: 600; }
+.rank-period.has-month-menu { position: relative; z-index: 22; }
+.rank-month-backdrop { position: fixed; inset: 0; z-index: 21; }
+.rank-month-anchor { position: relative; }
+.rank-period button.rank-month-trigger { width: auto; min-width: 74px; gap: 8px; white-space: nowrap; }
+.rank-month-arrow { width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+.is-open .rank-month-arrow { transform: translateY(2px) rotate(225deg); }
+.rank-month-menu { position: absolute; left: -3px; top: calc(100% + 5px); width: 164px; height: 220px; max-height: 50vh; box-sizing: border-box; border: 1px solid var(--border); border-radius: 12px; background: #20323d; box-shadow: 0 6px 16px rgba(0,0,0,.28); overflow: hidden; }
+.rank-month-group { padding: 4px; }
+.rank-month-year { padding: 6px 10px; line-height: 24px; color: var(--muted); font-size: 13px; }
+.rank-period button.rank-month-option { width: 100%; justify-content: space-between; padding: 6px 10px; color: var(--text); font-size: 16px; }
+.rank-period button.rank-month-option.is-selected { background: var(--rank-selected); color: var(--accent); font-weight: 600; }
+.rank-month-check { width: 6px; height: 11px; margin-right: 3px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .rank-tools { flex-wrap: wrap; justify-content: flex-end; gap: 4px 10px; }
 button.rank-tool, button.rank-tool[disabled]:not([type]) { width: auto; min-width: 44px; min-height: 44px; margin: 0; padding: 4px 0; gap: 4px; color: var(--muted); font-size: 12px; font-weight: 400; }
 .rank-tool-icon { flex-shrink: 0; width: 17px; height: 17px; }

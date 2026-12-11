@@ -20,6 +20,7 @@ const phaseIcons = {
   paladinTurn: "record-shield",
   hunterTurn: "record-swords",
   fairy: "lake-fairy",
+  openingStrike: "record-sword",
   assassination: "record-sword",
   reverseStrike: "record-swords",
   offlineFinal: "record-sword",
@@ -66,6 +67,9 @@ function actionCopy(room, mode) {
     case "fairy":
       return { label: "湖中仙女", act: "轮到你查验", done: "你已提交查验", idle: "等待仙女查验", button: "选择查验对象",
         context: mode === "act" ? "选一位玩家查验，并将仙女传给对方。" : "本次由仙女持有者操作。" };
+    case "openingStrike":
+      return { label: "开局刺杀", act: "选择刺杀目标", idle: "等待开局刺杀完成", button: "选择目标",
+        context: "刺杀完成后，可在「我的身份」查看当前视野。" };
     case "assassination":
     case "reverseStrike":
       return { label: room.phaseName, act: "轮到你确认", done: "你已提交", idle: "等待玩家确认", button: "进入本轮行动",
@@ -106,7 +110,7 @@ function presentBoardOption(board, capacity) {
     "classic-court": capacity === 9 ? "经典阵容" : capacity === 12 ? "双奥伯伦" : "单奥伯伦",
     "classic-11": "逆仆指认",
     lancelot: "红蓝转换",
-    queens: "王后查验",
+    queens: "兰斯改票",
     "shadow-assist": "红蓝内奸",
     chaos: "术士与盗贼",
   };
@@ -172,11 +176,15 @@ function dealConfirmation(room) {
   };
 }
 
+function voteSkillChoices(action) {
+  return action?.voteSkills?.length ? [{ value: "", label: "保留技能" }, ...action.voteSkills] : [];
+}
+
 function presentFairyResult(result) {
   const summary = result.summary || result.information || "";
   const match = summary.match(/^(\d+)号(?: · |查验结果：)(好人|坏人|盗贼阵营)(?:（第\d+轮）)?$/);
   return { ...result, displaySeat: match ? Number(match[1]) : null,
     displayFaction: match ? match[2] : "", factionTone: match ? ({好人:"good",坏人:"evil",盗贼阵营:"third"})[match[2]] : "unknown" };
 }
-return { shortBoardName, phaseIcon, playerActionCard, reusableQuestTeam, dealConfirmation, presentBoardOption, presentRoleGroups, fitBody, presentPrivateIdentity, presentFairyResult, presentVision: identityVision.present, presentIdentityInformation: identityVision.presentIdentity };
+return { voteSkillChoices, shortBoardName, phaseIcon, playerActionCard, reusableQuestTeam, dealConfirmation, presentBoardOption, presentRoleGroups, fitBody, presentPrivateIdentity, presentFairyResult, presentVision: identityVision.present, presentIdentityInformation: identityVision.presentIdentity };
 });
