@@ -7,8 +7,10 @@ const { monthAt } = require("../../monthly-report");
 const { backToMe } = require("../../profile");
 const { boardSelection, queryString, leaderboardShareError } = require("../../share-card");
 
+const firstPointsMonth = { year: 2026, month: 10 };
 function monthGroup(year, lastMonth = 12) {
-  const months = Array.from({ length: lastMonth }, (_, index) => {
+  const firstMonth = year === firstPointsMonth.year ? firstPointsMonth.month : 1;
+  const months = Array.from({ length: lastMonth - firstMonth + 1 }, (_, index) => {
     const number = lastMonth - index;
     return { id: year + "-" + String(number).padStart(2, "0"), label: number + "月" };
   });
@@ -66,8 +68,8 @@ Page({
     const sequence = this.sequence = (this.sequence || 0) + 1;
     let { metric } = { ...this.data, ...selection };
     const { board } = this.data;
-    const { pointsMonth = this.data.pointsMonth, ...filters } = selection;
     let period = rankPresentation.normalizePeriod(metric, selection.period || this.data.period);
+    const { pointsMonth = period === "recent" ? "" : this.data.pointsMonth, ...filters } = selection;
     const countOnly = rankPresentation.isCountOnly(metric, this.data.funOptions);
     const selected = { ...this.data, ...selection };
     const funMode = countOnly ? "all" : selected.funMode, funSort = countOnly ? "count" : selected.funSort;
@@ -103,6 +105,7 @@ Page({
       const current = result.currentMonth || monthAt();
       this.setData({ metric: result.metric, pointsAvailable, period: result.period, board: result, loading: false, loadingMore: false,
         currentMonth: current, pointsMonth, monthLabel: monthLabel(pointsMonth || current, current),
+        ...(result.period === "recent" ? { monthMenuOpen: false } : {}),
         funSelected: !!result.fun, funAvailable: !funUnavailable && !!funMetrics.length, funMetrics, funOptions, funCategory, pendingFunOption, pendingFunMetric: pendingFunOption?.key || "", filteredFunOptions: funOptions, funMode: resolvedMode, funSort: result.sort || funSort,
         notice: funUnavailable ? "当前服务尚未开放趣味榜，已显示局数榜。" : pointsAvailable ? "" : pointsUnavailable ? "当前服务尚未开放积分榜，已显示局数榜。" : "当前服务尚未开放积分榜。",
         ...(!this.visibilityPending ? { visible: !['hidden','unsupported'].includes(result.me.status) } : {}) });
@@ -142,7 +145,7 @@ Page({
   chooseFunSort(e) { const funSort=e.currentTarget.dataset.id; if(!(this.data.board?.countOnly && funSort === "rate") && ["count","rate"].includes(funSort) && funSort!==this.data.funSort) return this.load(false,{funSort}); },
   choosePeriod(e) {
     const period = e.currentTarget.dataset.id;
-    if (this.data.metric === "points" && period === "month") return this.toggleMonthMenu();
+    if (this.data.metric === "points" && period === "month" && this.data.period === "month") return this.toggleMonthMenu();
     if (!rankPresentation.periodsFor(this.data.metric).includes(period)) return;
     if (period === this.data.period && !(this.data.metric === "points" && this.data.loading)) return this.closeMonthMenu();
     return this.load(false, { period });
@@ -151,15 +154,18 @@ Page({
     if (this.data.monthMenuOpen) return this.closeMonthMenu();
     const { currentMonth, pointsMonth } = this.data;
     const year = Number(currentMonth.slice(0, 4)), selected = pointsMonth || currentMonth;
-    const groups = [monthGroup(year, Number(currentMonth.slice(5)))];
-    const lastYear = Math.max(2000, Math.min(year - 1, Number(selected.slice(0, 4))));
-    for (let y = year - 1; y >= lastYear; y--) groups.push(monthGroup(y));
+    const groups = [];
+    const lastYear = Math.max(firstPointsMonth.year, Math.min(year - 1, Number(selected.slice(0, 4))));
+    for (let y = year; y >= lastYear; y--) {
+      const group = monthGroup(y, y === year ? Number(currentMonth.slice(5)) : 12);
+      if (group.months.length) groups.push(group);
+    }
     this.setData({ monthMenuOpen: true, monthGroups: groups, monthScrollTarget: selected === currentMonth ? "" : "month-" + selected });
   },
   loadEarlierMonths() {
     const groups = this.data.monthGroups;
     const year = groups[groups.length - 1]?.year - 1;
-    if (this.data.monthMenuOpen && year >= 2000) this.setData({ monthGroups: [...groups, monthGroup(year)] });
+    if (this.data.monthMenuOpen && year >= firstPointsMonth.year) this.setData({ monthGroups: [...groups, monthGroup(year)] });
   },
   closeMonthMenu() {
     if (this.data.monthMenuOpen) this.setData({ monthMenuOpen: false });

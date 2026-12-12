@@ -473,10 +473,10 @@ test('积分榜显示所选月份与最近，最近日榜在表头上方标出�
     assert.deepEqual(buttons.map(node => node.attr['data-id']), expected);
     assert.deepEqual(buttons.filter(node => node.attr.ariaPressed).map(node => node.attr['data-id']), [period]);
     if (metric === 'points') {
-      assert.match(JSON.stringify(buttons[0]), /11月/);
+      assert.equal(buttons[0].attr.ariaLabel, period === 'recent' ? '11月，切换到当月积分榜' : '11月，选择积分榜月份');
       assert.match(JSON.stringify(tree), new RegExp('积分 · ' + (period === 'recent' ? '最近' : '2026年11月')));
     }
-    if (period === 'recent') assert.match(JSON.stringify(tree), /2026 年 11 月 10 日 · 单日积分.*rank-list-heading/);
+    if (period === 'recent') assert.match(JSON.stringify(tree), /2026 年 11 月 10 日 · 单日积分 · 次日早上 6 点换日.*rank-list-heading/);
     else assert.doesNotMatch(JSON.stringify(tree), /rank-date/);
   }
   const menu = template({ metric: 'points', period: 'month', monthMenuOpen: true, pointsMonth: '2026-11', currentMonth: '2026-12',

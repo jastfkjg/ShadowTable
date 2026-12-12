@@ -196,6 +196,11 @@ p,
 }
 .private-information,
 #identity-change-info { white-space: pre-line; }
+.vote-reports { margin: 12px 0; padding: 10px 12px; border-left: 2px solid var(--accent); background: var(--bg); border-radius: 4px; }
+.vote-reports h4, .vote-reports ul, .vote-reports p { margin: 0; }
+.vote-reports ul { padding: 0; list-style: none; }
+.vote-reports li, .vote-reports p { margin-top: 6px; font-size: 14px; }
+.vote-reports li strong { display: block; color: var(--muted); font-size: 12px; }
 .actions {
   margin-top: 16px;
 }
