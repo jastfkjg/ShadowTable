@@ -841,15 +841,11 @@ button.room-rules-button[disabled]:not([type]) {
   margin-left: auto;
 }
 
-.tool-actions,
 .tool-seat-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16rpx;
   margin: 24rpx 0;
-}
-.tool-actions button {
-  margin: 0;
 }
 button.tool-seat-option,
 button.tool-seat-option[disabled]:not([type]) {

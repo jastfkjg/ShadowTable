@@ -138,6 +138,7 @@ test('开局后图标工具栏沿用角色权限，身份入口及遮盖、加�
       const buttons = toolbar.children.filter(n=>n.tag==='wx-button');
       assert.equal(buttons.length,isHost?2:1);
       assert.equal(buttons[0].attr.bindtap,'openRoomRules');
+      assert.equal(buttons[0].children[0].attr.src,'/assets/sheet-book.svg');
       assert.equal(!!byHandler(toolbar,'toggleRoomSettings'),isHost);
       assert.equal(nodes(tree).filter(n=>n.attr?.bindtap==='openRoomRules').length,1);
       assert.equal(nodes(tree).some(n=>n.attr?.openType==='share'),false);
@@ -150,6 +151,7 @@ test('开局后图标工具栏沿用角色权限，身份入口及遮盖、加�
       if(isHost)assert.equal(byHandler(renderTable({...data,hasPendingRequest:true}),'toggleRoomSettings').attr.disabled,true);
       const summary = nodes(tree).find(n=>n.attr?.class==='room-summary');
       assert.ok(byHandler(summary,'copyRoomCode'));
+      assert.equal(nodes(summary).find(n=>n.attr?.class==='game-room-number').children.join(''),room.code);
       assert.equal(!!byHandler(summary,'reveal'),seat!==null);
       if(seat===null)continue;
       for(const revealed of [false,true]) {
@@ -1148,6 +1150,27 @@ test("玩家操作卡按操作换图标，单人查验和未上车等待不出�
   assert.equal(playerActionCard({ ...room, canUseTools: true }), null);
 });
 
+test("讨论时只显示一行提示，房主选择操作，玩家保留座号，旁观者不代入玩家", () => {
+  const { playerActionCard } = require("../miniprogram/room-sheet-presentation");
+  function discussion(canUseTools, seat) {
+    const room = { phase: "tools", flexible: true, phaseName: "等待房主发起操作", team: [], canUseTools, me: { seat } };
+    const tree = render({ ...base, room, playerActionCard: playerActionCard(room) });
+    const strips = nodes(tree).filter(n => n.attr?.class?.startsWith("discussion-strip"));
+    assert.equal(strips.length, 1);
+    assert.ok(!nodes(tree).some(n => ["phase-heading", "player-action-title"].includes(n.attr?.class)));
+    return JSON.stringify(strips[0]);
+  }
+  const host = discussion(true, 1);
+  assert.match(host, /现场讨论.*请选择下一步操作/);
+  assert.doesNotMatch(host, /等待房主/);
+  const player = discussion(false, 12);
+  assert.match(player, /现场讨论.*· 12 号.*等待房主，可继续发言/);
+  assert.doesNotMatch(player, /请选择下一步操作/);
+  const spectator = discussion(false, null);
+  assert.match(spectator, /等待房主发起操作/);
+  assert.doesNotMatch(spectator, /可继续发言|号/);
+});
+
 test("发身份弹窗默认隐藏，展开后在确认按钮前展示身份和视角", () => {
   const data = {
     ...base,
@@ -1189,9 +1212,55 @@ test("红蓝兰斯房主可发起身份转换，技能及B牌信息仅在十二�
   const kinds = nodes(tree).filter(node => node.attr?.bindtap === "openTool").map(node => node.attr["data-kind"]);
   assert.ok(kinds.includes("conversion"));
   assert.ok(!kinds.includes("skills"));
-  assert.doesNotMatch(JSON.stringify(tree), /B牌剩余/);
+  assert.doesNotMatch(JSON.stringify(tree), /B\s*牌剩余/);
   const ordinary = render({ ...base, room: { ...room, supportsConversion: false } });
   assert.ok(!nodes(ordinary).some(node => node.attr?.["data-kind"] === "conversion"));
+});
+
+test("仙女查验沿用第二排蓝灰细边按钮，单独时与上方发起投票左对齐且等宽", () => {
+  const css = require("node:fs").readFileSync(path.join(root, "pages/table/presentation.wxss"), "utf8");
+  assert.match(css, /\.host-main-row[^{]*\{[^}]*display:\s*flex/);
+  assert.match(css, /\.tool-actions button,[^{]*\{[^}]*flex:\s*1 1 0%;[^}]*\bwidth:\s*0;[^}]*min-width:\s*0;/);
+  const room = { phase: "tools", canUseTools: true, team: [], me: { isHost: true }, fairyHolder: 12 };
+  const draw = (flags, busy = false) => nodes(render({ ...base, room: { ...room, ...flags }, busy }));
+  const extra = tree => tree.find(n => n.attr?.class?.startsWith("host-extra-row"));
+  const tools = row => nodes(row).filter(n => n.attr?.bindtap === "openTool");
+  const kinds = row => tools(row).map(n => n.attr["data-kind"]);
+  const heading = tree => tree.find(n => n.attr?.class === "host-panel-heading");
+  const fairy = { fairyEnabled: true };
+  const normal = draw({});
+  assert.equal(extra(normal), undefined);
+  const solo = draw(fairy);
+  assert.deepEqual(kinds(solo.find(n => n.attr?.class === "host-main-row")), ["vote", "quest"]);
+  assert.deepEqual(kinds(heading(solo)), []);
+  assert.deepEqual(kinds(extra(solo)), ["fairy"]);
+  const button = tools(extra(solo))[0];
+  assert.equal(button.attr.class, "host-extra-tool");
+  assert.match(extra(solo).attr.class, /fairy-only/);
+  assert.match(css, /\.host-main-row\s*\{[^}]*gap:\s*var\(--host-main-gap\)/);
+  assert.match(css, /\.host-extra-row\.fairy-only\s*\{[^}]*width:\s*calc\(\(100% - var\(--host-main-gap\)\) \/ 2\)/);
+  assert.match(css, /button\.host-extra-tool\s*\{[^}]*border:\s*1px solid #536f80;[^}]*background:\s*#1f323e;/);
+  const triple = extra(draw({ ...fairy, knights: { remainingCards: 12 } }));
+  assert.deepEqual(kinds(triple), ["skills", "conversion", "fairy"]);
+  assert.deepEqual(button, tools(triple)[2]);
+  assert.equal(button.attr.bindtap, "openTool");
+  assert.equal(button.attr.disabled, false);
+  assert.match(JSON.stringify(button), /lake-fairy\.svg.*仙女查验/);
+  assert.doesNotMatch(JSON.stringify(button), /持有|12 号|host-fairy-arrow/);
+  assert.equal(tools(extra(draw(fairy, true)))[0].attr.disabled, true);
+  for (const [flags, expected] of [
+    [{ supportsConversion: true }, ["conversion", "fairy"]],
+    [{ hasReverse: true }, ["fairy", "reverseStrike"]],
+    [{ hasReverse: true, knifeOffline: true }, ["fairy"]],
+    [{ hasReverse: true, reverseSettlement: true }, ["fairy"]],
+    [{ knights: {}, hasReverse: true }, ["skills", "conversion", "fairy", "reverseStrike"]],
+  ]) {
+    const tree = draw({ ...fairy, ...flags });
+    assert.deepEqual(kinds(heading(tree)), []);
+    assert.deepEqual(kinds(extra(tree)), expected);
+    assert.equal(extra(tree).attr.class.includes("fairy-only"), expected.length === 1);
+    assert.ok(tools(extra(tree)).every(n => n.attr.class === "host-extra-tool"));
+  }
 });
 
 test("十二骑士不提供主动先知查验和刀梅林入口，新身份提醒默认遮盖，主动查看才显示新牌", () => {
@@ -1205,12 +1274,14 @@ test("十二骑士不提供主动先知查验和刀梅林入口，新身份提�
   };
   const tree = render({ ...base, room });
   const heading = nodes(tree).find(n => n.attr?.class === "host-panel-heading");
-  assert.deepEqual(Array.from(heading.children, n => n.children.join("")), ["房主操作", "B牌剩余12张"]);
-  assert.ok(nodes(tree).some(n => n.attr?.class === "tool-actions has-three-extras"));
-  assert.ok(nodes(render({ ...base, room: { ...room, fairyEnabled: false } })).some(n => n.attr?.class === "tool-actions"));
-  const kinds = nodes(tree)
-    .filter((n) => n.attr?.bindtap === "openTool")
-    .map((n) => n.attr["data-kind"]);
+  assert.deepEqual(Array.from(heading.children, n => n.children.filter(c => typeof c === "string").join("")), ["房主操作", "B 牌剩余 12 张"]);
+  const extraCount = view => nodes(view).find(n => n.attr?.class === "host-extra-row").children.length;
+  assert.equal(extraCount(tree), 3);
+  assert.equal(extraCount(render({ ...base, room: { ...room, fairyEnabled: false } })), 2);
+  const tools = nodes(tree).filter(n => n.attr?.bindtap === "openTool");
+  assert.deepEqual(tools.slice(0, 2).map(n => n.children.at(-1)), ["发起投票", "发起任务"]);
+  assert.ok(tools.every(n => n.attr.hoverClass === "host-tool-pressed"));
+  const kinds = tools.map(n => n.attr["data-kind"]);
   assert.deepEqual(kinds, ["vote", "quest", "skills", "conversion", "fairy"]);
   const popupData = {
     ...base,
@@ -1414,9 +1485,12 @@ test("自动结算牌桌展示个人状态和持久结果，房主可结束等�
   const room = {
     phase: "quest", flexible: true, canUseTools: true, hasActiveOperation: true,
     closeWaiting: { mode: "questDefault", label: "跳过未提交玩家并结算" },
-    operationProgress: { total: 2, completed: 1 },
+    operationProgress: { total: 2, completed: 1, players: [
+      { seat: 2, name: "甲", required: true, completed: true },
+      { seat: 3, name: "乙", required: true, completed: false },
+    ] },
     operationStatus: { title: "本次你无需操作", detail: "参与者全部提交后自动结算" },
-    needsSubmission: false, team: [2, 3], me: { isHost: true, submitted: false },
+    needsSubmission: false, team: [2, 3], me: { seat: 1, isHost: true, submitted: false },
   };
   const data = { ...base, room, settleHint: "还差 1 人提交", latestResult: { text: "投票通过 · 提前截止", detail: "4票赞成\n2票弃权" } };
   const tree = render(data);
@@ -1425,14 +1499,16 @@ test("自动结算牌桌展示个人状态和持久结果，房主可结束等�
   assert.equal(byHandler(tree, "openAction"), undefined);
   const flat = nodes(tree);
   const progressIndex = flat.indexOf(byHandler(tree, "toggleOperationProgress"));
-  assert.ok(progressIndex > flat.findIndex(n => n.attr?.class === "phase-strip"));
+  const statusIndex = flat.findIndex(n => n.attr?.class === "quest-action-title");
+  assert.ok(statusIndex >= 0 && progressIndex > statusIndex);
+  assert.match(JSON.stringify(byHandler(tree, "toggleOperationProgress")), /收齐自动结算/);
   assert.ok(progressIndex < flat.findIndex(n => n.attr?.class === "task-progress"));
   const dock = flat.find(n => n.attr?.class === "public-history-dock with-host-actions");
   assert.equal(byHandler(dock, "closeWaiting").attr.disabled, false);
   assert.match(byHandler(dock, "cancelTool").attr.class, /\bsecondary\b/);
   const singleAction = render({ ...data, room: { ...room, closeWaiting: { mode: "cancel" } } });
   assert.equal(byHandler(singleAction, "cancelTool"), undefined);
-  assert.ok(JSON.stringify(tree).includes("本次你无需操作"));
+  assert.ok(JSON.stringify(tree).includes("本轮你未上车"));
   assert.ok(!JSON.stringify(tree).includes("2票弃权"));
   const waiting = render({ ...data, room: { ...room, phase: "tools", hasActiveOperation: false, operationProgress: null, closeWaiting: null } });
   assert.ok(JSON.stringify(waiting).includes("2票弃权"));
@@ -1440,10 +1516,11 @@ test("自动结算牌桌展示个人状态和持久结果，房主可结束等�
   assert.equal(byHandler(waiting, "toggleOperationProgress"), undefined);
   assert.equal(byHandler(waiting, "closeWaiting"), undefined);
   assert.equal(byHandler(render({ ...data, network: false }), "closeWaiting").attr.disabled, true);
-  const submitted = render({ ...data, room: { ...room, canUseTools: false, closeWaiting: null, needsSubmission: true, me: { submitted: true }, operationStatus: { title: "已提交，等待其他玩家" } } });
+  const player = { ...room, canUseTools: false, closeWaiting: null, needsSubmission: true, me: { seat: 2, submitted: true }, operationProgress: { total: 2, completed: 1 } };
+  const submitted = render({ ...data, room: player, playerActionCard: require("../miniprogram/room-sheet-presentation").playerActionCard(player) });
   assert.equal(byHandler(submitted, "closeWaiting"), undefined);
   assert.equal(byHandler(submitted, "openAction"), undefined);
-  assert.ok(JSON.stringify(submitted).includes("已提交，等待其他玩家"));
+  assert.match(JSON.stringify(submitted), /你已出牌.*1 \/ 2 已提交/);
 });
 
 test("房间设置仅在可移出阶段开放成员选择，对局中说明原因，待确认请求可重试", () => {
