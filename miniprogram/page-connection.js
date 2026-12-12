@@ -26,6 +26,7 @@ function config(page) {
     scores: [owner.data.moreError ? "retryMore" : "load", /^\/api\/me\/score-ledger/],
     leaderboard: ["retry", /^\/api\/(leaderboard(?:\?|$)|me\/leaderboard-visibility)/],
     monthly: ["load", /^\/api\/monthly-report/],
+    party: ["load", /^\/api\/rooms\/\d{6}\/party-report\?/],
     replay: ["load", /^\/api\/me\/matches\/.+\/replay/],
     "board-details": ["load", /^\/api\/boards$/],
     help: ["loadBoards", /^\/api\/(boards|scoring\/rules)$/],
@@ -45,7 +46,7 @@ function hasContent(option) {
   if (["lobby", "me", "profile"].includes(option.name)) return !!d.profile;
   if (option.name === "stats" || option.name === "matches") return !!(d.stats || d.loaded || d.records?.length || d.sharedRecord || d.intro);
   return !!({ shared:d.sharedRecord || d.intro, scores:d.loaded || d.summary, leaderboard:d.board,
-    monthly:d.report, replay:d.replay, "board-details":d.board, help:true, badges:d.badgeCollection,
+    monthly:d.report, party:d.view, replay:d.replay, "board-details":d.board, help:true, badges:d.badgeCollection,
     settings:d.authorized && d.room, "data-management":d.currentMonth || d.preview,
     "web-login":d.request, share:d.imagePath }[option.name]);
 }

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 84 19" preserveAspectRatio="none">
+  <path d="M-2 3Q10 3 26 12T54 13T86 3V20H-2" fill="#438fcb" fill-opacity=".5"/>
+  <path d="M-2 3Q10 3 26 12T54 13T86 3" fill="none" stroke="#91caff" stroke-width="1.2" opacity=".85"/>
+  <path d="M-2 11Q14 5 38 14T86 10V21H-2" fill="#63abde" opacity=".6"/>
+  <path d="M-2 11Q14 5 38 14T86 10" fill="none" stroke="#93d8ff" opacity=".9"/>
+</svg>

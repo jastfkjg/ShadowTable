@@ -559,34 +559,53 @@ test('结算卡省略重复的单项胜分，保留多项明细和本人有效�
   assert.ok(byHandler(card, 'viewFunRecord'));
   assert.ok(!byHandler(result({...room,myFun:{...fun,hasEffectiveHighlights:false}}), 'viewFunRecord'));
 });
-test('房主始终位于座位右上角，湖仙徽章独立于头像并保留任务和出局状态', () => {
+test('对局中用皇冠标房主，湖仙图标在头像外，「你」跟随昵称，准备区保持原样', () => {
   const seat = {seat:1,name:'甲',occupied:true,mine:true,host:true,alive:false,inTeam:true};
   for (const phase of ['lobby','tools','quest','ended']) {
     const room = {phase,capacity:6,team:[1],me:{seat:1},fairyHolder:1};
     const tree = render({...base,room,seats:[seat],teamText:'1'});
     const button = byHandler(tree, 'seat');
     const head = nodes(button).find(n => n.attr?.class === 'seat-head-tags');
-    assert.deepEqual(Array.from(nodes(head).find(n => n.attr?.class === 'seat-flag').children), ['房主']);
-    assert.equal(nodes(button).filter(n => n.attr?.class === 'seat-flag').length, 1);
     const avatar = nodes(button).find(n => n.attr?.class === 'seat-avatar-wrap');
-    assert.ok(!nodes(avatar).some(n => n.attr?.class === 'seat-fairy'));
-    const fairy = (button.children || []).find(n => n.attr?.class === 'seat-fairy');
-    assert.equal(!!fairy, phase !== 'lobby');
+    const portrait = nodes(avatar).find(n => n.attr?.class === 'seat-avatar');
+    assert.ok(!nodes(portrait).some(n => n.attr?.class === 'seat-fairy'));
+    assert.equal(nodes(avatar).some(n => n.attr?.class === 'seat-fairy'), phase !== 'lobby');
+    assert.equal(nodes(button).some(n => n.attr?.class === 'seat-water-edge'), phase !== 'lobby');
+    assert.equal(nodes(button).some(n => n.attr?.class === 'seat-ripple'), false);
+    assert.equal(nodes(button).find(n => n.attr?.class === 'seat-number').children.join(''), phase === 'lobby' ? '1号' : '1');
     if (phase !== 'lobby') {
+      assert.equal(nodes(head).find(n => n.attr?.class === 'seat-crown').attr.src, '/assets/monthly-crown.svg');
+      assert.ok(!nodes(head).some(n => n.attr?.class === 'seat-flag'));
       assert.match(button.attr.class, /has-fairy/);
       assert.match(button.attr.ariaLabel, /任务队员/);
       assert.ok(!nodes(button).some(n => n.attr?.class === 'seat-status'));
       assert.ok(nodes(button).some(n => n.attr?.class === 'seat-out'));
-      assert.ok(nodes(avatar).some(n => n.attr?.class === 'seat-self'));
+      const caption = nodes(button).find(n => n.attr?.class === 'seat-caption');
+      assert.deepEqual(nodes(caption).filter(n => n.attr).map(n => n.attr.class), ['seat-caption', 'seat-name', 'seat-self']);
       const summary = nodes(tree).find(n => n.attr?.class === 'seat-team-summary');
       assert.match(JSON.stringify(summary), /任务队伍/);
       assert.deepEqual(Array.from(nodes(summary).find(n => n.attr?.class === 'seat-team-seats').children), ['1号']);
     } else {
+      assert.deepEqual(Array.from(nodes(head).find(n => n.attr?.class === 'seat-flag').children), ['房主']);
+      assert.ok(nodes(head).some(n => n.attr?.class === 'seat-self'));
+      assert.ok(!nodes(head).some(n => n.attr?.class === 'seat-crown'));
       assert.ok(!nodes(tree).some(n => n.attr?.class === 'seat-team-summary'));
     }
   }
   const noTeam = render({...base,room:{phase:'tools',team:[],me:{seat:1}},seats:[{...seat,inTeam:false}]});
   assert.ok(!nodes(noTeam).some(n => n.attr?.class === 'seat-team-summary'));
+});
+test("湖仙转移只给新持有者绘制三道涟漪，旧卡片只淡出水波", () => {
+  const room = { phase: "tools", capacity: 12, team: [], me: { seat: 3 }, fairyHolder: 3 };
+  const seats = [1, 2, 3].map(seat => ({ seat, name: "玩家" + seat, occupied: true }));
+  const tree = render({ ...base, room, seats, fairyTransfer: { from: 1, to: 3 } });
+  const [old, other, current] = nodes(tree).filter(n => n.attr?.bindtap === "seat");
+  assert.ok(nodes(old).some(n => n.attr?.class === "seat-water is-leaving"));
+  assert.doesNotMatch(JSON.stringify(old), /seat-fairy|seat-ripple|湖中仙女持有者/);
+  assert.doesNotMatch(JSON.stringify(other), /seat-water|seat-fairy|seat-ripple/);
+  assert.ok(nodes(current).some(n => n.attr?.class === "seat-water is-arriving"));
+  assert.equal(nodes(current).filter(n => n.attr?.class === "seat-ripple-ring").length, 3);
+  assert.equal(nodes(current).filter(n => n.attr?.class === "seat-fairy-icon").length, 1);
 });
 test("座位头像固定占位且失败回退，保留座位按钮和全部公开状态", () => {
   const room = { phase: "proposal", flexible: false, leader: 1, fairyHolder: 1, capacity: 6, me: { seat: 1 } };
@@ -597,12 +616,12 @@ test("座位头像固定占位且失败回退，保留座位按钮和全部公�
   assert.equal(button.attr.disabled, false);
   assert.equal(button.attr["data-seat"], 1);
   assert.equal(button.attr.ariaLabel, "1号，甲，你的座位，房主，已出局，已选入队，湖中仙女持有者，点击查看战绩");
-  const image = nodes(button).find(n => n.tag === "wx-image");
+  const image = nodes(button).find(n => n.attr?.class === "seat-avatar-image");
   assert.equal(image.attr.src, seat.avatarUrl);
   assert.equal(image.attr.binderror, "seatAvatarError");
   assert.equal(image.attr["data-url"], seat.avatarUrl);
   assert.deepEqual(Array.from(nodes(button).find(n => n.attr?.class === "seat-self").children), ["你"]);
-  assert.deepEqual(Array.from(nodes(button).find(n => n.attr?.class === "seat-flag").children), ["房主"]);
+  assert.ok(nodes(button).some(n => n.attr?.class === "seat-crown"));
   assert.match(JSON.stringify(button), /已出局/);
   assert.match(button.attr.ariaLabel, /湖中仙女持有者/);
   assert.match(JSON.stringify(button), /已选入队/);

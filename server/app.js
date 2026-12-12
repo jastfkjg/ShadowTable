@@ -8,6 +8,7 @@ const { readProfile, saveProfile, readAvatarUrls } = require("./profile");
 const { playerStatsId, readRoomPlayerStats, readLeaderboardPlayerStats } = require("./player-stats");
 const { Leaderboard } = require("./leaderboard");
 const { MonthlyReport } = require("./monthly-report");
+const partyReport = require("./party-report");
 const { readMonthlyReset, acknowledgeMonthlyReset } = require("./monthly-reset");
 const roomPassword = require("./room-password");
 const { enabled: scoringEnabled, publicRules: scoreRules } = require("./scoring");
@@ -499,11 +500,15 @@ function createApp({
       }
       const personal = path.match(/^\/api\/me\/rooms\/(\d{6})$/);
       const match = path.match(
-        /^\/api\/rooms\/(\d{6})(?:\/(join|commands|private|night-receipt|delete|management|invitation|avoidance))?$/,
+        /^\/api\/rooms\/(\d{6})(?:\/(join|commands|private|night-receipt|delete|management|invitation|avoidance|party-report))?$/,
       );
       if (req.method === "GET" && match) {
         const room = store.accessibleRoom(match[1]);
         check(room, "房间不存在", 404);
+        if (match[2] === "party-report") {
+          res.setHeader("Cache-Control", "no-store");
+          return send(200, partyReport.read(store, room, uid, requestUrl.searchParams));
+        }
         if (requestUrl.searchParams.has("instance"))
           check(requestUrl.searchParams.get("instance") === String(room.createdAt || 0), "该邀请已失效", 410);
         if (match[2] === "invitation") {

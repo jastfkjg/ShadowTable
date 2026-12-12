@@ -289,7 +289,7 @@ function archiveResult(room) {
       : room.players.some(p => !ROLES[room.roles[p.uid]]) ? "身份记录不完整" : null;
   const scoreExcludedReason = scoring.exclusion(room) || excludedReason || (!room.scoringFacts ? "未登记计分依据" : null);
   room.matchRecord = {
-    id: room.matchId || randomUUID(), code: room.code, game: room.game,
+    id: room.matchId || randomUUID(), code: room.code, roomCreatedAt: room.createdAt || 0, game: room.game,
     board: room.board, boardName: boardName(room), capacity: room.capacity,
     startedAt: room.startedAt || null, endedAt: Date.now(),
     badgeEnabled: room.badgeEnabled === true,

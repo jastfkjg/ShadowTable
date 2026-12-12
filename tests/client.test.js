@@ -1720,6 +1720,66 @@ test("座位轮询跟随公开昵称并保留选人，阶段变化重置选人�
   assert.equal(p.data.seatOccupiedCount, 0);
   assert.equal(p.data.seatReadyCount, 0);
 });
+test("湖仙转移只播放一次，相同轮询不重置，快速转移以新持有者为准", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const room = { code: "123456", createdAt: 100, game: 1, stage: "f", phase: "fairy", capacity: 8,
+    players: [], team: [], me: { seat: null }, history: [], fairyHolder: 2 };
+  const p = page({ request: async () => structuredClone(room) });
+  p.roomCode = room.code;
+  await p.refresh();
+  assert.equal(p.data.fairyTransfer, null);
+  room.phase = "tools"; room.stage = "t"; room.fairyHolder = 6;
+  await p.refresh();
+  assert.deepEqual(structuredClone(p.data.fairyTransfer), { from: 2, to: 6 });
+  t.mock.timers.tick(800);
+  await p.refresh();
+  assert.equal(p.data.fairyTransfer.to, 6);
+  t.mock.timers.tick(500);
+  assert.equal(p.data.fairyTransfer, null);
+  await p.refresh();
+  assert.equal(p.data.fairyTransfer, null);
+  room.fairyHolder = 1;
+  await p.refresh();
+  t.mock.timers.tick(600);
+  room.fairyHolder = 4;
+  await p.refresh();
+  t.mock.timers.tick(800);
+  assert.deepEqual(structuredClone(p.data.fairyTransfer), { from: 1, to: 4 });
+  p.clearRoom();
+  assert.equal(p.data.fairyTransfer, null);
+});
+test("收起座位、切后台、断线重连、开关湖仙和新对局均不补播涟漪", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const room = { code: "123456", createdAt: 100, game: 1, phase: "tools", capacity: 8,
+    players: [], team: [], me: { seat: null }, history: [], fairyHolder: 1 };
+  const p = page({ request: async () => structuredClone(room) });
+  p.roomCode = room.code;
+  const sync = async seat => {
+    room.fairyHolder = seat;
+    await p.refresh();
+    assert.equal(p.data.fairyTransfer, null);
+  };
+  await sync(1);
+  room.fairyHolder = 2;
+  await p.refresh();
+  p.toggleSeats();
+  assert.equal(p.data.fairyTransfer, null);
+  await sync(3);
+  p.toggleSeats();
+  await sync(3);
+  p.onHide();
+  p.foreground = true;
+  await sync(4);
+  p.handleError(new Error("连接已断开"));
+  await sync(5);
+  await sync(null);
+  await sync(6);
+  room.game++;
+  await sync(7);
+  room.createdAt++;
+  await sync(8);
+  p.clearRoom();
+});
 test("房主提示随入座准备与提交进度刷新，非房主不推算秘密进度", async () => {
   let room = { stage: "s1", phase: "lobby", capacity: 6, players: [{ seat: 1, ready: true }], me: { seat: 1 }, history: [], team: [] };
   const p = page({ request: async () => structuredClone(room) });

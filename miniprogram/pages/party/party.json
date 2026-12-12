@@ -1,0 +1,5 @@
+{
+  "navigationBarTitleText": "聚会战报",
+  "enablePullDownRefresh": true,
+  "usingComponents": { "app-nav": "/components/app-nav/app-nav" }
+}

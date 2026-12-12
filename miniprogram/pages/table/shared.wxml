@@ -805,32 +805,45 @@
         bindtap="seat"
         disabled="{{hasPendingRequest || busy || !network || (room.phase!=='lobby' && !item.occupied)}}"
       >
+        <view wx:if="{{room.phase!=='lobby' && item.occupied && (room.fairyHolder===item.seat || fairyTransfer.from===item.seat)}}" class="seat-water {{fairyTransfer.from===item.seat?'is-leaving':fairyTransfer.to===item.seat?'is-arriving':''}}" aria-hidden="true">
+          <image class="seat-water-edge" src="/assets/seat-water.svg" mode="scaleToFill" />
+        </view>
         <view class="seat-head">
-          <text class="seat-number">{{item.seat}}号</text>
-          <view class="seat-head-tags"><text wx:if="{{item.host}}" class="seat-flag">房主</text><text wx:if="{{item.mine && room.phase==='lobby'}}" class="seat-self">你</text></view>
+          <text class="seat-number">{{item.seat}}{{room.phase==='lobby'?'号':''}}</text>
+          <view class="seat-head-tags">
+            <text wx:if="{{item.host && room.phase==='lobby'}}" class="seat-flag">房主</text>
+            <image wx:elif="{{item.host}}" class="seat-crown" src="/assets/monthly-crown.svg" mode="aspectFit" aria-hidden="true" />
+            <text wx:if="{{item.mine && room.phase==='lobby'}}" class="seat-self">你</text>
+          </view>
         </view>
         <view wx:if="{{item.occupied}}" class="seat-player">
           <view class="seat-avatar-wrap" aria-hidden="{{true}}">
+            <view wx:if="{{fairyTransfer.to===item.seat && room.fairyHolder===item.seat}}" class="seat-ripple">
+              <view class="seat-ripple-ring" /><view class="seat-ripple-ring" /><view class="seat-ripple-ring" />
+            </view>
             <view class="seat-avatar">
               <text class="seat-avatar-fallback">{{item.avatarInitial}}</text>
               <image wx:if="{{item.avatarUrl && !item.avatarFailed}}" class="seat-avatar-image" src="{{item.avatarUrl}}" mode="aspectFill" data-seat="{{item.seat}}" data-url="{{item.avatarUrl}}" binderror="seatAvatarError" aria-hidden="{{true}}" />
             </view>
-            <text wx:if="{{item.mine && room.phase!=='lobby'}}" class="seat-self">你</text>
+            <view wx:if="{{room.phase!=='lobby' && (item.selected || item.alive===false)}}" class="seat-meta">
+              <text wx:if="{{item.selected}}" class="seat-status">已选入队</text>
+              <view wx:if="{{item.alive===false}}" class="seat-tags"><text class="seat-out">已出局</text></view>
+            </view>
+            <view wx:if="{{room.phase!=='lobby' && room.fairyHolder===item.seat}}" class="seat-fairy">
+              <image class="seat-fairy-icon" src="/assets/lake-fairy.svg" mode="aspectFit" />
+            </view>
           </view>
-          <view class="seat-name">{{item.name}}</view>
+          <view wx:if="{{room.phase==='lobby'}}" class="seat-name">{{item.name}}</view>
+          <view wx:else class="seat-caption">
+            <view class="seat-name">{{item.name}}</view>
+            <text wx:if="{{item.mine}}" class="seat-self">你</text>
+          </view>
         </view>
         <view wx:else class="seat-empty-body">
           <text class="seat-empty-mark" aria-hidden="{{true}}">+</text>
           <text class="seat-empty-label">{{room.phase==='lobby'?'入座':'空位'}}</text>
         </view>
         <view wx:if="{{room.phase==='lobby' && item.occupied && item.ready}}" class="seat-ready-badge" aria-hidden="{{true}}"><view class="seat-ready-check" /></view>
-        <view wx:if="{{room.phase!=='lobby' && item.occupied && room.fairyHolder===item.seat}}" class="seat-fairy" aria-hidden="{{true}}"><image class="seat-fairy-icon" src="/assets/lake-fairy.svg" mode="aspectFit" aria-hidden="{{true}}" /></view>
-        <view wx:if="{{item.occupied && room.phase!=='lobby' && (item.selected || item.alive===false)}}" class="seat-meta">
-          <text wx:if="{{item.selected}}" class="seat-status">已选入队</text>
-          <view wx:if="{{item.alive===false}}" class="seat-tags">
-            <text wx:if="{{item.alive===false}}" class="seat-out">已出局</text>
-          </view>
-        </view>
       </button></view
     >
     <block wx:if="{{room.phase==='lobby'}}">

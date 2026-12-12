@@ -32,6 +32,23 @@
 .home-lobby .room-directory .room-status { font-size:13px; font-weight:500; }
 .home-lobby .room-directory .room-list-code, .home-lobby .room-directory .room-list-meta { font-size:14px; }
 .home-lobby .room-directory .room-list-open { font-size:14px; }
+.home-lobby .room-list-footer.has-party-report { gap:7px; }
+.home-lobby .has-party-report .room-list-time text { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.home-lobby button.room-party-report,
+.home-lobby button.room-party-report[disabled]:not([type]) {
+  display:flex; flex:none; gap:5px; width:auto; min-height:44px; margin:0; padding:0 6px;
+  color:var(--accent); font-size:14px; font-weight:600; line-height:1.4; white-space:nowrap;
+}
+.room-party-icon { width:18px; height:18px; }
+.room-party-games { padding:2px 5px; border-radius:6px; background:rgba(229,198,139,.1); font-size:11px; font-weight:500; }
+.home-lobby .room-directory .has-party-report button.room-list-open { position:relative; color:#c5d4dd; padding-left:10px; }
+.home-lobby .has-party-report button.room-list-open::before { content:""; position:absolute; left:0; top:50%; height:13px; transform:translateY(-50%); border-left:1px solid #50606a; }
+@media(max-width:362px) {
+  .home-lobby .room-list-footer.has-party-report { gap:3px; }
+  .home-lobby .has-party-report .room-list-time { font-size:11px; }
+  .home-lobby .has-party-report .room-list-time image, .room-party-games { display:none; }
+  .home-lobby button.room-party-report, .home-lobby button.room-party-report[disabled]:not([type]) { padding:0; }
+}
 .home-lobby .room-swipe { --swipe-remove-bg:#263b47; --swipe-remove-text:#d4e0e6; --swipe-remove-border:#4a606d; --swipe-danger-bg:#3c2a2e; --swipe-danger-text:#efb0a5; --swipe-danger-border:#79504e; position:relative; overflow:hidden; border-radius:18px; margin-bottom:12px; }
 .home-lobby .room-swipe .room-swipe-content { position: relative; z-index: 1; width: 100%; min-height:166px; box-sizing: border-box; margin: 0; transition: transform 180ms ease-out; }
 .home-lobby .room-swipe.is-dragging .room-swipe-content { transition: none; }

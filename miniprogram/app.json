@@ -24,6 +24,10 @@
       "pages": ["monthly"]
     },
     {
+      "root": "pages/party",
+      "pages": ["party"]
+    },
+    {
       "root": "pages/replay",
       "pages": ["replay"]
     },

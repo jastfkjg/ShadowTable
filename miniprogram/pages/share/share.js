@@ -17,6 +17,19 @@ Page({
   onLoad(options = {}) {
     this.alive = true;
     this.setData({ imageMenu: typeof wx.showShareImageMenu === "function" && (!wx.canIUse || wx.canIUse("showShareImageMenu")) });
+    if (options.kind === "party") {
+      // Only the freshly authorized report page can supply this public snapshot.
+      const pages = typeof getCurrentPages === "function" ? getCurrentPages() : [];
+      const poster = pages[pages.length - 2]?.takePartyPoster?.();
+      this.card = poster?.card;
+      this.renderer = poster?.renderer;
+      this.setData({
+        pageTitle: "分享聚会战报", party: true, expired: !poster, loading: false,
+        description: poster ? [poster.card.dateLabel, "聚会战报", poster.card.games.length + " 局", poster.card.summary].join("，") : "",
+        error: poster ? "" : "这张战报已过期，请返回牌桌重新生成。",
+      });
+      return;
+    }
     try { this.selection = cards.parseSelection(options); }
     catch (error) { this.setData({ loading: false, error: error.message }); return; }
     if (this.selection.kind === "monthly") {
@@ -58,12 +71,15 @@ Page({
     const card = this.card, sequence = this.sequence;
     this.setData({ rendering: true, imagePath: "", error: "", actionError: "", albumDenied: false });
     try {
-      const path = await renderImage(this, card);
+      const path = await renderImage(this, card, { renderer: this.renderer });
       if (this.alive && sequence === this.sequence && card === this.card) this.setData({ imagePath: path });
     } catch (error) { if (this.alive && sequence === this.sequence) this.setData({ error: error.message }); }
     finally { if (this.alive) this.setData({ rendering: false }); }
   },
-  retry() { return this.card ? this.render() : this.load(); },
+  retry() {
+    if (this.data.party && !this.card) return this.back();
+    return this.card ? this.render() : this.load();
+  },
   preview() {
     if (this.data.imagePath && !this.data.acting) wx.previewImage({ current: this.data.imagePath, urls: [this.data.imagePath] });
   },

@@ -11,6 +11,7 @@ const fun = require("./fun");
 const funCopy = require("../miniprogram/fun-copy");
 const replay = require("./replay");
 const management = require("./match-management");
+const partyReport = require("./party-report");
 const avoidanceRewards = require("./avoidance-rewards");
 const { migrate: migrateKnights } = require("./knights");
 const { monthAt, monthRange } = require("../miniprogram/monthly-report");
@@ -54,6 +55,8 @@ class Store {
       CREATE TABLE IF NOT EXISTS badge_versions(uid TEXT PRIMARY KEY, version INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS avatars(hash TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY, snapshot TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS matches_party ON matches(
+        json_extract(snapshot,'$.code'), coalesce(json_extract(snapshot,'$.startedAt'),json_extract(snapshot,'$.endedAt')) DESC);
       CREATE TABLE IF NOT EXISTS honor_polls(match_id TEXT PRIMARY KEY,state TEXT NOT NULL,status TEXT NOT NULL,deadline INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS honor_deadline ON honor_polls(status,deadline);
       CREATE TABLE IF NOT EXISTS match_players(match_id TEXT NOT NULL, uid TEXT NOT NULL, board TEXT NOT NULL, faction TEXT NOT NULL, outcome TEXT NOT NULL, ended INTEGER NOT NULL, snapshot TEXT NOT NULL, PRIMARY KEY(match_id,uid));
@@ -290,7 +293,9 @@ class Store {
       const member = room && (room.host === uid || [...room.players, ...(room.spectators || [])].some(p => p.uid === uid));
       const expired = this.roomExpired(room, entry.activity);
       const available = !!member && (room.createdAt || 0) === snapshot.createdAt && !expired;
+      const party = available && partyReport.summary(this, room, uid);
       return { ...snapshot, ...(available && room.phase === "terminated" ? { status: "ended" } : {}), note: entry.note, lastEnteredAt: entry.entered,
+        ...(party ? { partyReport: party } : {}),
         lastActivityAt: available ? entry.activity || snapshot.updatedAt || snapshot.createdAt || 0 : snapshot.updatedAt || snapshot.createdAt || 0, available,
         ...(available ? {} : { status: "unavailable", phaseName: expired ? "连续 " + ROOM_IDLE_DAYS + " 天无活动，房间已失效" : room && member ? "房间已失效" : room ? "已离开或被移出" : "房间已解散", canLeave: false, isHost: false }) };
     }).sort((a,b) => (["playing", "lobby", "ended", "unavailable"].indexOf(a.status) - ["playing", "lobby", "ended", "unavailable"].indexOf(b.status)) || b.lastEnteredAt - a.lastEnteredAt || a.code.localeCompare(b.code));
@@ -392,7 +397,7 @@ class Store {
     const recent = this.db.prepare("SELECT p.match_id,m.snapshot AS game, p.snapshot AS player FROM visible_match_players p JOIN matches m ON m.id=p.match_id WHERE p.uid=? ORDER BY p.ended DESC,p.match_id DESC LIMIT 20").all(uid)
       .map(row => {
         const shown = management.present(this,row.match_id,JSON.parse(row.game),JSON.parse(row.player));
-        const { scorePolicy, scoringFacts, reverseStrike, scoreEligibilityReason, scoreExcludedReason, funFacts, companions, replay: replayFacts, ...game } = shown.game;
+        const { roomCreatedAt, scorePolicy, scoringFacts, reverseStrike, scoreEligibilityReason, scoreExcludedReason, funFacts, companions, replay: replayFacts, ...game } = shown.game;
         const { roleId, ...player } = shown.player;
         return { ...game, ...player, fun: funCopy.story(player.fun) };
       });

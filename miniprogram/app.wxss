@@ -1247,18 +1247,6 @@ button.quest-step.failure[disabled]:not([type]) { color: var(--evil); }
 
 .seat-name { white-space: normal; overflow: visible; word-break: break-all; text-overflow: clip; }
 
-/* Public holder marker, independent of role and host privileges. */
-.seat-fairy {
-  position: absolute;
-  right: 8rpx;
-  bottom: 6rpx;
-  width: 40rpx;
-  height: 40rpx;
-  pointer-events: none;
-}
-.seat-fairy-icon { display: block; width: 100%; height: 100%; }
-.seat-meta { min-height: 40rpx; }
-
 /* Seat cards: seat context, centered player identity, then public status. */
 button.seat,
 button.seat[disabled]:not([type]) { position: relative; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 8rpx; min-height: 288rpx; padding: 16rpx; }
@@ -1329,9 +1317,8 @@ button.lobby-connection { justify-content: flex-start; gap: 12rpx; width: 100%; 
 .table-room .task-progress .section-title { display: flex; justify-content: space-between; align-items: baseline; gap: 8rpx 16rpx; margin: 0; }
 .table-room .seat-count { font-size: 24rpx; white-space: normal; }
 .table-room .seats { gap: 14rpx; }
-/* Reserve the lower corner for the public marker even when a nickname wraps. */
 .table-room button.seat,
-.table-room button.seat[disabled]:not([type]) { min-height: 256rpx; padding: 12rpx 12rpx 38rpx; gap: 8rpx; border-radius: 16rpx; }
+.table-room button.seat[disabled]:not([type]) { min-height: 256rpx; padding: 12rpx; gap: 8rpx; border-radius: 16rpx; }
 .table-room button.seat.mine,
 .table-room button.seat.mine[disabled]:not([type]) { border-color: var(--accent); }
 .seat-head-tags { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 6rpx; min-width: 0; }
@@ -1342,14 +1329,6 @@ button.lobby-connection { justify-content: flex-start; gap: 12rpx; width: 100%; 
 .table-room .seat-avatar-fallback { font-size: 44rpx; }
 .table-room button.seat .seat-name { min-height: 36rpx; font-size: 28rpx; line-height: 1.4; }
 .table-room .seat-empty-mark { width: 104rpx; height: 104rpx; font-size: 48rpx; }
-.table-room button.seat.has-fairy,
-.table-room button.seat.has-fairy[disabled]:not([type]) { padding-bottom: 48rpx; }
-/* Tighten play seats slightly while keeping avatars and the holder corner intact. */
-.table-room:not(.table-lobby) button.seat,
-.table-room:not(.table-lobby) button.seat[disabled]:not([type]) { min-height: 240rpx; }
-.table-room:not(.table-lobby) button.seat:not(.has-fairy),
-.table-room:not(.table-lobby) button.seat:not(.has-fairy)[disabled]:not([type]) { padding-bottom: 32rpx; }
-.table-room:not(.table-lobby) .seat-player { gap: 12rpx; }
 .table-room .seat-empty-label { font-size: 26rpx; line-height: 36rpx; }
 .lobby-action-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom)); border-top: 1rpx solid var(--border); background: var(--bg); }
 .lobby-action-inner { display: flex; align-items: center; gap: 24rpx; max-width: 836rpx; margin: 0 auto; }
