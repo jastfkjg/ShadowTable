@@ -35,7 +35,6 @@
   color: var(--muted);
   background: var(--surface);
 }
-.quest-disc.pending.protected { --quest-stroke: #a6bbc4; }
 .quest-disc.success { --quest-fill: #283b35; --quest-stroke: #79a78c; --badge-fill: #9ed8af; --badge-ink: #1c392c; color: #bcdfc7; }
 .quest-disc.failure { --quest-fill: #3d3232; --quest-stroke: #bd796a; --badge-fill: #e68370; --badge-ink: #482820; color: #f1b8aa; }
 .quest-disc::before {

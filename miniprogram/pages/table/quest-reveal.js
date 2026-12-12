@@ -28,15 +28,21 @@ function forResult(room, entry) {
   if (!total || !Number.isInteger(event.fails) || event.fails < 0 || event.fails > total) return null;
   const counts = event.counts ?? { success: total - event.fails, fail: event.fails };
   const cards = [];
+  const summary = [];
   for (const [kind, label] of Object.entries(labels)) {
     const count = counts[kind] ?? 0;
     if (!Number.isInteger(count) || count < 0 || count > total) return null;
+    if (count || kind === "success" || kind === "fail") summary.push({ kind, label, count });
     for (let n = 0; n < count; n++) cards.push({ kind, label });
   }
   if (cards.length !== total) return null;
   shuffle(cards, id);
   const columns = total <= 6 ? total : Math.ceil(total / 2);
-  return { id, key: entry.key, cards: cards.map((card, index) => ({ ...card, index })), columns };
+  // toolQuest.number counts all host actions, including votes and skills.
+  const round = event.round ?? room.history.slice(0, entry.key + 1)
+    .filter(h => h.kind === "quest" || h.kind === "toolQuest").length;
+  return { id, key: entry.key, round, team: event.team, summary,
+    cards: cards.map((card, index) => ({ ...card, index })), columns };
 }
 
 function reveal(room, tickets, previous, active) {

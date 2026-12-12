@@ -11,8 +11,89 @@
 <template name="compactHistoryEntry">
   <button hover-class="none" class="identity-history-entry compact-history-entry" bindtap="openIdentityHistory" aria-haspopup="dialog">身份历程 <text aria-hidden="true">›</text></button>
 </template>
+<template name="progressDetails">
+  <view class="progress-players" role="list">
+    <view wx:for="{{players}}" wx:key="seat" wx:if="{{item.required}}" class="progress-player {{item.completed?'completed':''}}" role="listitem" aria-label="{{item.seat+'号，'+item.name+'，'+(item.completed?'已完成':'待完成')}}">
+      <text class="progress-seat" aria-hidden="true">{{item.seat}}</text>
+      <text class="progress-player-name" aria-hidden="true">{{item.name}}</text>
+      <view class="progress-state {{item.completed?'completed':'pending'}}" aria-hidden="true" />
+    </view>
+  </view>
+  <view class="progress-legend" aria-hidden="true"><view class="progress-legend-item"><view class="progress-state completed" /><text>已完成</text></view><view class="progress-legend-item"><view class="progress-state pending" /><text>待完成</text></view></view>
+</template>
+<template name="questAction">
+  <view class="operation-progress quest-action">
+    <view class="quest-action-heading">
+      <view class="quest-action-round"><image src="/assets/table-cards.svg" aria-hidden="true" /><text>{{card.label || ('第 '+((questSummary.total || 0)+1)+' 次任务')}}</text></view>
+      <view class="quest-action-privacy"><image src="/assets/table-lock.svg" aria-hidden="true" /><text>个人出牌保密</text></view>
+    </view>
+    <view wx:if="{{room.team.length}}" class="quest-roster {{room.team.length>6?'multi-row':room.team.length<5?'small-team':''}}" style="--roster-columns: {{room.team.length>10?6:room.team.length>8?5:4}}" aria-label="任务队伍">
+      <view wx:for="{{room.team}}" wx:key="*this" class="quest-member {{item===room.me.seat?'is-mine':''}}" aria-label="{{item+'号，'+(seats[item-1].name || '')+(item===room.me.seat?'，你的座位':'')}}">
+        <view class="quest-member-avatar" aria-hidden="true">
+          <text>{{seats[item-1].avatarInitial || item}}</text>
+          <image wx:if="{{seats[item-1].avatarUrl && !seats[item-1].avatarFailed}}" class="seat-avatar-image" src="{{seats[item-1].avatarUrl}}" mode="aspectFill" data-seat="{{item}}" data-url="{{seats[item-1].avatarUrl}}" binderror="seatAvatarError" />
+        </view>
+        <text>{{item===room.me.seat?'我 · '+item:item+' 号'}}</text>
+      </view>
+    </view>
+    <view class="quest-action-row">
+      <view role="status">
+        <view class="quest-action-title">{{card.title || (room.me.submitted?'你已出牌':room.needsSubmission?'轮到你出牌':room.me.seat?'本轮你未上车':'等待任务队员出牌')}}</view>
+        <view wx:if="{{room.me.seat}}" class="quest-action-seat">你在 {{room.me.seat}} 号</view>
+      </view>
+      <button wx:if="{{room.needsSubmission && !room.me.submitted}}" class="primary quest-submit {{actionDialog?'':'action-entry-reminder'}}" hover-class="none" bindtap="openAction" disabled="{{hasPendingRequest || busy || actionLoading || !network}}" loading="{{actionLoading}}">
+        <image wx:if="{{!actionLoading}}" src="/assets/table-cards.svg" aria-hidden="true" /><text>提交任务牌</text>
+      </button>
+      <view wx:elif="{{room.me.submitted}}" class="quest-submit is-done" aria-hidden="true">✓ 已出牌</view>
+    </view>
+    <block wx:if="{{progress.total > 0}}">
+      <button wx:if="{{room.canUseTools && progress.players.length}}" class="disclosure-button progress-toggle quest-submissions" hover-class="none" bindtap="toggleOperationProgress" aria-expanded="{{operationProgressExpanded}}" aria-label="{{progress.completed+'人已提交，共'+progress.total+'人，收齐自动结算，'+(operationProgressExpanded?'收起':'展开')+'进度明细'}}">
+        <text>{{progress.completed}} / {{progress.total}} 已提交</text>
+        <view class="progress-disclosure">收齐自动结算<view class="progress-chevron {{operationProgressExpanded?'expanded':''}}" aria-hidden="true" /></view>
+      </button>
+      <view wx:else class="quest-submissions"><text>{{progress.completed}} / {{progress.total}} 已提交</text><text class="progress-disclosure">收齐自动结算</text></view>
+      <view class="progress-meter" role="progressbar" aria-label="任务牌提交进度" aria-valuemin="0" aria-valuemax="{{progress.total}}" aria-valuenow="{{progress.completed}}">
+        <view wx:for="{{operationProgressSegments}}" wx:key="index" class="progress-segment {{item.completed?'completed':''}}" />
+      </view>
+      <template wx:if="{{room.canUseTools && operationProgressExpanded && progress.players.length}}" is="progressDetails" data="{{players:progress.players}}" />
+    </block>
+  </view>
+</template>
+<template name="hostPanel">
+  <view class="panel host-panel">
+    <view class="host-panel-heading">
+      <view class="label">房主操作</view>
+      <view wx:if="{{knights}}" class="small muted"><image src="/assets/table-cards.svg" aria-hidden="true" />B 牌剩余 {{knights.remainingCards}} 张</view>
+    </view>
+    <view class="tool-actions">
+      <view class="host-main-row">
+        <button hover-class="host-tool-pressed" class="host-main-tool" bindtap="openTool" data-kind="vote" disabled="{{locked}}"><image src="/assets/process-vote.svg" aria-hidden="true" />发起投票</button>
+        <button hover-class="host-tool-pressed" class="host-main-tool" bindtap="openTool" data-kind="quest" disabled="{{locked}}"><image src="/assets/table-cards.svg" aria-hidden="true" />发起任务</button>
+      </view>
+      <view wx:if="{{fairy || conversion || reverse}}" class="host-extra-row{{!conversion && !reverse?' fairy-only':knights && fairy && reverse?' has-four':''}}">
+        <button wx:if="{{knights}}" hover-class="host-tool-pressed" class="host-extra-tool" bindtap="openTool" data-kind="skills" disabled="{{locked}}"><image src="/assets/record-spark.svg" aria-hidden="true" />使用技能</button>
+        <button wx:if="{{conversion}}" hover-class="host-tool-pressed" class="host-extra-tool" bindtap="openTool" data-kind="conversion" disabled="{{locked}}"><image src="/assets/table-conversion.svg" aria-hidden="true" />身份转换</button>
+        <button wx:if="{{fairy}}" hover-class="host-tool-pressed" class="host-extra-tool" bindtap="openTool" data-kind="fairy" disabled="{{locked}}">
+          <image src="/assets/lake-fairy.svg" mode="aspectFit" aria-hidden="true" /><text>仙女查验</text>
+        </button>
+        <button wx:if="{{reverse}}" hover-class="host-tool-pressed" class="host-extra-tool" bindtap="openTool" data-kind="reverseStrike" disabled="{{locked}}"><image src="/assets/record-swords.svg" aria-hidden="true" />刀逆仆</button>
+      </view>
+    </view>
+  </view>
+</template>
+<template name="tableDiscussion">
+  <view class="discussion-strip{{player?' discussion-player':''}}" role="status">
+    <view class="discussion-title">
+      <image src="/assets/home-clock.svg" aria-hidden="true" />
+      <text>现场讨论</text>
+      <text wx:if="{{player}}" class="small muted">· {{room.me.seat}} 号</text>
+    </view>
+    <text class="muted">{{room.canUseTools?'请选择下一步操作':player?'等待房主，可继续发言':room.phaseName}}</text>
+  </view>
+</template>
 <template name="playerAction">
-  <view class="player-action is-{{card.mode}}">
+  <template wx:if="{{room.phase==='tools'}}" is="tableDiscussion" data="{{room, player:true}}" />
+  <view wx:else class="player-action is-{{card.mode}}">
     <view class="player-action-head">
       <view class="player-action-phase"><view class="player-action-symbol"><image class="player-action-icon" src="{{card.icon}}" mode="aspectFit" aria-hidden="true" /></view><text>{{card.label}}</text></view>
       <text class="player-action-seat">我在 {{room.me.seat}} 号</text>
@@ -31,7 +112,8 @@
 </template>
 <template name="tablePhase">
     <view class="phase-strip">
-      <view class="phase-heading">
+      <template wx:if="{{room.phase==='tools'}}" is="tableDiscussion" data="{{room, player:false}}" />
+      <view wx:else class="phase-heading">
         <view class="table-symbol blue" aria-hidden="true"><image src="{{phaseIcon || '/assets/table-cards.svg'}}" /></view>
         <view class="phase-heading-copy">
         <text class="phase-label">当前阶段</text>
@@ -116,7 +198,15 @@
 <template is="honorBallot" data="{{honorDialog:honorDialog && !error,honorGroups,honorReady,honorSelected,honorRequired,honors,busy:busy || hasPendingRequest || !network}}" />
 <template name="tableResult">
     <view wx:if="{{latestResult && (questTickets || room.phase==='tools' || room.phase==='questResult' || room.phase==='ended')}}" class="latest-result{{latestResult.voteGroups?' latest-vote-result':''}}" role="status" aria-label="最近操作结果">
-      <view wx:if="{{!latestResult.voteGroups}}" class="result-summary-heading"><view class="table-result-label"><image src="/assets/home-clock.svg" aria-hidden="true" /><text class="small muted">最近结果</text></view><button hover-class="none" class="history-toggle" bindtap="showLatestRecord">查看记录 ›</button></view>
+      <view wx:if="{{!latestResult.voteGroups}}" class="result-summary-heading{{latestResult.questResult?' quest-heading':''}}">
+        <view class="table-result-label">
+          <image src="{{questReveal?'/assets/table-cards.svg':'/assets/home-clock.svg'}}" aria-hidden="true" />
+          <text class="{{latestResult.questResult?'quest-heading-title':'small muted'}}">{{questReveal?'翻牌中':'最近结果'}}</text>
+          <text wx:if="{{questTickets.round}}" class="small muted">· 第 {{questTickets.round}} 次任务</text>
+        </view>
+        <button wx:if="{{questReveal}}" class="history-toggle quest-reveal-skip" bindtap="finishQuestReveal" hover-class="none" aria-label="跳过翻票，查看任务结果">跳过 ›</button>
+        <button wx:else hover-class="none" class="history-toggle" bindtap="showLatestRecord">查看记录 ›</button>
+      </view>
       <view wx:if="{{latestResult.questResult}}" class="quest-reveal">
         <view wx:if="{{questTickets}}" class="quest-tickets" style="--quest-turn: {{questReveal.turnMs || 0}}ms; grid-template-columns: repeat({{questTickets.columns}}, minmax(0, 1fr)); max-width: {{questTickets.columns * 60 + (questTickets.columns - 1) * 6}}px;">
           <view wx:for="{{questTickets.cards}}" wx:key="index" class="quest-ticket" aria-label="{{'第'+(index+1)+'张，'+(index < shown ? item.label : '未翻开')}}">
@@ -126,8 +216,32 @@
             </view>
           </view>
         </view>
-        <view wx:if="{{questReveal}}" class="quest-reveal-footer"><text>已翻 {{shown}} / {{questTickets.cards.length}}</text><button class="quest-reveal-skip" bindtap="finishQuestReveal" hover-class="none" aria-label="跳过翻票，查看任务结果">跳过</button></view>
-        <view wx:else class="quest-reveal-footer quest-settled"><text class="quest-verdict {{latestResult.questResult}}">{{latestResult.questResult==='success'?'任务成功':'任务失败'}}</text><text wx:if="{{latestResult.teamLabel}}" class="quest-members">成员 {{latestResult.teamLabel}}</text></view>
+        <view wx:if="{{questReveal}}" class="quest-reveal-footer quest-flip-progress">
+          <view class="quest-flip-meter" aria-hidden="true">
+            <view wx:for="{{questTickets.cards}}" wx:key="index" class="quest-flip-segment{{index < shown?' is-lit':''}}"></view>
+          </view>
+          <text>已翻 <text class="quest-flip-count">{{shown}}</text> / {{questTickets.cards.length}}</text>
+        </view>
+        <view wx:else class="quest-settled">
+          <view class="quest-reveal-footer quest-outcome">
+            <text class="quest-verdict {{latestResult.questResult}}">{{latestResult.questResult==='success'?'任务成功':'任务失败'}}</text>
+            <view wx:if="{{questTickets.summary}}" class="quest-counts{{questTickets.summary.length>2?' has-special-votes':''}}">
+              <view wx:for="{{questTickets.summary}}" wx:key="kind" class="quest-count">
+                <text>{{item.label}}</text><text class="quest-count-value {{item.count?item.kind:''}}">{{item.count}}</text>
+              </view>
+            </view>
+            <text wx:if="{{!questTickets.team && latestResult.teamLabel}}" class="quest-members">成员 {{latestResult.teamLabel}}</text>
+          </view>
+          <view wx:if="{{questTickets.team.length}}" class="quest-reveal-footer quest-squad">
+            <text>任务成员</text>
+            <view class="quest-squad-seats">
+              <text wx:for="{{questTickets.team}}" wx:key="*this" class="quest-squad-seat" aria-label="{{item+'号'}}">{{item}}</text>
+            </view>
+          </view>
+          <view wx:if="{{latestResult.thresholdLabel}}" class="quest-protection">
+            <image src="/assets/record-shield.svg" aria-hidden="true" /><text>保护轮，{{latestResult.thresholdLabel}}</text>
+          </view>
+        </view>
       </view>
       <block wx:else>
       <view class="latest-result-title result-heading">
@@ -555,7 +669,10 @@
   <block wx:elif="{{room}}">
     <view class="lobby-room-header">
       <view class="room-summary">
-        <button hover-class="none" class="copy-room lobby-room-code" bindtap="copyRoomCode" aria-label="{{'复制房间号'+room.code}}"><text>房间 {{room.code}}</text><view class="lobby-copy-icon" aria-hidden="true" /></button>
+        <button hover-class="none" class="copy-room lobby-room-code" bindtap="copyRoomCode" aria-label="{{'复制房间号'+room.code}}">
+          <block wx:if="{{room.phase==='lobby'}}"><text>房间 {{room.code}}</text><view class="lobby-copy-icon" aria-hidden="true" /></block>
+          <block wx:else><text>房间</text><text class="game-room-number">{{room.code}}</text><image class="game-copy-icon" src="/assets/sheet-copy.svg" aria-hidden="true" /></block>
+        </button>
         <view wx:if="{{room.phase==='lobby'}}" class="lobby-header-actions {{room.me.isHost?'is-host':'is-guest'}}">
           <button class="lobby-header-link room-invite-button" hover-class="room-invite-pressed" open-type="share" disabled="{{busy || loading || hasPendingRequest || reconnecting || !network}}" aria-label="{{'邀请好友加入房间'+room.code}}"><image class="lobby-header-icon" src="/assets/room-invite.svg" aria-hidden="true" /></button>
           <button class="lobby-header-link" hover-class="room-invite-pressed" bindtap="openRoomRules" aria-label="查看本局角色配置与计分说明" aria-haspopup="dialog"><image class="lobby-header-icon" src="/assets/room-config.svg" aria-hidden="true" /></button>
@@ -572,12 +689,12 @@
       <view class="lobby-room-status">
         <view class="lobby-status-tags">
           <text class="lobby-chip {{room.phase==='lobby'?'lobby-phase-chip':room.phase==='ended' || room.phase==='terminated'?'':'room-playing-chip'}}">{{room.phase==='lobby'?'准备中':room.phase==='ended'?'已结束':room.phase==='terminated'?'已终止':'对局中'}}</text>
-          <text wx:if="{{room.scoreSettings}}" class="lobby-chip" aria-label="{{room.scoreNotice || (room.scoreSettings.enabled?'本局计分已开启':'本局未开启计分')}}">{{room.scoreSettings.enabled?'计分局':'不计分'}}</text>
+          <text wx:if="{{room.scoreSettings}}" class="lobby-chip room-score-chip" aria-label="{{room.scoreNotice || (room.scoreSettings.enabled?'本局计分已开启':'本局未开启计分')}}">{{room.scoreSettings.enabled?'计分局':'不计分'}}</text>
           <text wx:if="{{room.testRoom}}" class="lobby-chip">测试房间</text>
           <text wx:if="{{room.phase!=='lobby' && room.me.seat===null}}" class="lobby-chip">围观中</text>
         </view>
         <view wx:if="{{room.phase!=='lobby'}}" class="lobby-header-actions {{room.me.isHost?'is-host':'is-guest'}}">
-          <button class="lobby-header-link" hover-class="room-invite-pressed" bindtap="openRoomRules" aria-label="查看本局角色配置与计分说明" aria-haspopup="dialog"><image class="lobby-header-icon" src="/assets/room-config.svg" aria-hidden="true" /></button>
+          <button class="lobby-header-link" hover-class="room-invite-pressed" bindtap="openRoomRules" aria-label="查看本局角色配置与计分说明" aria-haspopup="dialog"><image class="lobby-header-icon" src="/assets/sheet-book.svg" aria-hidden="true" /></button>
           <button wx:if="{{room.me.isHost}}" class="lobby-header-link" hover-class="room-invite-pressed" bindtap="toggleRoomSettings" disabled="{{hasPendingRequest}}" aria-label="打开房间设置"><image class="lobby-header-icon" src="/assets/room-settings.svg" aria-hidden="true" /></button>
         </view>
       </view>
@@ -633,6 +750,11 @@
         <view wx:if="{{secret.skillHistory.length}}" class="private-info identity-skill-history"><view class="label">技能记录</view><view wx:for="{{secret.skillHistory}}" wx:key="id" class="identity-skill-record"><text class="identity-skill-round small muted">{{item.roundLabel || ('第'+item.round+'轮')}}</text><text class="identity-skill-text">{{item.text}}</text></view></view>
       </view>
     </block>
+    <block wx:if="{{room.flexible && room.phase==='quest' && !room.result && (room.canUseTools || playerActionCard)}}">
+      <template is="questAction" data="{{room, seats, card:playerActionCard, questSummary, progress:room.operationProgress, operationProgressSegments, operationProgressExpanded, actionDialog, hasPendingRequest, busy, actionLoading, network}}" />
+      <view wx:if="{{room.recordNotice}}" class="small muted">{{room.recordNotice}}</view>
+    </block>
+    <block wx:else>
     <view wx:if="{{room.phase!=='lobby' && (!playerActionCard || (latestResult && (questTickets || room.phase==='tools')))}}" class="table-dynamics {{room.result && !questReveal ? 'is-final '+(room.result.winner==='good'?'result-good':room.result.winner==='evil'?'result-evil':'result-neutral') : questTickets || room.phase==='tools' || room.phase==='questResult' || room.phase==='ended'?(latestResult.voteGroups?'result-first vote-result-panel':'result-first'):'operation-first'}}">
       <template wx:if="{{!room.result || questTickets}}" is="tableResult" data="{{room, latestResult, questReveal, questTickets, reusableTeamSize, locked:hasPendingRequest || busy || !network, shown:questReveal?questReveal.revealed:questTickets.cards.length}}" />
       <template wx:if="{{room.result && !questReveal}}" is="tableFinalResult" data="{{room, honors, honorPendingExpanded, network, hasPendingRequest, busy, winnerLabel:room.winnerLabel || (room.result.winner==='good'?'好人获胜':room.result.winner==='evil'?'坏人获胜':room.result.winner==='third'?'盗贼阵营获胜':'')}}" />
@@ -650,31 +772,11 @@
         <view wx:for="{{operationProgressSegments}}" wx:key="index" class="progress-segment {{item.completed?'completed':''}}" />
       </view>
       <view class="progress-note" role="status"><view class="progress-note-dot" aria-hidden="true" /><text>{{room.operationProgress.total > 0 && room.operationProgress.completed === room.operationProgress.total?'全部玩家已完成操作':room.operationProgress.total > 0?'等待 '+(room.operationProgress.total-room.operationProgress.completed)+' 位玩家完成操作':'暂无待完成操作'}}</text></view>
-      <block wx:if="{{room.canUseTools && operationProgressExpanded}}">
-        <view class="progress-players" role="list">
-          <view wx:for="{{room.operationProgress.players}}" wx:key="seat" wx:if="{{item.required}}" class="progress-player {{item.completed?'completed':''}}" role="listitem" aria-label="{{item.seat+'号，'+item.name+'，'+(item.completed?'已完成':'待完成')}}">
-            <text class="progress-seat" aria-hidden="true">{{item.seat}}</text>
-            <text class="progress-player-name" aria-hidden="true">{{item.name}}</text>
-            <view class="progress-state {{item.completed?'completed':'pending'}}" aria-hidden="true" />
-          </view>
-        </view>
-        <view class="progress-legend" aria-hidden="true"><view class="progress-legend-item"><view class="progress-state completed" /><text>已完成</text></view><view class="progress-legend-item"><view class="progress-state pending" /><text>待完成</text></view></view>
-      </block>
+      <template wx:if="{{room.canUseTools && operationProgressExpanded}}" is="progressDetails" data="{{players:room.operationProgress.players}}" />
     </view>
-    <view wx:if="{{room.canUseTools && room.phase!=='quest'}}" class="panel host-panel">
-      <view class="host-panel-heading">
-        <view class="label">房主操作</view>
-        <view wx:if="{{room.knights}}" class="small muted">B牌剩余{{room.knights.remainingCards}}张</view>
-      </view>
-      <view class="tool-actions{{room.knights && room.fairyEnabled?' has-three-extras':''}}">
-        <button hover-class="none" class="secondary" bindtap="openTool" data-kind="vote" disabled="{{hasPendingRequest || busy}}">投票</button>
-        <button hover-class="none" class="secondary" bindtap="openTool" data-kind="quest" disabled="{{hasPendingRequest || busy}}">做任务</button>
-        <button hover-class="none" wx:if="{{room.knights}}" class="secondary" bindtap="openTool" data-kind="skills" disabled="{{hasPendingRequest || busy}}">使用技能</button>
-        <button hover-class="none" wx:if="{{room.knights || room.supportsConversion}}" class="secondary" bindtap="openTool" data-kind="conversion" disabled="{{hasPendingRequest || busy}}">身份转换</button>
-        <button hover-class="none" wx:if="{{room.fairyEnabled}}" class="secondary" bindtap="openTool" data-kind="fairy" disabled="{{hasPendingRequest || busy}}">仙女查验</button>
-        <button hover-class="none" wx:if="{{room.hasReverse && !room.reverseSettlement && !room.knifeOffline}}" class="secondary" bindtap="openTool" data-kind="reverseStrike" disabled="{{hasPendingRequest || busy}}">刀逆仆</button>
-      </view>
-    </view>
+    </block>
+    <template wx:if="{{room.canUseTools && room.phase!=='quest'}}" is="hostPanel"
+      data="{{knights:room.knights, conversion:room.knights || room.supportsConversion, fairy:room.fairyEnabled, reverse:room.hasReverse && !room.reverseSettlement && !room.knifeOffline, locked:hasPendingRequest || busy}}" />
     <view class="task-progress">
       <view wx:if="{{questRounds.length && room.phase!=='lobby'}}" class="quest-track">
         <view class="quest-rounds">

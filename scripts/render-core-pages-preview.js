@@ -9,7 +9,8 @@ const { completed, onlineCompleted } = require("../tests/helpers/replay-fixtures
 const { presentReplay, trajectory } = require("../miniprogram/pages/replay/presentation");
 const { presentEntries } = require("../miniprogram/pages/scores/presentation");
 const createTable = require("../miniprogram/pages/table/controller");
-const { questProgress } = require("../miniprogram/public-history");
+const { questProgress, questThresholdLabel } = require("../miniprogram/public-history");
+const questReveal = require("../miniprogram/pages/table/quest-reveal");
 const roomSwipe = require("../miniprogram/room-swipe");
 const roomList = require("../miniprogram/room-list");
 const connectionFeedback = require("../miniprogram/connection-feedback");
@@ -61,7 +62,9 @@ function html(node) {
 const projection = 'body{margin:0}button,input{font:inherit}button{position:relative;overflow:hidden;border:0;width:100%}span{display:inline}img{object-fit:contain}a{text-decoration:none;color:inherit}input{box-sizing:border-box}[hidden]{display:none!important}.preview-nav{position:relative;flex-shrink:0}.preview-clock{position:absolute;z-index:101;top:14px;left:28px;font-size:14px;font-weight:600}.preview-capsule{position:absolute;z-index:101;right:16px;top:50px;height:32px;width:87px;border:1px solid #65747b;border-radius:18px;display:flex;align-items:center;justify-content:space-evenly;font-size:14px;background:#0c171d}.preview-capsule i{height:17px;width:1px;background:#65747b}.preview-capsule b{font-size:24px;font-weight:500}.preview-homebar{position:fixed;z-index:500;bottom:8px;left:50%;transform:translateX(-50%);height:4px;width:132px;border-radius:4px;background:#c5cbd0;pointer-events:none}';
 // Mirror native capsule-aware title sizing in this responsive HTML projection.
 const navProjection = '.preview-nav .app-nav-title.is-constrained{max-width:min(48vw,calc(100vw - 226px))!important;transform:none!important}@media(max-width:359px){.preview-nav .app-nav-title.is-constrained{max-width:min(48vw,calc(100vw - 202px))!important;transform:translateX(-12px)!important}}';
-const common = css("app.wxss") + css("components/app-nav/app-nav.wxss") + css("components/app-dialog/app-dialog.wxss") + css("components/connection-state/connection-state.wxss");
+// Simulate the v2 button width that a plain HTML button misses on the host panel.
+const hostButtonProjection = '.host-panel button:not([size="mini"]){width:184px}';
+const common = hostButtonProjection + css("app.wxss") + css("components/app-nav/app-nav.wxss") + css("components/app-dialog/app-dialog.wxss") + css("components/connection-state/connection-state.wxss");
 fs.mkdirSync(output, { recursive: true });
 const scenes = [];
 function write(name, file, data, styles, extra = "") {
@@ -282,13 +285,14 @@ function tableScene(source, uid, extra = {}) {
   const room = publicView(source, uid);
   if (room.phase === 'lobby' && room.me.seat !== null) room.me.avoidance = { balance: 0, totalBalance: 0, selected: false };
   const history = room.history.map((h, key) => ({ ...h, key })).filter(h => h.kind === 'toolQuest').map((h, i) => ({...h,number:i+1,
-    questResult:h.success?'success':'failure',resultTone:h.success?'success':'failure',
+    questResult:h.success?'success':'failure',resultTone:h.success?'success':'failure',thresholdLabel:questThresholdLabel(room,h),
     text:h.success?'任务成功':'任务失败',latestDetail:h.team.join('、')+'号 · '+h.fails+'张失败票',timeLabel:'17:29'}));
   return {...createTable().data,loading:false,room,network:true,seatsExpanded:true,
     seats:room.players.map(p=>({...p,occupied:true,mine:p.seat===room.me.seat,host:p.isHost,avatarInitial:p.name[0],inTeam:room.team.includes(p.seat)})),
     seatOccupiedCount:room.players.length,seatReadyCount:room.players.filter(p=>p.ready).length,
     operationProgressSegments:Array.from({length:room.operationProgress?.total || 0},(_,index)=>({index,completed:index<room.operationProgress.completed})),
     history,historyLatest:history.at(-1),latestResult:history.at(-1),questTimeline:history,...questProgress(room,history),
+    questTickets:questReveal.forResult(room,history.at(-1)),questSummary:{total:history.length},
     teamText:room.team.join('、'),actionEntryLabel:({quest:'提交任务牌',teamVote:'参与表决',identity:'查看身份'})[room.phase] || '完成本轮操作',...extra};
 }
 const tableSource = tableFixtures.setup();
