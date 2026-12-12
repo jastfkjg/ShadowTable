@@ -314,12 +314,6 @@ button.disclosure-button:not([disabled]):active {
   font-weight: 600;
   color: var(--accent);
 }
-.seat-flag {
-  float: right;
-  font-size: 24rpx;
-  color: var(--muted);
-  padding-top: 8rpx;
-}
 .seat-name {
   font-size: 28rpx;
   overflow: hidden;
@@ -696,11 +690,6 @@ button.seat {
   align-items: center;
   justify-content: space-between;
   gap: 8rpx;
-}
-.seat-flag {
-  float: none;
-  padding: 0;
-  font-size: 22rpx;
 }
 .seat-self {
   background: var(--text);
@@ -1230,7 +1219,6 @@ button.room-open {
 
 /* Public history and seat status */
 .seat-out { display: inline-block; margin-top: 6rpx; padding: 0 10rpx; border: 1rpx solid var(--evil); border-radius: 6rpx; color: var(--evil); font-size: 24rpx; }
-.seat-flag { float: none; display: block; min-height: 32rpx; padding-top: 0; }
 .history-heading { display: flex; justify-content: space-between; align-items: center; gap: 16rpx; }
 button.history-toggle,
 button.history-toggle[disabled]:not([type]) { width: auto; flex-shrink: 0; margin: 0; min-height: 88rpx; padding: 8rpx 12rpx; background: transparent; color: var(--accent); font-size: 26rpx; }
@@ -1264,11 +1252,8 @@ button.seat .seat-name { display: -webkit-box; width: 100%; min-height: 40rpx; f
 button.seat .seat-meta { display: flex; flex-direction: column; align-items: center; gap: 4rpx; min-height: 32rpx; margin-top: auto; line-height: 32rpx; }
 .seat.has-fairy .seat-status { white-space: normal; }
 .seat-tags { display: flex; justify-content: center; flex-wrap: wrap; gap: 8rpx; width: 100%; }
-button.seat .seat-flag { display: inline-block; min-height: 0; padding: 0 6rpx; border: 2rpx solid var(--border); border-radius: 8rpx; font-size: 22rpx; line-height: 28rpx; white-space: nowrap; }
 button.seat .seat-out { margin-top: 0; padding: 0 6rpx; border-width: 2rpx; border-radius: 8rpx; font-size: 22rpx; line-height: 28rpx; white-space: nowrap; }
 .seat-status { display: block; max-width: 100%; white-space: nowrap; text-align: right; }
-.seat-ready-badge { position: absolute; right: 8rpx; bottom: 6rpx; display: flex; align-items: center; justify-content: center; width: 28rpx; height: 28rpx; border-radius: 50%; background: var(--good); pointer-events: none; }
-.seat-ready-check { width: 12rpx; height: 6rpx; margin-top: -3rpx; border-left: 3rpx solid var(--bg); border-bottom: 3rpx solid var(--bg); transform: rotate(-45deg); }
 button.seat.seat-empty,
 button.seat.seat-empty[disabled]:not([type]) { background: var(--bg); border-style: dashed; border-color: var(--seat-empty-border); }
 .seat-empty .seat-number { color: var(--muted); }
@@ -1321,7 +1306,6 @@ button.lobby-connection { justify-content: flex-start; gap: 12rpx; width: 100%; 
 .table-room button.seat[disabled]:not([type]) { min-height: 256rpx; padding: 12rpx; gap: 8rpx; border-radius: 16rpx; }
 .table-room button.seat.mine,
 .table-room button.seat.mine[disabled]:not([type]) { border-color: var(--accent); }
-.seat-head-tags { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 6rpx; min-width: 0; }
 .table-room .seat-head { min-height: 32rpx; gap: 6rpx; }
 .table-room .seat-head .seat-number { color: var(--muted); font-size: 28rpx; line-height: 1.3; }
 .table-room .seat-self { padding: 0 8rpx; border-radius: 24rpx; background: var(--accent); font-size: 22rpx; line-height: 32rpx; }

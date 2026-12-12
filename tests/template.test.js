@@ -559,36 +559,35 @@ test('结算卡省略重复的单项胜分，保留多项明细和本人有效�
   assert.ok(byHandler(card, 'viewFunRecord'));
   assert.ok(!byHandler(result({...room,myFun:{...fun,hasEffectiveHighlights:false}}), 'viewFunRecord'));
 });
-test('对局中用皇冠标房主，湖仙图标在头像外，「你」跟随昵称，准备区保持原样', () => {
-  const seat = {seat:1,name:'甲',occupied:true,mine:true,host:true,alive:false,inTeam:true};
+test('准备和对局共用座号、房主皇冠和昵称旁的「你」，开局后准备标识切换为湖仙', () => {
+  const seat = {seat:1,name:'甲',occupied:true,mine:true,host:true,ready:true,alive:false,inTeam:true};
   for (const phase of ['lobby','tools','quest','ended']) {
     const room = {phase,capacity:6,team:[1],me:{seat:1},fairyHolder:1};
     const tree = render({...base,room,seats:[seat],teamText:'1'});
     const button = byHandler(tree, 'seat');
-    const head = nodes(button).find(n => n.attr?.class === 'seat-head-tags');
+    const head = nodes(button).find(n => n.attr?.class === 'seat-head');
     const avatar = nodes(button).find(n => n.attr?.class === 'seat-avatar-wrap');
     const portrait = nodes(avatar).find(n => n.attr?.class === 'seat-avatar');
     assert.ok(!nodes(portrait).some(n => n.attr?.class === 'seat-fairy'));
     assert.equal(nodes(avatar).some(n => n.attr?.class === 'seat-fairy'), phase !== 'lobby');
     assert.equal(nodes(button).some(n => n.attr?.class === 'seat-water-edge'), phase !== 'lobby');
     assert.equal(nodes(button).some(n => n.attr?.class === 'seat-ripple'), false);
-    assert.equal(nodes(button).find(n => n.attr?.class === 'seat-number').children.join(''), phase === 'lobby' ? '1号' : '1');
+    assert.equal(nodes(head).find(n => n.attr?.class === 'seat-number').children.join(''), '1');
+    assert.equal(nodes(head).find(n => n.attr?.class === 'seat-crown').attr.src, '/assets/monthly-crown.svg');
+    assert.ok(!nodes(head).some(n => n.attr?.class === 'seat-flag' || n.attr?.class === 'seat-self'));
+    const caption = nodes(button).find(n => n.attr?.class === 'seat-caption');
+    assert.deepEqual(nodes(caption).filter(n => n.attr).map(n => n.attr.class), ['seat-caption', 'seat-name', 'seat-self']);
+    assert.equal(nodes(avatar).some(n => n.attr?.class === 'seat-ready-badge'), phase === 'lobby');
+    assert.ok(!nodes(button).some(n => n.attr?.class === 'seat-waiting-clock'));
     if (phase !== 'lobby') {
-      assert.equal(nodes(head).find(n => n.attr?.class === 'seat-crown').attr.src, '/assets/monthly-crown.svg');
-      assert.ok(!nodes(head).some(n => n.attr?.class === 'seat-flag'));
       assert.match(button.attr.class, /has-fairy/);
       assert.match(button.attr.ariaLabel, /任务队员/);
       assert.ok(!nodes(button).some(n => n.attr?.class === 'seat-status'));
       assert.ok(nodes(button).some(n => n.attr?.class === 'seat-out'));
-      const caption = nodes(button).find(n => n.attr?.class === 'seat-caption');
-      assert.deepEqual(nodes(caption).filter(n => n.attr).map(n => n.attr.class), ['seat-caption', 'seat-name', 'seat-self']);
       const summary = nodes(tree).find(n => n.attr?.class === 'seat-team-summary');
       assert.match(JSON.stringify(summary), /任务队伍/);
       assert.deepEqual(Array.from(nodes(summary).find(n => n.attr?.class === 'seat-team-seats').children), ['1号']);
     } else {
-      assert.deepEqual(Array.from(nodes(head).find(n => n.attr?.class === 'seat-flag').children), ['房主']);
-      assert.ok(nodes(head).some(n => n.attr?.class === 'seat-self'));
-      assert.ok(!nodes(head).some(n => n.attr?.class === 'seat-crown'));
       assert.ok(!nodes(tree).some(n => n.attr?.class === 'seat-team-summary'));
     }
   }
@@ -644,11 +643,13 @@ test("座位头像固定占位且失败回退，保留座位按钮和全部公�
   assert.equal(occupied.attr.disabled, false);
   assert.equal(nodes(occupied).find(n => n.attr?.class === "seat-self"), undefined);
   assert.match(occupied.attr.ariaLabel, /未准备/);
+  assert.equal(nodes(occupied).find(n => n.attr?.class === "seat-waiting-clock").attr.src, "/assets/home-clock.svg");
   assert.ok(!nodes(occupied).some(n => n.attr?.class?.startsWith("seat-status")));
   assert.ok(!nodes(occupied).some(n => n.attr?.class === "seat-ready-badge"));
   const ready = byHandler(render({ ...base, room: lobby, seats: [{ ...seat, ready: true }] }), "seat");
   assert.match(ready.attr.ariaLabel, /已准备/);
-  assert.ok(nodes(ready).some(n => n.attr?.class === "seat-ready-badge"));
+  assert.equal(nodes(ready).find(n => n.attr?.class === "seat-ready-badge").attr.src, "/assets/seat-ready.svg");
+  assert.ok(!nodes(ready).some(n => n.attr?.class === "seat-waiting-clock"));
   assert.ok(!nodes(ready).some(n => n.attr?.class === "seat-meta" || n.attr?.class === "seat-fairy"));
   assert.doesNotMatch(JSON.stringify(ready), /未准备/);
 });

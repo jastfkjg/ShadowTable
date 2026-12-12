@@ -50,49 +50,40 @@
 /* Seat identity stays public; role artwork is confined to revealed private cards. */
 .table-room .seats { gap: 8px; align-items: stretch; }
 .table-room .seats-compact { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.table-room .seats button.seat, .table-room .seats button.seat[disabled]:not([type]) { display: flex; flex-direction: column; gap: 6px; position: relative; min-width: 0; min-height: 112px; padding: 9px 7px 16px; border: 1px solid transparent; border-radius: 16px; background: var(--surface); color: var(--text); line-height: 1.4; }
+.table-room .seats button.seat,
+.table-room .seats button.seat[disabled]:not([type]) { display: flex; flex-direction: column; position: relative; min-width: 0; height: 92px; min-height: 92px; padding: 17px 5px 7px; border: 1px solid transparent; border-radius: 14px; overflow: hidden; background: var(--surface); color: var(--text); line-height: 1.4; }
 .table-room .seats button.seat.mine, .table-room .seats button.seat.mine[disabled]:not([type]) { border-color: var(--accent); }
 .table-room .seats button.seat.team, .table-room .seats button.seat.selected { background: #293d39; box-shadow: inset 0 0 0 1px var(--good); }
 .table-room .seats button.seat.mine.team, .table-room .seats button.seat.mine.selected { border-color: var(--accent); }
-.table-room .seat-head { min-height: 18px; gap: 2px; align-items: flex-start; }
-.table-room .seats .seat-head .seat-number { font-size: 12px; font-weight: 500; line-height: 18px; color: var(--muted); white-space: nowrap; }
-.table-room .seat-head-tags { gap: 2px; flex-wrap: wrap; justify-content: flex-end; }
-.table-room .seat-flag, .table-room .seat-self { float: none; font-size: 9px; padding: 0 3px; line-height: 16px; border: 0; border-radius: 5px; }
-.table-room .seat-flag { color: var(--muted); background: rgba(177,191,198,.1); }
-.table-room .seat-self { color: var(--bg); background: var(--accent); }
-.table-room .seats .seat-player { gap: 6px; width: 100%; }
+.table-room .seat-head { position: absolute; z-index: 1; top: 5px; left: 7px; right: 7px; min-height: 16px; align-items: center; }
+.table-room .seats .seat-head .seat-number { color: #c2d2da; font-size: 14px; font-weight: 600; line-height: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.table-room .seats .mine .seat-head .seat-number { color: var(--accent); }
+.table-room .seat-crown { display: block; width: 17px; height: 17px; }
+.table-room .seats .seat-player { position: relative; justify-content: flex-start; gap: 6px; width: 100%; }
 .table-room .seat-avatar-wrap, .table-room .seat-avatar { flex-basis: 40px; width: 40px; height: 40px; }
 .table-room .seat-avatar-fallback { font-size: 20px; }
-.table-room .seats button.seat .seat-name { display: block; min-height: 18px; font-size: 12px; line-height: 1.5; white-space: normal; overflow: visible; text-overflow: clip; -webkit-line-clamp: unset; word-break: break-all; overflow-wrap: anywhere; width: 100%; }
-.table-room .seat-empty-body { min-height: 66px; gap: 2px; }
-.table-room .seat-empty-mark { font-size: 26px; line-height: 34px; }
-.table-room .seat-empty-label { font-size: 11px; line-height: 18px; }
-.table-room .seat-ready-badge { right: 6px; bottom: 5px; width: 15px; height: 15px; }
-.table-room .seat-ready-check { width: 7px; height: 4px; border-width: 0 0 2px 2px; }
-/* In play, only the portrait and caption take up vertical space. */
-.table-room:not(.table-lobby) .seats button.seat,
-.table-room:not(.table-lobby) .seats button.seat[disabled]:not([type]) { height: 92px; min-height: 92px; padding: 17px 5px 7px; border-radius: 14px; overflow: hidden; }
-.table-room:not(.table-lobby) .seat-head { position: absolute; z-index: 1; top: 5px; left: 7px; right: 7px; min-height: 16px; align-items: center; }
-.table-room:not(.table-lobby) .seats .seat-head .seat-number { color: #c2d2da; font-size: 14px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; }
-.table-room:not(.table-lobby) .seats .mine .seat-head .seat-number { color: var(--accent); }
-.table-room .seat-crown { display: block; width: 17px; height: 17px; }
-.table-room:not(.table-lobby) .seats .seat-player { position: relative; justify-content: flex-start; }
-.table-room:not(.table-lobby) .seat-avatar-wrap,
-.table-room:not(.table-lobby) .seat-avatar { flex-basis: 40px; width: 40px; height: 40px; }
 .table-room .seat-caption { position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; max-width: 100%; min-width: 0; }
-.table-room .seats button.seat .seat-caption .seat-name { min-width: 0; width: auto; min-height: 20px; font-size: 14px; font-weight: 600; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.table-room .seat-caption .seat-self { width: 16px; height: 16px; padding: 0; font-size: 10px; line-height: 16px; text-align: center; }
+.table-room .seats button.seat .seat-name { display: block; min-width: 0; width: auto; min-height: 20px; font-size: 14px; font-weight: 600; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.table-room .seat-caption .seat-self { width: 16px; height: 16px; padding: 0; border-radius: 5px; color: var(--bg); background: var(--accent); font-size: 10px; line-height: 16px; text-align: center; }
 .table-room .seats button.seat .seat-meta { position: absolute; bottom: -2px; left: -4px; right: -4px; min-height: 0; gap: 1px; pointer-events: none; }
 .table-room .seats button.seat.has-fairy .seat-meta { left: -12px; right: 4px; }
 .table-room .seats button.seat .seat-status, .table-room .seats button.seat .seat-out { padding: 0 3px; border: 0; border-radius: 5px; font-size: 10px; line-height: 15px; white-space: nowrap; color: var(--good); background: #112c27; }
 .table-room .seats button.seat .seat-out { color: var(--evil); background: #382428; }
-.table-room:not(.table-lobby) .seat-empty-mark { width: 40px; height: 40px; }
+.table-room .seats button.seat.seat-empty,
+.table-room .seats button.seat.seat-empty[disabled]:not([type]) { border: 1px dashed #49616e; background: #13232d; }
+.table-room .seats .seat-empty .seat-head .seat-number { color: #8ba3b0; }
+.table-room .seat-empty-body { justify-content: flex-start; gap: 6px; }
+.table-room .seat-empty-mark { width: 40px; height: 40px; font-size: 32px; color: #a1b6c3; }
+.table-room .seat-empty-label { font-size: 13px; font-weight: 500; line-height: 20px; color: #afc2ca; }
+
+/* The lobby status and in-game fairy share a spot just outside the portrait. */
+.seat-ready-badge, .seat-waiting-clock, .seat-fairy { position: absolute; left: 38.5px; top: 29px; width: 16px; height: 16px; pointer-events: none; }
+.seat-waiting-clock { left: 37.5px; top: 28px; width: 18px; height: 18px; opacity: .78; }
 
 /* The water stays behind the name. Keep the gold self border and green team outline visible. */
 .seat-water { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; background: linear-gradient(to top, #1b415e, #213549 60%, transparent); }
 .seat.team .seat-water, .seat.selected .seat-water { inset: 1px; }
 .seat-water-edge { position: absolute; left: 0; bottom: -1px; width: 100%; height: 19px; }
-.seat-fairy { position: absolute; left: 38.5px; top: 29px; width: 16px; height: 16px; pointer-events: none; }
 .seat-fairy-icon { display: block; width: 100%; height: 100%; filter: hue-rotate(173deg) saturate(1.58) brightness(1.1); }
 .seat-water.is-arriving { animation: seat-water-in 360ms ease-out both; }
 .seat-water.is-leaving { animation: seat-water-in 200ms ease-in reverse both; }
@@ -424,12 +415,10 @@ button.player-badge-detail-close { flex-shrink: 0; width: 44px; min-height: 44px
 @media (max-width: 350px) {
   .page.table-room { padding-left: 12px; padding-right: 12px; }
   .table-room .seats { gap: 6px; }
-  .table-room .seats button.seat, .table-room .seats button.seat[disabled]:not([type]) { min-height: 108px; padding-left: 5px; padding-right: 5px; }
-  .table-room .seat-avatar-wrap, .table-room .seat-avatar { flex-basis: 36px; width: 36px; height: 36px; }
-  .table-room .seat-head { flex-wrap: wrap; }
-  .table-room .seat-head-tags { margin-left: auto; }
-  .table-room:not(.table-lobby) .seat-head { left: 5px; right: 5px; top: 4px; flex-wrap: nowrap; }
-  .seat-fairy { left: 36.5px; top: 32px; width: 14px; height: 14px; }
+  .table-room .seat-head { left: 5px; right: 5px; top: 4px; }
+  .seat-fairy, .seat-ready-badge { left: 36.5px; top: 30px; width: 14px; height: 14px; }
+  .seat-fairy { top: 32px; }
+  .seat-waiting-clock { left: 35.5px; top: 29px; width: 16px; height: 16px; }
   .table-room .lobby-action-inner { gap: 8px; }
   .player-card-top, .player-card-content { padding-left: 16px; padding-right: 16px; }
   .player-card-stat { padding-left: 10px; padding-right: 10px; }
