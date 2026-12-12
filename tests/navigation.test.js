@@ -3294,14 +3294,14 @@ test('积分榜默认本月并可切最近，刷新保留最近，其他榜仅�
 });
 
 test('小程序积分榜按年展开月份，列表、底栏与分享同步切换，重试和翻页保留月份', async () => {
-  const urls = [], currentMonth = '2026-01', pending = deferred();
+  const urls = [], currentMonth = '2028-01', pending = deferred();
   let failDecember = true;
   const { p, navigations } = page('leaderboard', { ...apiBase, request: async url => {
     urls.push(url);
     const params = new URL('https://test.invalid' + url).searchParams;
     const month = params.get('month') || currentMonth;
-    if (month === '2025-11') return pending.promise;
-    if (month === '2025-12' && failDecember) throw Error('网络中断');
+    if (month === '2027-11') return pending.promise;
+    if (month === '2027-12' && failDecember) throw Error('网络中断');
     const rank = month === currentMonth ? 1 : 2, points = rank === 1 ? 9 : 5;
     const row = { publicId: 'player-' + urls.length, nickname: '我', rank, points, total: 1 };
     return rankResult('points', { currentMonth, month, period: 'month', rows: [row], me: { ...row, status: 'ranked' },
@@ -3314,22 +3314,54 @@ test('小程序积分榜按年展开月份，列表、底栏与分享同步切�
   assert.deepEqual(snapshot(), ['1月', '9', '9', '第 1 名']);
   open();
   assert.equal(p.data.monthGroups[0].months.length, 1);
-  assert.equal(p.data.monthGroups[1].months[0].id, '2025-12');
-  p.loadEarlierMonths(); assert.equal(p.data.monthGroups[2].year, 2024);
-  const late = p.chooseMonth(tap('2025-11'));
+  assert.equal(p.data.monthGroups[1].months[0].id, '2027-12');
+  p.loadEarlierMonths();
+  assert.deepEqual(Array.from(p.data.monthGroups[2].months, item => item.id), ['2026-12', '2026-11', '2026-10']);
+  p.loadEarlierMonths();
+  assert.deepEqual(Array.from(p.data.monthGroups, group => group.year), [2028, 2027, 2026]);
+  const late = p.chooseMonth(tap('2027-11'));
   assert.equal(p.data.monthMenuOpen, false);
   assert.deepEqual(snapshot(), ['1月', '9', '9', '第 1 名']);
-  open(); await p.chooseMonth(tap('2025-12'));
+  open(); await p.chooseMonth(tap('2027-12'));
   assert.equal(p.data.error, '网络中断'); assert.equal(p.data.monthLabel, '1月');
   failDecember = false; await p.retry();
   pending.resolve(rankResult('points')); await late;
-  assert.deepEqual(snapshot(), ['2025年12月', '5', '5', '第 2 名']);
+  assert.deepEqual(snapshot(), ['2027年12月', '5', '5', '第 2 名']);
   assert.equal(p.data.error, '');
-  p.shareLeaderboard(); assert.match(navigations.at(-1), /period=month&month=2025-12/);
-  await p.loadMore(); assert.match(urls.at(-1), /month=2025-12&offset=20&version=page-version/);
-  open(); assert.equal(p.data.monthScrollTarget, 'month-2025-12');
+  p.shareLeaderboard(); assert.match(navigations.at(-1), /period=month&month=2027-12/);
+  await p.loadMore(); assert.match(urls.at(-1), /month=2027-12&offset=20&version=page-version/);
+  open(); assert.equal(p.data.monthScrollTarget, 'month-2027-12');
   await p.chooseMonth(tap(currentMonth)); assert.doesNotMatch(urls.at(-1), /[?&]month=/);
   assert.deepEqual(snapshot(), ['1月', '9', '9', '第 1 名']);
+});
+
+test('看过历史月后，从最近点月份直接回到当月，再点才展开月份列表', async () => {
+  const urls = [], currentMonth = '2026-12';
+  const { p } = page('leaderboard', { ...apiBase, request: async url => {
+    urls.push(url);
+    const params = new URL('https://test.invalid' + url).searchParams;
+    return rankResult('points', { period: params.get('period'), month: params.get('month') || currentMonth, currentMonth });
+  } });
+  const tap = id => ({ currentTarget: { dataset: { id } } });
+  await p.onShow();
+  p.choosePeriod(tap('month'));
+  await p.chooseMonth(tap('2026-11'));
+  assert.equal(p.data.monthLabel, '11月');
+  await p.choosePeriod(tap('recent'));
+  assert.equal(p.data.monthLabel, '12月');
+  await p.choosePeriod(tap('month'));
+  assert.equal(urls.at(-1), '/api/leaderboard?metric=points&period=month');
+  assert.equal(p.data.board.period, 'month');
+  assert.equal(p.data.monthMenuOpen, false);
+  const reads = urls.length;
+  p.choosePeriod(tap('month'));
+  assert.equal(p.data.monthMenuOpen, true);
+  assert.equal(p.data.monthGroups.length, 1);
+  assert.deepEqual(Array.from(p.data.monthGroups[0].months, item => item.id), ['2026-12', '2026-11', '2026-10']);
+  await p.chooseMonth(tap('2026-09'));
+  assert.equal(urls.length, reads);
+  await p.chooseMonth(tap('2026-10'));
+  assert.equal(p.data.monthLabel, '10月');
 });
 
 test('最近积分切换失败可重试，翻页和旧服务回退使用有效周期', async () => {

@@ -12,11 +12,11 @@ test('积分周期规则区分今日和本月，今日不显示月初清零说�
 });
 test('最近积分展示北京时间的实际日期，并区分无计分局和无人公开上榜', () => {
   const base = { metric: 'points', period: 'recent', rows: [] };
-  const recent = presentBoard({ ...base, periodStart: Date.parse('2026-11-09T16:00:00Z') });
+  const recent = presentBoard({ ...base, periodStart: Date.parse('2026-11-10T06:00:00+08:00') });
   assert.equal(recent.periodLabel, '最近');
   assert.equal(recent.dateLabel, '2026 年 11 月 10 日');
   assert.equal(recent.emptyTitle, '当天暂无公开排名');
-  assert.match(recent.ruleLines[0], /北京时间.*最近有有效计分对局/);
+  assert.match(recent.ruleLines[0], /北京时间.*当日早上 6 点至次日早上 6 点前/);
   assert.doesNotMatch(recent.ruleLines.join(), /每月 1 日/);
   const empty = presentBoard({ ...base, periodStart: null });
   assert.equal(empty.dateLabel, '');

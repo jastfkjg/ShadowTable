@@ -34,7 +34,7 @@
   function presentRules(board, selected, ruleLines) {
     const points = board.metric === "points", games = board.metric === "games";
     const summary = board.period === "recent"
-      ? { title: "最近有计分对局的一天", lines: ["按对局结束时间确定日期，只统计当天的积分。", "新的一天有有效计分对局后，榜单才会切换日期。"] }
+      ? { title: "最近有计分对局的一天", lines: ["按北京时间计算，早上 6 点前结束的对局计入前一天。", "从早上 6 点起，第一场有效计分对局结束后切换榜单日期。"] }
       : points && board.period !== "day"
         ? { title: "每月 1 日 00:00 起算并清零", lines: ["每个月单独排名，上月积分不结转。"] }
         : board.period === "day"
@@ -91,7 +91,7 @@
       : me.status === "not_enough" ? "还差 " + me.remaining + (board.fun && board.sort === "rate" ? " 次机会" : board.fun ? " " + countUnit : " 局") + "上榜"
       : me.status === "no_records" ? "尚无完整记录" : me.status === "no_games" ? "暂无有效对局" : "未上榜";
     const periodLabel = points && board.period === "month" && board.month ? board.month.slice(0, 4) + "年" + Number(board.month.slice(5)) + "月" : periodLabels[board.period];
-    const ruleLines = [recent ? "按北京时间选取最近有有效计分对局的一天，仅统计当天积分。" : board.period === "day" ? "今日按北京时间统计，从当日零点起至次日零点前计算。" : board.period === "month" ? periodLabel + "按北京时间统计，从每月 1 日零点起计算。" : "全部榜统计历史有效记录。"];
+    const ruleLines = [recent ? "按北京时间选取最近有有效计分对局的一天，统计当日早上 6 点至次日早上 6 点前的积分。" : board.period === "day" ? "今日按北京时间统计，从当日零点起至次日零点前计算。" : board.period === "month" ? periodLabel + "按北京时间统计，从每月 1 日零点起计算。" : "全部榜统计历史有效记录。"];
     if (roleRecord) {
       ruleLines.push(roleRecord.description, "每局最多计一次，跨玩法累计。", "按达成次数从高到低排名，次数相同则并列。缺失过程不计入。", "至少达成一次且公开展示即可上榜。");
     } else if (countOnly && !voted) {

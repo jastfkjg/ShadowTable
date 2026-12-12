@@ -87,7 +87,10 @@ class Leaderboard {
   recentRange(now) {
     const latest = this.store.db.prepare(`SELECT s.ended FROM ${this.playersView} p ${SCORED_MATCH_JOIN}
       WHERE p.outcome IN ('win','loss') AND s.ended<=? ORDER BY s.ended DESC LIMIT 1`).get(now);
-    return latest ? periodRange("day", latest.ended) : { start: null, end: null };
+    if (!latest) return { start: null, end: null };
+    const sixAM = periodRange("day", latest.ended).start + 6 * 3600000;
+    const start = latest.ended < sixAM ? sixAM - 86400000 : sixAM;
+    return { start, end: start + 86400000 };
   }
   snapshot(metric, period, now, month) {
     const range = month ? monthRange(month) : period === "recent" ? this.recentRange(now) : periodRange(period, now);

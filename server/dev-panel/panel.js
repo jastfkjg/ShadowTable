@@ -107,7 +107,7 @@ class Companion {
       throw e;
     }
   }
-  async refresh(actors = this.actors) {
+  async refresh(actors = this.actors, { reloadPrivate = false } = {}) {
     await pooled([...actors], async (actor) => {
       if (!actor.joined && !actor.pending) return;
       const revision = this.revision;
@@ -123,7 +123,7 @@ class Companion {
         const secret =
           room.phase === "lobby"
             ? null
-            : previousSecret?.stage === room.stage &&
+            : !reloadPrivate && previousSecret?.stage === room.stage &&
                 previousSecret?.game === room.game
               ? previousSecret
               : await this.request(
@@ -416,12 +416,22 @@ if (typeof document !== "undefined") {
     );
   const button = (action, label, disabled = false) =>
     `<button data-action="${action}" ${disabled ? "disabled" : ""}>${label}</button>`;
-  function renderPrivateRole(secret) {
+  function renderPrivateRole(secret, room) {
     const status = secret.skillStatus;
-    const report = secret.skillHistory?.at(-1);
-    return `<p class="role">${escape(secret.role)} · ${escape(secret.faction)}</p><p class="private-information">${escape(secret.information)}</p>` +
+    let reports = "";
+    if (room.board === "queens" && !room.archivedBoardRules && secret.role === "蓝王后·桂妮薇儿") {
+      const rows = (secret.skillHistory || []).slice().reverse().map(report =>
+        `<li><strong>${escape(report.roundLabel)}</strong><span>${escape(report.text)}</span></li>`
+      ).join("");
+      const empty = status?.title === "技能被封锁"
+        ? "开局刺杀封锁期间无法获得投票情报。首个任务结算后恢复。"
+        : "暂无可查看的记录。每次组队投票结算后，这里会列出两名兰斯各自是否使用了改票技能。";
+      reports = '<section class="vote-reports"><h4>兰斯改票记录</h4>' +
+        (rows ? `<ul>${rows}</ul>` : `<p>${empty}</p>`) + '</section>';
+    }
+    return `<p class="role">${escape(secret.role)} · ${escape(secret.faction)}</p>` + reports +
+      `<p class="private-information">${escape(secret.information)}</p>` +
       (status ? `<p>${escape(status.title)} ${escape(status.detail)}</p>` : "") +
-      (report?.roundLabel && report.text ? `<p>${escape(report.roundLabel)} · ${escape(report.text)}</p>` : "") +
       (secret.queenSkill?.detail ? `<p>${escape(secret.queenSkill.detail)}</p>` : "");
   }
   function nightActions(actor) {
@@ -756,7 +766,7 @@ if (typeof document !== "undefined") {
           actions += hostActions + '</section>';
         }
         const role =
-          $("reveal").checked && actor.secret ? renderPrivateRole(actor.secret) : "";
+          $("reveal").checked && actor.secret ? renderPrivateRole(actor.secret, r) : "";
         const status = r?.phase === "ended" ? (r.winnerOptions || []).find(option => option.value === r.result?.winner)?.label || "本局已结束 · 不计战绩"
           : r?.phase === "terminated" ? "本局已终止 · 不判胜负"
           : spec?.label || (r?.phase === "lobby" ? (r.me.ready ? "已准备" : "等待准备") : r?.me.isHost ? "可管理本局流程" : "等待下一阶段");
@@ -896,7 +906,7 @@ if (typeof document !== "undefined") {
     );
   };
   $("refresh").onclick = () =>
-    run(() => companion.refresh(), "状态已刷新", { refresh: false });
+    run(() => companion.refresh(companion.actors, { reloadPrivate: true }), "状态已刷新", { refresh: false });
   $("reveal").onchange = render;
   document
     .querySelectorAll("[data-batch]")

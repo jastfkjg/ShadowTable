@@ -6,8 +6,8 @@
     <view class="rank-period {{monthMenuOpen?'has-month-menu':''}}" aria-label="统计周期">
       <button wx:if="{{metric!=='points'}}" class="{{period==='all'?'selected':''}}" bindtap="choosePeriod" data-id="all" aria-pressed="{{period==='all'}}" hover-class="none">全部</button>
       <view wx:if="{{metric==='points'}}" class="rank-month-anchor {{monthMenuOpen?'is-open':''}}">
-        <button class="disclosure-button rank-month-trigger {{period==='month'?'selected':''}}" bindtap="choosePeriod" data-id="month" aria-label="{{monthLabel}}，选择积分榜月份" aria-pressed="{{period==='month'}}" aria-expanded="{{monthMenuOpen}}" hover-class="none">
-          <text>{{monthLabel}}</text><view class="rank-month-arrow" aria-hidden="true"></view>
+        <button class="disclosure-button rank-month-trigger {{period==='month'?'selected':''}}" bindtap="choosePeriod" data-id="month" aria-label="{{monthLabel}}，{{period==='month'?'选择积分榜月份':'切换到当月积分榜'}}" aria-pressed="{{period==='month'}}" aria-expanded="{{monthMenuOpen}}" hover-class="none">
+          <text>{{monthLabel}}</text><view wx:if="{{period==='month'}}" class="rank-month-arrow" aria-hidden="true"></view>
         </button>
         <scroll-view wx:if="{{monthMenuOpen}}" class="rank-month-menu" scroll-y="{{true}}" scroll-into-view="{{monthScrollTarget}}" bindscrolltolower="loadEarlierMonths" aria-label="选择积分榜月份">
           <view wx:for="{{monthGroups}}" wx:key="year" wx:for-item="group" class="rank-month-group">
@@ -50,7 +50,7 @@
     <view wx:if="{{loading || loadingMore || visibilitySaving || shareOpening}}" class="rank-share-status small muted" role="status">{{shareOpening?'正在打开分享页…':visibilitySaving?'正在保存公开设置…':'正在读取榜单…'}}</view>
     <view wx:if="{{shareNotice}}" class="rank-share-status small muted" role="alert">{{shareNotice}}</view>
     <view class="rank-panel">
-    <view wx:if="{{board.dateLabel}}" class="rank-date">{{board.dateLabel}} · 单日积分</view>
+    <view wx:if="{{board.dateLabel}}" class="rank-date">{{board.dateLabel}} · 单日积分 · 次日早上 6 点换日</view>
     <view wx:if="{{!board.fun}}" class="rank-list-heading"><text>排名 / 玩家</text><text>{{board.valueHeading || (board.metric==='games'?'有效局数':board.metricLabel)}}</text></view>
     <view wx:if="{{board.rows.length}}" class="rank-list">
       <button wx:for="{{board.rows}}" wx:key="publicId" class="rank-row {{item.isSelf?'is-self':''}} {{item.valueCompact?'rank-row-compact':''}}" bindtap="openRankPlayerCard" data-id="{{item.publicId}}" disabled="{{loading || loadingMore || visibilitySaving}}" hover-class="rank-row-pressed" aria-label="{{'查看'+item.nickname+'的玩家战绩'+(item.rank?'，'+(item.tied?'并列':'')+'第'+item.rank+'名':'')}}">

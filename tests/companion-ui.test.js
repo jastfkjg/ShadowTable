@@ -596,3 +596,34 @@ test("陪测台按夜晚事件提供座位或初始兰斯，确认后收起选�
   await p.poll();
   assert.match(p.element("players").innerHTML, /night:redLancelot.*night:blueLancelot.*night:pass/);
 });
+
+test("陪测蓝王后的私密卡显示逐次投票情报，手动刷新重读当前阶段", async () => {
+  const overrides = { phase: "tools", board: "queens", role: "蓝王后·桂妮薇儿", skillHistory: [],
+    skillStatus: { title: "技能被封锁" } };
+  const p = panel({ overrides, saved: { code: "123456", actors: [{ id: "queen", token: "queen", joined: true }] } });
+  await flush();
+  const html = () => p.element("players").innerHTML;
+  const reveal = p.element("reveal");
+  assert.doesNotMatch(html(), /兰斯改票记录/);
+  reveal.checked = true;
+  reveal.onchange();
+  assert.match(html(), /兰斯改票记录.*封锁期间无法获得投票情报/);
+  overrides.skillStatus = { title: "投票技能已使用" };
+  overrides.skillHistory = [
+    { roundLabel: "第 2 次投票", text: "红兰斯已使用改票技能，蓝兰斯未使用改票技能。" },
+    { roundLabel: "第 3 次投票", text: "红兰斯未使用改票技能，蓝兰斯已使用改票技能。" },
+  ];
+  await p.element("refresh").onclick();
+  assert.match(html(), /第 3 次投票.*蓝兰斯已使用改票技能.*第 2 次投票.*红兰斯已使用改票技能/);
+  reveal.checked = false;
+  reveal.onchange();
+  assert.doesNotMatch(html(), /兰斯改票记录|第 3 次投票/);
+  overrides.stage = "next";
+  overrides.skillHistory = [];
+  reveal.checked = true;
+  await p.poll();
+  assert.match(html(), /暂无可查看的记录/);
+  overrides.archivedBoardRules = true;
+  await p.poll();
+  assert.doesNotMatch(html(), /兰斯改票记录/);
+});

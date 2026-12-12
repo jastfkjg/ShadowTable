@@ -1939,7 +1939,7 @@ test('网页积分榜默认本月，可切最近与刷新，其他榜周期保�
   failRecent = true; await c.ACTIONS.rankPeriod({ dataset: { value: 'recent' } });
   assert.equal(c.state.rankPeriod, 'month'); assert.equal(c.state.rankBoard.period, 'month');
   failRecent = false; await c.ACTIONS.rankRetry(); assert.equal(c.state.rankPeriod, 'recent');
-  assert.match(c.viewLeaderboard(), /2026 年 11 月 10 日 · 单日积分/);
+  assert.match(c.viewLeaderboard(), /2026 年 11 月 10 日 · 单日积分 · 次日早上 6 点换日/);
   await c.ACTIONS.rankRefresh(); assert.match(urls.at(-1), /metric=points&period=recent/);
   await c.ACTIONS.rankMore(); assert.match(urls.at(-1), /period=recent&offset=20&version=recent-version/);
   for (const metric of ['games', 'overall', 'good', 'evil']) {

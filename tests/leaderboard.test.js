@@ -53,7 +53,7 @@ test('8 人及以下历史对局不计入榜单或徽章，9 人局计入并保�
     assert.deepEqual(points.rows.map(row => [row.isSelf, row.points]), [[true, 4]]);
     assert.equal(query(board, smallOnly, 'metric=points').me.status, 'no_games');
     const recent = query(board, uid, 'metric=points&period=recent');
-    assert.equal(recent.periodStart, periodRange('day', earlier).start);
+    assert.equal(recent.periodStart, Date.parse('2026-09-27T06:00:00+08:00'));
     assert.equal(recent.me.points, 4);
     for (const sort of ['count', 'rate']) {
       const result = query(board, uid, 'metric=fun_merlin_evade&mode=classic&sort=' + sort);
@@ -394,8 +394,9 @@ test('历史月积分按北京时间归档，公开榜、我的排名和分页�
     assert.throws(() => board.read('wx:me', new URLSearchParams('metric=games&month=2025-12'), now), e => e.status === 400);
   } finally { store.close(); }
 });
-test('最近积分跨月保留最后一个计分日，由首场有效计分局切换日期和分页版本', () => {
-  const monthStart = Date.parse('2026-09-30T16:00:00Z'), day = 86400000;
+test('最近积分合并跨午夜对局，早上 6 点起由首场有效计分局切换日期和分页版本', () => {
+  const monthStart = Date.parse('2026-10-01T00:00:00+08:00'), day = 86400000;
+  const cutoff = Date.parse('2026-10-01T06:00:00+08:00');
   let now = monthStart - 1;
   const store = new Store(':memory:', { clock: () => now });
   try {
@@ -410,18 +411,25 @@ test('最近积分跨月保留最后一个计分日，由首场有效计分局�
     adjust(2);
     const empty = read();
     assert.deepEqual([empty.periodStart, empty.periodEnd, empty.rows, empty.me.points], [null, null, [], 0]);
-    score('wx:me', monthStart - day, 5);
+    score('wx:me', cutoff - day, 5);
     score('wx:me', monthStart - 1, 7);
-    score('wx:me', monthStart - day - 1, 100);
+    score('wx:me', cutoff - day - 1, 100);
     const last = read();
-    assert.deepEqual([last.periodStart, last.periodEnd, last.me.total, last.me.points], [monthStart - day, monthStart, 2, 14]);
+    assert.deepEqual([last.periodStart, last.periodEnd, last.me.total, last.me.points], [cutoff - day, cutoff, 2, 14]);
     now = monthStart;
     assert.equal(read().version, last.version);
-    now += day;
+    now = cutoff - 1;
+    score('wx:me', now, 4);
+    adjust(1);
+    const overnight = read();
+    assert.deepEqual([overnight.periodStart, overnight.me.total, overnight.me.points], [last.periodStart, 3, 19]);
+    assert.equal(board.read('wx:me', new URLSearchParams('metric=points&period=month'), now).me.points, 5);
+    now = cutoff;
+    assert.equal(read().version, overnight.version);
     games(store, 'wx:me', 1, 1, { endedAt: now });
     score('wx:me', now, 100, 'test');
     adjust(3);
-    assert.deepEqual([read().periodStart, read().me.points], [last.periodStart, 14]);
+    assert.deepEqual([read().periodStart, read().me.points], [last.periodStart, 19]);
     const beforeSwitch = read().version;
     profile(store, 'wx:hidden', false);
     score('wx:hidden', now, 0);
