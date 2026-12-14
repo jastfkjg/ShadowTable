@@ -601,25 +601,31 @@ test('结算卡省略重复的单项胜分，保留多项明细和本人有效�
   assert.ok(byHandler(card, 'viewFunRecord'));
   assert.ok(!byHandler(result({...room,myFun:{...fun,hasEffectiveHighlights:false}}), 'viewFunRecord'));
 });
-test('房主始终位于座位右上角，湖仙徽章独立于头像并保留任务和出局状态', () => {
-  const seat = {seat:1,name:'甲',occupied:true,mine:true,host:true,alive:false,inTeam:true};
+test('准备和对局共用座号、房主皇冠和昵称旁的「你」，开局后准备标识切换为湖仙', () => {
+  const seat = {seat:1,name:'甲',occupied:true,mine:true,host:true,ready:true,alive:false,inTeam:true};
   for (const phase of ['lobby','tools','quest','ended']) {
     const room = {phase,capacity:6,team:[1],me:{seat:1},fairyHolder:1};
     const tree = render({...base,room,seats:[seat],teamText:'1'});
     const button = byHandler(tree, 'seat');
-    const head = nodes(button).find(n => n.attr?.class === 'seat-head-tags');
-    assert.deepEqual(Array.from(nodes(head).find(n => n.attr?.class === 'seat-flag').children), ['房主']);
-    assert.equal(nodes(button).filter(n => n.attr?.class === 'seat-flag').length, 1);
+    const head = nodes(button).find(n => n.attr?.class === 'seat-head');
     const avatar = nodes(button).find(n => n.attr?.class === 'seat-avatar-wrap');
-    assert.ok(!nodes(avatar).some(n => n.attr?.class === 'seat-fairy'));
-    const fairy = (button.children || []).find(n => n.attr?.class === 'seat-fairy');
-    assert.equal(!!fairy, phase !== 'lobby');
+    const portrait = nodes(avatar).find(n => n.attr?.class === 'seat-avatar');
+    assert.ok(!nodes(portrait).some(n => n.attr?.class === 'seat-fairy'));
+    assert.equal(nodes(avatar).some(n => n.attr?.class === 'seat-fairy'), phase !== 'lobby');
+    assert.equal(nodes(button).some(n => n.attr?.class === 'seat-water-edge'), phase !== 'lobby');
+    assert.equal(nodes(button).some(n => n.attr?.class === 'seat-ripple'), false);
+    assert.equal(nodes(head).find(n => n.attr?.class === 'seat-number').children.join(''), '1');
+    assert.equal(nodes(head).find(n => n.attr?.class === 'seat-crown').attr.src, '/assets/monthly-crown.svg');
+    assert.ok(!nodes(head).some(n => n.attr?.class === 'seat-flag' || n.attr?.class === 'seat-self'));
+    const caption = nodes(button).find(n => n.attr?.class === 'seat-caption');
+    assert.deepEqual(nodes(caption).filter(n => n.attr).map(n => n.attr.class), ['seat-caption', 'seat-name', 'seat-self']);
+    assert.equal(nodes(avatar).some(n => n.attr?.class === 'seat-ready-badge'), phase === 'lobby');
+    assert.ok(!nodes(button).some(n => n.attr?.class === 'seat-waiting-clock'));
     if (phase !== 'lobby') {
       assert.match(button.attr.class, /has-fairy/);
       assert.match(button.attr.ariaLabel, /任务队员/);
       assert.ok(!nodes(button).some(n => n.attr?.class === 'seat-status'));
       assert.ok(nodes(button).some(n => n.attr?.class === 'seat-out'));
-      assert.ok(nodes(avatar).some(n => n.attr?.class === 'seat-self'));
       const summary = nodes(tree).find(n => n.attr?.class === 'seat-team-summary');
       assert.match(JSON.stringify(summary), /任务队伍/);
       assert.deepEqual(Array.from(nodes(summary).find(n => n.attr?.class === 'seat-team-seats').children), ['1号']);
@@ -630,6 +636,18 @@ test('房主始终位于座位右上角，湖仙徽章独立于头像并保留�
   const noTeam = render({...base,room:{phase:'tools',team:[],me:{seat:1}},seats:[{...seat,inTeam:false}]});
   assert.ok(!nodes(noTeam).some(n => n.attr?.class === 'seat-team-summary'));
 });
+test("湖仙转移只给新持有者绘制三道涟漪，旧卡片只淡出水波", () => {
+  const room = { phase: "tools", capacity: 12, team: [], me: { seat: 3 }, fairyHolder: 3 };
+  const seats = [1, 2, 3].map(seat => ({ seat, name: "玩家" + seat, occupied: true }));
+  const tree = render({ ...base, room, seats, fairyTransfer: { from: 1, to: 3 } });
+  const [old, other, current] = nodes(tree).filter(n => n.attr?.bindtap === "seat");
+  assert.ok(nodes(old).some(n => n.attr?.class === "seat-water is-leaving"));
+  assert.doesNotMatch(JSON.stringify(old), /seat-fairy|seat-ripple|湖中仙女持有者/);
+  assert.doesNotMatch(JSON.stringify(other), /seat-water|seat-fairy|seat-ripple/);
+  assert.ok(nodes(current).some(n => n.attr?.class === "seat-water is-arriving"));
+  assert.equal(nodes(current).filter(n => n.attr?.class === "seat-ripple-ring").length, 3);
+  assert.equal(nodes(current).filter(n => n.attr?.class === "seat-fairy-icon").length, 1);
+});
 test("座位头像固定占位且失败回退，保留座位按钮和全部公开状态", () => {
   const room = { phase: "proposal", flexible: false, leader: 1, fairyHolder: 1, capacity: 6, me: { seat: 1 } };
   const seat = { seat: 1, name: "甲", occupied: true, mine: true, host: true, alive: false, selected: true,
@@ -639,12 +657,12 @@ test("座位头像固定占位且失败回退，保留座位按钮和全部公�
   assert.equal(button.attr.disabled, false);
   assert.equal(button.attr["data-seat"], 1);
   assert.equal(button.attr.ariaLabel, "1号，甲，你的座位，房主，已出局，已选入队，湖中仙女持有者，点击查看战绩");
-  const image = nodes(button).find(n => n.tag === "wx-image");
+  const image = nodes(button).find(n => n.attr?.class === "seat-avatar-image");
   assert.equal(image.attr.src, seat.avatarUrl);
   assert.equal(image.attr.binderror, "seatAvatarError");
   assert.equal(image.attr["data-url"], seat.avatarUrl);
   assert.deepEqual(Array.from(nodes(button).find(n => n.attr?.class === "seat-self").children), ["你"]);
-  assert.deepEqual(Array.from(nodes(button).find(n => n.attr?.class === "seat-flag").children), ["房主"]);
+  assert.ok(nodes(button).some(n => n.attr?.class === "seat-crown"));
   assert.match(JSON.stringify(button), /已出局/);
   assert.match(button.attr.ariaLabel, /湖中仙女持有者/);
   assert.match(JSON.stringify(button), /已选入队/);
@@ -667,11 +685,13 @@ test("座位头像固定占位且失败回退，保留座位按钮和全部公�
   assert.equal(occupied.attr.disabled, false);
   assert.equal(nodes(occupied).find(n => n.attr?.class === "seat-self"), undefined);
   assert.match(occupied.attr.ariaLabel, /未准备/);
+  assert.equal(nodes(occupied).find(n => n.attr?.class === "seat-waiting-clock").attr.src, "/assets/home-clock.svg");
   assert.ok(!nodes(occupied).some(n => n.attr?.class?.startsWith("seat-status")));
   assert.ok(!nodes(occupied).some(n => n.attr?.class === "seat-ready-badge"));
   const ready = byHandler(render({ ...base, room: lobby, seats: [{ ...seat, ready: true }] }), "seat");
   assert.match(ready.attr.ariaLabel, /已准备/);
-  assert.ok(nodes(ready).some(n => n.attr?.class === "seat-ready-badge"));
+  assert.equal(nodes(ready).find(n => n.attr?.class === "seat-ready-badge").attr.src, "/assets/seat-ready.svg");
+  assert.ok(!nodes(ready).some(n => n.attr?.class === "seat-waiting-clock"));
   assert.ok(!nodes(ready).some(n => n.attr?.class === "seat-meta" || n.attr?.class === "seat-fairy"));
   assert.doesNotMatch(JSON.stringify(ready), /未准备/);
 });
@@ -872,9 +892,9 @@ test("牌桌空态与有效列表一致，计数缺失或过期不会和卡片�
   const data = { ...base, memberRooms: rooms, ...roomList.present(rooms, "all", now) };
   for (const availableRoomCount of [0, undefined]) {
     const shown = JSON.stringify(render({ ...data, availableRoomCount }));
-    assert.match(shown, /696130/); assert.match(shown, /464905/); assert.match(shown, /最近结束/);
+    assert.match(shown, /696130/); assert.match(shown, /464905/); assert.doesNotMatch(shown, /最近结束/);
     assert.doesNotMatch(shown, /还没有牌桌|没有符合条件的牌桌/);
-    const historyRooms = [{ ...rooms[1], lastActivityAt: now - roomList.HISTORY_AFTER }];
+    const historyRooms = [{ ...rooms[1], lastActivityAt: now - 86400000 }];
     const history = JSON.stringify(render({ ...base, memberRooms: historyRooms,
       ...roomList.present(historyRooms, "all", now), availableRoomCount, historyExpanded: false }));
     assert.match(history, /历史牌桌/); assert.doesNotMatch(history, /还没有牌桌|没有符合条件的牌桌/);
@@ -2285,6 +2305,23 @@ test('小程序移除后的房间列表不显示撤销条', () => {
   assert.equal(nodes(tree).some(n=>n.attr?.class?.includes('room-undo')),false);
 });
 
+test("我的牌桌先展示房主与座位，再展示房间号，仅最近参玩的牌桌高亮", () => {
+  const now = Date.now();
+  const rooms = [
+    { code: "320156", status: "lobby", statusLabel: "待开局", isHost: true, seat: 1, tableActivityAt: now },
+    { code: "683521", status: "ended", statusLabel: "已结束", boardName: "十二骑士（10人）",
+      hostName: "小明", seat: 3, lastPlayedAt: now, tableActivityAt: now },
+  ];
+  const tree = render({ ...base, memberRooms: rooms, ...require("../miniprogram/room-list").present(rooms, "all", now) });
+  const cards = nodes(tree).filter(n => n.attr?.class?.includes("room-list-item"));
+  const label = n => typeof n === "object" ? (n.children || []).map(label).join("") : String(n);
+  assert.match(cards[0].attr.class, /is-preferred/);
+  assert.doesNotMatch(cards[1].attr.class, /is-preferred/);
+  assert.match(label(cards[0]), /十二骑士.*房主.*小明.*我在.*3 号.*已结束.*683521.*返回牌桌/);
+  assert.match(label(cards[1]), /我是房主.*我在.*1 号.*待开局.*320156.*进入房间/);
+  assert.doesNotMatch(label(tree), /最近结束|正在参与|上一局/);
+});
+
 test('点击卡片标题、房间号文字和空白进入房间，仅复制图标捕获复制事件', () => {
   const room = { code: '123456', boardName: '阿瓦隆 · 十二骑士', status: 'lobby', statusLabel: '待开局', compactRelation: '我是房主 · 1号' };
   const tree = render({ ...base, memberRooms: [room], visibleMemberRooms: [room] });
@@ -2575,7 +2612,7 @@ test('紧凑身份信息在当前、发牌、新身份和旧身份中统一分�
   assert.doesNotMatch(JSON.stringify(renderTable({...historical,identityHistoryExpandedId:null})),/存活 B 牌坏人/);
 });
 
-test('蓝兰斯洛特回看将空视野与技能状态放在同一行，旧展示数据也只渲染一次', () => {
+test('蓝兰斯洛特回看在阵营旁显示技能，旧展示数据的空视野也只渲染一次', () => {
   const { presentIdentity } = require('../miniprogram/identity-vision');
   const room = { phase:'tools', players:[], team:[], history:[], me:{seat:1} };
   for (const information of ['没有视野。', '无角色视野']) {
@@ -2583,8 +2620,9 @@ test('蓝兰斯洛特回看将空视野与技能状态放在同一行，旧展�
     secret.info = presentIdentity(secret);
     delete secret.info.review;
     const tree = renderTable({...base, room, revealed:true, secret});
-    const summary = nodes(tree).find(node => node.attr?.class === 'compact-review-values');
-    assert.match(JSON.stringify(summary), /无角色视野.*is-ready.*技能可用/);
+    const faction = nodes(tree).find(node => node.attr?.class === 'compact-faction faction-good');
+    assert.match(JSON.stringify(faction), /is-ready.*技能可用/);
+    assert.equal(JSON.stringify(tree).match(/无角色视野/g)?.length, 1);
     assert.equal(nodes(tree).some(node => node.attr?.class === 'identity-information'), false);
     assert.ok(nodes(tree).some(node => node.attr?.class === 'compact-role-title faction-good'));
   }
@@ -2603,9 +2641,10 @@ test('当前身份名旁显示角色说明图标，技能状态和身份历程�
   assert.match(JSON.stringify(help),/sheet-book\.svg/);
   assert.ok(byHandler(collapsed,'openIdentityHistory'));
   assert.equal(byHandler(nameRow,'openIdentityHistory'),undefined);
-  const statusRow=nodes(collapsed).find(node=>node.attr?.class==='compact-review-row');
-  assert.ok(byHandler(statusRow,'openIdentityHistory'));
-  assert.match(JSON.stringify(statusRow),/无角色视野.*技能可用/);
+  const statusRow=nodes(collapsed).find(node=>node.attr?.class?.startsWith('compact-faction '));
+  assert.equal(byHandler(statusRow,'openIdentityHistory'),undefined);
+  assert.match(JSON.stringify(statusRow),/技能可用/);
+  assert.match(JSON.stringify(collapsed),/无角色视野.*仙女查验.*openIdentityHistory/);
   assert.equal(byHandler(statusRow,'toggleIdentityHelp'),undefined);
   assert.doesNotMatch(JSON.stringify(collapsed),/之后每轮/);
   assert.match(JSON.stringify(collapsed),/仙女查验/);
@@ -2822,4 +2861,22 @@ test("王后板的投票技能和投票情报仅在对应的私密面板展示",
   const review = { ...base, room: { ...room, phase: "tools", needsSubmission: false }, secret };
   assert.match(JSON.stringify(render({ ...review, revealed: true })), /第 1 次投票.*红兰斯已用技，蓝兰斯未用技/);
   assert.doesNotMatch(JSON.stringify(render(review)), /红兰斯已用技/);
+});
+
+test('对局身份卡只为明确可见的同伴显示插画，历程在记录下方，遮盖后清空', () => {
+  const { presentIdentityReview } = require('../miniprogram/room-sheet-presentation');
+  const room = { phase:'tools', players:[], team:[], history:[], me:{seat:1} };
+  const players = [{ seat: 9, name: '江南', role: '刺客' }];
+  const card = secret => {
+    secret.info = presentIdentityReview(secret, players);
+    return JSON.stringify(renderTable({...base, room, revealed:true, secret}));
+  };
+  assert.doesNotMatch(card({information:'你看见的举手座位：9号'}), /assassin.png|review-ally/);
+  assert.match(card({information:'你的坏人同伴：9号（莫甘娜）。'}), /江南.*morgana.png.*莫甘娜/);
+  const secret = { role:'石像鬼', information:'没有视野。\n\n查验记录\n第1次查验：9号没有主动击杀能力。',
+    skillHistory:[{id:0,round:3,text:'查验9号'}], identityHistory:[{id:1,sinceLabel:'第2轮 · 换牌'},{id:0}] };
+  const text = card(secret);
+  assert.match(text,/查验记录.*第 3 轮.*9 号.*无主动击杀能力.*openIdentityHistory.*第2轮 · 换牌/);
+  assert.doesNotMatch(text,/查验9号|技能记录/);
+  assert.doesNotMatch(JSON.stringify(renderTable({...base, room, revealed:false, secret})),/石像鬼|查验记录|openIdentityHistory/);
 });

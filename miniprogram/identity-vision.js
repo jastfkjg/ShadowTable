@@ -148,7 +148,6 @@
     ] : [];
     const showVision = !!passive || (!!text && !(vision.empty && inspections.length));
     const review = {
-      skillByFaction: vision.players.length > 0 && secret.skillStatus?.title === "无主动技能" && !secret.skillStatus.detail,
       visionHeading: passive ? "存活 B 牌坏人" : vision.label || "角色视野",
       visionMeta: passive?.round ? "第 " + passive.round + " 轮" : vision.players.length ? vision.players.length + " 人" : "",
     };

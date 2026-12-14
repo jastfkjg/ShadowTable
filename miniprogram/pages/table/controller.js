@@ -19,6 +19,13 @@ const { selectTab, switchHomeTab } = require("../../tab-navigation");
 const resultFlow = resultRegistration.flow;
 // Hardware keyboards and some clients never report a positive keyboard height.
 const ENTRY_KEYBOARD_WAIT_MS = 450;
+function roomPartyReport(room) {
+  const report = room?.partyReport;
+  if (!report || room.available === false || room.status !== "ended" || !/^\d{6}$/.test(room.code) ||
+      !Number.isSafeInteger(room.createdAt) || room.createdAt <= 0 || !Number.isInteger(report.games) ||
+      report.games < 2 || !/^\d{4}-\d{2}-\d{2}$/.test(report.day)) return null;
+  return report;
+}
 function roomListItems(rooms) {
   const today = new Date();
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
@@ -26,13 +33,14 @@ function roomListItems(rooms) {
     const time = roomList.activity(r) ? new Date(roomList.activity(r)) : null;
     const clock = time ? `${String(time.getHours()).padStart(2,"0")}:${String(time.getMinutes()).padStart(2,"0")}` : "";
     const day = time?.toDateString() === today.toDateString() ? "" : time?.toDateString() === yesterday.toDateString() ? "昨天 " : time ? `${time.getFullYear() === today.getFullYear() ? "" : time.getFullYear() + "/"}${time.getMonth()+1}/${time.getDate()} ` : "";
-    return { ...r,
+    const partyReport = roomPartyReport(r);
+    return { ...r, partyReport,
       canSwipeDissolve: roomSwipe.canDissolve(r),
       statusLabel: ({ lobby: "待开局", playing: "进行中", ended: "已结束", unavailable: "已失效" })[r.status] || r.phaseName || "待开局",
       peopleLabel: r.status === "lobby" ? `${r.occupied || 0}/${r.capacity} 人已入座` : `${r.capacity} 人`,
       relationLabel: r.available === false ? r.phaseName : `${r.isHost ? "我是房主" : r.relation === "旁观者" ? "旁观者" : "玩家"}${r.seat != null ? " · 我在" + r.seat + "号" : ""}`,
       compactRelation: r.available === false ? r.phaseName : [r.isHost ? "我是房主" : r.hostName ? "房主：" + r.hostName : "", r.seat != null ? (r.isHost ? "" : "我在") + r.seat + "号" : r.relation === "旁观者" ? "旁观者" : "未入座"].filter(Boolean).join(" · "),
-      entryLabel: r.available === false ? "已失效" : r.status === "ended" ? "查看结果" : "返回牌桌",
+      entryLabel: r.available === false ? "已失效" : partyReport ? "查看牌桌" : r.status === "ended" ? "查看结果" : "返回牌桌",
       activityLabel: time ? day + clock : "暂无活动时间",
     };
   });
@@ -222,6 +230,13 @@ function tableHistoryView(state, room, history, revealingQuest = null) {
     questSummary: { total: questTimeline.length, success, failure: questTimeline.length - success },
   };
 }
+function nextFairyTransfer(previous, room, active) {
+  if (!previous?.fairyHolder || !room.fairyHolder || previous.phase === "lobby" || room.phase === "lobby" ||
+      previous.code !== room.code || previous.createdAt !== room.createdAt || previous.game !== room.game) return null;
+  // A poll during the ripple must neither restart nor interrupt it.
+  if (previous.fairyHolder === room.fairyHolder) return active;
+  return { from: previous.fairyHolder, to: room.fairyHolder };
+}
 module.exports = function createTablePage({ lobby = false } = {}) { return {
   data: {
     isLobby: lobby,
@@ -248,6 +263,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     processBodyHeight: 0,
     ...publicHistory.initialData(),
     seatsExpanded: true,
+    fairyTransfer: null,
     seatOccupiedCount: 0,
     seatReadyCount: 0,
     playerActionCard: null,
@@ -406,7 +422,9 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
   },
   onHide() {
     this.foreground = false;
-    this.skipQuestCatchup = true;
+    this.skipRoomCatchup = true;
+    clearTimeout(this.fairyTransferTimer);
+    this.updateChangedData({ fairyTransfer: null });
     this.finishQuestReveal();
     this.clearRoomFeedback();
     this.dismissRoomSwipe();
@@ -433,6 +451,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     this.alive = false;
     this.foreground = false;
     clearTimeout(this.questRevealTimer);
+    clearTimeout(this.fairyTransferTimer);
     this.pendingQuestHistory = null;
     this.clearRoomFeedback();
     clearTimeout(this.timer);
@@ -718,7 +737,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       return;
     }
     if ((!e.status || e.status >= 500 || e.status === 429) && e.retryable !== false) {
-      this.skipQuestCatchup = true;
+      this.skipRoomCatchup = true;
       this.reconnectAttempts = (this.reconnectAttempts || 0) + 1;
       if (e.status === 429) this.rateLimitUntil = Date.now() + (e.retryAfterMs || 60000);
       this.connectionFailure = e.status === 429 ? "rate" : /timeout|timed out|超时/i.test(e.message || "") ? "timeout" : "failed";
@@ -1006,9 +1025,19 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     ).pop() || null;
     const previousReveal = this.data.questReveal;
     const questTickets = questBallots.forResult(room, latestResult);
-    const questReveal = !room.queenNight && this.foreground && !this.skipQuestCatchup
+    const animateChanges = !room.queenNight && this.foreground && !this.skipRoomCatchup;
+    const questReveal = animateChanges
       ? questBallots.reveal(room, questTickets, this.data.room, previousReveal) : null;
-    if (this.foreground) this.skipQuestCatchup = false;
+    const fairyTransfer = animateChanges && this.data.seatsExpanded
+      ? nextFairyTransfer(this.data.room, room, this.data.fairyTransfer) : null;
+    if (fairyTransfer !== this.data.fairyTransfer) {
+      clearTimeout(this.fairyTransferTimer);
+      // Three 780 ms rings staggered by 210 ms, then remove the transient layers.
+      if (fairyTransfer) this.fairyTransferTimer = setTimeout(() => {
+        if (this.alive) this.setData({ fairyTransfer: null });
+      }, 1250);
+    }
+    if (this.foreground) this.skipRoomCatchup = false;
     if (questReveal !== previousReveal) clearTimeout(this.questRevealTimer);
     this.pendingQuestHistory = questReveal ? history : null;
     const historyUpdate = tableHistoryView(this.data, room,
@@ -1024,7 +1053,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
           info: roomSheet.presentIdentityInformation(this.data.dealtIdentitySecret, seats) };
     }
     if (!privacyChanged && this.data.secret) {
-      const info = roomSheet.presentIdentityInformation(this.data.secret, seats);
+      const info = roomSheet.presentIdentityReview(this.data.secret, seats);
       if (JSON.stringify(info) !== JSON.stringify(this.data.secret.info))
         identityProfileUpdate.secret = { ...this.data.secret, info };
     }
@@ -1038,7 +1067,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       ...(stageChanged ? { resultDialog: false } : {}),
       ...((room.phase === "quest" || staleQuestEditor) && this.data.toolType ? { toolType: "", toolFromVote: false } : {}),
       ...(this.data.resultDialog && !stageChanged ? resultFlow({ ...this.data, room }) : {}),
-      actionEntryLabel,
+      actionEntryLabel, fairyTransfer,
       seatsExpanded: room.phase !== "lobby" && this.data.room?.code === room.code ? this.data.seatsExpanded : true,
       seatOccupiedCount: seats.filter(s => s.occupied).length,
       seatReadyCount: seats.filter(s => s.occupied && s.ready).length,
@@ -1164,6 +1193,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
   clearRoom() {
     clearTimeout(this.timer);
     clearTimeout(this.questRevealTimer);
+    clearTimeout(this.fairyTransferTimer);
     this.pendingQuestHistory = null;
     this.shareCover = null;
     this.avatarFailures = new Set();
@@ -1178,6 +1208,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       toolType: "",
       toolSeats: [],
       seats: [],
+      fairyTransfer: null,
       seatOccupiedCount: 0,
       seatReadyCount: 0,
       history: [],
@@ -1399,11 +1430,28 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     }
   },
   resumePending() { if (this.data.pendingTableCode) return this.enterTable(this.data.pendingTableCode); },
+  openPartyReport(e) {
+    if (this.consumeRoomSwipeTap()) return;
+    if (this.data.roomSwipeCode) { this.dismissRoomSwipe(); return; }
+    const d = this.data;
+    if (!this.foreground || this.openingPartyReport || this.pending || d.busy || d.hasPendingRequest ||
+        d.enteringCode || d.loading || d.roomsRefreshing || d.roomSwipeDragging ||
+        d.reconnecting || !d.network || d.needsLogin) return;
+    const { code, day, instance } = e.currentTarget.dataset;
+    const room = d.visibleMemberRooms.find(item => item.code === code) ||
+      (d.historyExpanded && d.historyRooms.find(item => item.code === code));
+    const report = roomPartyReport(room);
+    if (!report || report.day !== day || room.createdAt !== Number(instance)) return;
+    this.openingPartyReport = true;
+    wx.navigateTo({ url: `/pages/party/party?code=${room.code}&day=${report.day}&instance=${room.createdAt}`,
+      fail: () => { if (this.alive) wx.showToast({ title: "战报打开失败，请重试", icon: "none" }); },
+      complete: () => { this.openingPartyReport = false; } });
+  },
   async openRoom(e) {
     if (this.data.isLobby && (this.data.reconnecting || !this.data.network || this.data.needsLogin)) return;
     if (this.consumeRoomSwipeTap()) return;
     if (this.data.roomSwipeCode) { this.dismissRoomSwipe(); return; }
-    if (this.data.busy || this.pending || this.data.enteringCode || this.data.loading) return;
+    if (this.data.busy || this.pending || this.data.enteringCode || this.data.loading || this.openingPartyReport) return;
     const target = this.data.memberRooms.find(
       (r) => r.code === e.currentTarget.dataset.code,
     );
@@ -1641,7 +1689,8 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
   },
   toggleSeats() {
     if (!this.data.room || this.data.room.phase === "lobby") return;
-    this.setData({ seatsExpanded: !this.data.seatsExpanded });
+    clearTimeout(this.fairyTransferTimer);
+    this.setData({ seatsExpanded: !this.data.seatsExpanded, fairyTransfer: null });
   },
   toggleOperationProgress() {
     if (!this.data.room?.canUseTools || !this.data.room.operationProgress) return;
@@ -2721,10 +2770,10 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
         secret.factionTone = factionTone(secret.faction);
         secret.avoidance = avoidancePresentation.result(secret.factionCard || secret.avoidance);
         secret.portrait = portrait(secret.role, secret.factionTone).portrait;
-        secret.info = roomSheet.presentIdentityInformation(secret, this.data.seats);
+        secret.info = roomSheet.presentIdentityReview(secret, this.data.seats);
         secret.identityHistory = (secret.identityHistory || []).map(record => ({
           ...record, factionTone: factionTone(record.faction), portrait: portrait(record.role, factionTone(record.faction)).portrait,
-          info: record.detailAvailable ? roomSheet.presentIdentityInformation(record) : null,
+          info: record.detailAvailable ? roomSheet.presentIdentityReview(record) : null,
         }));
         this.rememberDealtIdentity();
         this.setData({

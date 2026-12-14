@@ -1,0 +1,157 @@
+<template name="partyAvatar">
+  <image wx:if="{{person.avatarUrl && !avatarErrors[person.avatarUrl]}}" class="party-avatar" src="{{person.avatarUrl}}" mode="aspectFill" data-src="{{person.avatarUrl}}" binderror="avatarError" aria-hidden="true" />
+  <view wx:else class="party-avatar fallback" aria-hidden="true">{{person.initial}}</view>
+</template>
+
+<template name="partyVotes">
+  <view class="party-people">
+    <view wx:for="{{people}}" wx:key="index" class="party-person">
+      <template is="partyAvatar" data="{{person:item, avatarErrors}}" />
+      <text>{{item.name}}</text>
+    </view>
+    <text wx:if="{{!people.length}}" class="party-empty">—</text>
+  </view>
+</template>
+
+<template name="partyLeaders">
+  <view class="party-leaders">
+    <view class="party-person" wx:for="{{people}}" wx:key="index">
+      <template is="partyAvatar" data="{{person:item, avatarErrors}}" />
+      <view class="party-leader-copy">
+        <view>{{item.name}}</view>
+        <view class="party-muted">{{label}} <text class="party-gold">{{item.count}}</text> 次</view>
+      </view>
+    </view>
+  </view>
+</template>
+
+<template name="partyScore">
+  <view class="party-score">
+    <text class="party-good">{{row.good}}</text><text class="party-colon">:</text><text class="party-evil">{{row.evil}}</text>
+  </view>
+</template>
+
+<app-nav title="聚会战报" back="{{true}}" backLabel="返回我的牌桌" bindback="back" />
+<view class="page party-page">
+  <view wx:if="{{error && !connectionVisible}}" role="alert" class="inline-error">
+    <view>{{error}}</view>
+    <button class="secondary" hover-class="none" bindtap="load">重试</button>
+  </view>
+  <view wx:if="{{loading && !view && !connectionVisible}}" class="party-loading" role="status">正在读取聚会战报…</view>
+  <block wx:if="{{view}}">
+    <view class="party-hero">
+      <image class="party-art" src="/assets/room-share-background.jpg" mode="aspectFill" aria-hidden="true" />
+      <view class="party-mask" aria-hidden="true" />
+      <view class="party-kicker">{{view.kicker}}</view>
+      <view class="party-title">{{view.title}}</view>
+      <view class="party-clock">{{view.timeLabel}}</view>
+      <view class="party-numbers">
+        <view><text>{{view.games.length}}</text>场对局</view>
+        <view><text>{{view.players}}</text>位玩家</view>
+        <view><text>{{view.durationLabel}}</text>聚会时长</view>
+      </view>
+    </view>
+
+    <view class="party-heading">阵营走势<view class="party-rule" /><text>点选折线查看当局</text></view>
+    <view class="party-card party-trend">
+      <view class="party-board {{view.third?'has-other':''}}">
+        <view class="party-side party-good"><image wx:if="{{!view.third}}" src="/assets/record-shield-good.svg" aria-hidden="true" />好人</view>
+        <template is="partyScore" data="{{row:view}}" />
+        <view class="party-side party-evil">坏人<image wx:if="{{!view.third}}" src="/assets/quest-swords-red.svg" aria-hidden="true" /></view>
+        <text wx:if="{{view.third}}" class="party-side party-third">其他 {{view.third}} 胜</text>
+      </view>
+      <scroll-view class="party-chart" scroll-x="{{true}}" show-scrollbar="{{false}}" scroll-into-view="{{view.games.length>9?'round-'+selected:''}}">
+        <view class="party-plot" style="width:{{view.chart.width}}rpx;">
+          <view wx:for="{{view.chart.grid}}" wx:key="*this" class="party-gridline" style="top:{{item}}rpx;" />
+          <view wx:for="{{view.chart.columns}}" wx:key="no" wx:for-item="column" id="round-{{index}}" class="party-column {{index===selected?'is-selected':''}}" style="width:{{view.chart.gap}}rpx;">
+            <block wx:for="{{column.points}}" wx:for-item="dot" wx:key="side">
+              <view wx:if="{{dot.length}}" class="party-segment party-{{dot.side}}" style="top:{{dot.top}}rpx;width:{{dot.length}}rpx;transform:rotate({{dot.angle}}deg);" />
+              <view class="party-node party-{{dot.side}} {{column.tie?'is-tie':''}}" style="top:{{dot.top}}rpx;" />
+            </block>
+            <text wx:if="{{column.mark}}" class="party-mark" style="top:{{column.markTop}}rpx;">{{column.mark}}</text>
+            <button class="party-pick" data-index="{{index}}" bindtap="chooseGame" aria-pressed="{{index===selected}}" aria-label="{{column.caption}}" hover-class="party-pressed">{{column.no}}</button>
+          </view>
+        </view>
+      </scroll-view>
+      <button class="party-insight" hover-class="party-pressed" data-index="{{selected}}" bindtap="openDetail">
+        <text class="party-gold">第 {{selected+1}} 局</text><text>{{view.games[selected].insight}}</text><view class="party-arrow" />
+      </button>
+    </view>
+
+    <view class="party-heading">逐局回顾<view class="party-rule" /><text>点击对局查看详情</text></view>
+    <view class="party-card party-log">
+      <view class="party-row party-labels"><text>局次</text><text>本局结果</text><text>MVP</text><text>SVP</text></view>
+      <button wx:for="{{view.games}}" wx:key="no" class="party-row {{index===selected?'is-current':''}}" bindtap="openDetail" data-index="{{index}}" hover-class="party-pressed">
+        <view>第 {{item.no}} 局<view class="party-muted party-time">{{item.timeLabel}}</view></view>
+        <view class="party-outcome party-{{item.tone}}">{{item.winnerLabel}}<view class="party-muted">{{item.reason}}</view></view>
+        <template is="partyVotes" data="{{people:item.mvp,avatarErrors}}" />
+        <template is="partyVotes" data="{{people:item.svp,avatarErrors}}" />
+        <view class="party-arrow" />
+      </button>
+    </view>
+    <block wx:if="{{view.mvp.length || view.svp.length}}">
+      <view class="party-heading">玩家票选<view class="party-rule" /><text>按获选次数</text></view>
+      <view class="party-card party-polls">
+        <template wx:if="{{view.mvp.length}}" is="partyLeaders" data="{{people:view.mvp,label:'MVP',avatarErrors}}" />
+        <template wx:if="{{view.svp.length}}" is="partyLeaders" data="{{people:view.svp,label:'SVP',avatarErrors}}" />
+      </view>
+    </block>
+    <block wx:if="{{view.points.length}}">
+      <view class="party-heading">积分前三<view class="party-rule" /><text>本次新增</text></view>
+      <view class="party-card party-rankings">
+        <view wx:for="{{view.points}}" wx:key="index" class="party-ranking">
+          <image class="party-crown" src="{{'/assets/rank-'+item.rank+'.svg'}}" aria-label="{{'第'+item.rank+'名'}}" />
+          <template is="partyAvatar" data="{{person:item,avatarErrors}}" />
+          <text class="party-name">{{item.name}}</text><text class="party-muted">{{item.wins}} 胜 {{item.losses}} 负</text>
+          <text class="party-points">{{item.scoreLabel}}</text>
+        </view>
+      </view>
+    </block>
+    <view class="party-note">同一牌桌按开局时间统计，每天早上 6 点起算。<view>不含作废和测试局，榜单仅显示参与排名的玩家。</view></view>
+    <view wx:if="{{!detail}}" class="party-actions">
+      <view wx:if="{{actionError && !connectionVisible}}" class="party-evil" role="alert">{{actionError}}</view>
+      <button class="party-share" bindtap="share" disabled="{{loading || sharing}}" hover-class="none">
+        <image src="/assets/share-dark.svg" aria-hidden="true" />{{sharing?'正在准备战报…':'生成分享长图'}}
+      </button>
+    </view>
+  </block>
+</view>
+
+<view wx:if="{{detail}}" class="dialog-backdrop party-backdrop" catchtouchmove="blockScroll" bindtap="closeDetail">
+  <view class="party-sheet" catchtap="blockScroll" role="dialog" aria-modal="true" aria-label="本局详情">
+    <view class="party-handle" />
+    <view class="party-sheet-head">本局详情<button aria-label="关闭详情" class="party-close" hover-class="party-pressed" bindtap="closeDetail">×</button></view>
+    <scroll-view class="party-sheet-body" scroll-y="{{true}}" scroll-top="{{0}}">
+      <view class="party-spot">
+        <view class="party-gold">第 {{detail.no}} 局 · {{detail.timeLabel}} · {{detail.boardName}}</view>
+        <view class="party-spot-score">
+          <text class="party-{{detail.tone}}">{{detail.winnerLabel}}</text>
+          <template is="partyScore" data="{{row:detail}}" />
+          <text wx:if="{{detail.third}}" class="party-side party-third">其他 {{detail.third}} 胜</text>
+          <text wx:else class="party-muted">累计比分</text>
+        </view>
+        <view>{{detail.insight}}</view>
+      </view>
+      <view class="party-awards">
+        <view class="party-winner"><text class="party-gold">MVP</text><template is="partyVotes" data="{{people:detail.mvp,avatarErrors}}" /></view>
+        <view class="party-winner"><text class="party-gold">SVP</text><template is="partyVotes" data="{{people:detail.svp,avatarErrors}}" /></view>
+      </view>
+      <view wx:if="{{detail.me}}" class="party-self">
+        <image class="party-role" src="{{detail.me.portrait}}" mode="aspectFit" aria-hidden="true" />
+        <view class="party-name">我的角色 · {{detail.me.role}}<view class="party-muted">{{detail.me.label}}</view></view>
+        <text class="party-points">{{detail.me.scoreLabel}}</text>
+      </view>
+      <view wx:else class="party-note">本局没有你的个人战绩</view>
+      <button wx:if="{{detail.me && detail.me.replayId}}" class="party-replay" bindtap="viewReplay" hover-class="party-pressed">
+        <image src="/assets/record-replay.svg" aria-hidden="true" />查看本局复盘<view class="party-arrow" />
+      </button>
+    </scroll-view>
+    <view class="party-pager">
+      <button bindtap="moveRound" data-step="-1" disabled="{{selected===0}}" hover-class="none">上一局</button>
+      <text>{{detail.no}} / {{view.games.length}}</text>
+      <button bindtap="moveRound" data-step="1" disabled="{{detail.no===view.games.length}}" hover-class="none">下一局</button>
+    </view>
+  </view>
+</view>
+<app-dialog id="app-dialog" />
+

@@ -168,16 +168,32 @@ test('网页房间到期410返回列表并显示失效提示，不继续轮询�
   assert.equal(c.state.room,null);assert.match(c.state.notice,/房间已失效/);
   assert.equal(c.state.memberRooms.length,0);assert.doesNotMatch(c.state.notice,/请清理/);
 });
+test("网页 A+ 仅高亮上一局，房主和座位在房间码前，昵称按文本显示", async () => {
+  const now = Date.now(), rooms = [
+    { code: "320156", status: "lobby", isHost: true, seat: 1, capacity: 10, updatedAt: now },
+    { code: "683521", status: "ended", hostName: "<小明>", boardName: "十二骑士（10人）", seat: 3, capacity: 10,
+      lastPlayedAt: now, tableActivityAt: now },
+  ];
+  const c = client(async () => response({rooms, serverTime: now}));
+  try {
+    c.state.loading = false;
+    await c.loadRooms();
+    const html = c.viewEntry();
+    assert.equal((html.match(/is-preferred/g) || []).length, 1);
+    assert.match(html, /data-room-swipe="683521"[\s\S]+&lt;小明&gt;[\s\S]+3 号[\s\S]+已结束[\s\S]+home-room-code-value">683521[\s\S]+返回牌桌[\s\S]+data-room-swipe="320156"[\s\S]+我是房主[\s\S]+进入房间/);
+    assert.doesNotMatch(html, /<小明>|上一局|正在参与|最近结束/);
+  } finally { c.stop(); }
+});
 test('网页自动隐藏失效记录，展开历史仅展示有效房间，移除失效筛选和清理入口', async () => {
-  const now=Date.now(),rooms=[{code:'111111',status:'lobby',available:true},
+  const now=Date.parse('2026-12-13T16:00:00+08:00'),rooms=[{code:'111111',status:'lobby',available:true},
     ...Array.from({length:5},(_,i)=>({code:String(222220+i),status:'ended',available:true,lastActivityAt:now-i*1000})),
     {code:'333333',status:'ended',available:true,lastActivityAt:now-3*86400000},
     {code:'444444',status:'unavailable',available:false}];
   const c=client(async()=>response({rooms,serverTime:now}));
   try {
     c.state.loading=false;await c.loadRooms();
-    let html=c.viewEntry();assert.equal((html.match(/data-room-swipe=/g)||[]).length,4);
-    assert.match(html,/历史牌桌/);assert.match(html,/class="room-subheading"><span>最近结束/);
+    let html=c.viewEntry();assert.equal((html.match(/data-room-swipe=/g)||[]).length,6);
+    assert.match(html,/历史牌桌/);assert.doesNotMatch(html,/最近结束/);
     c.ACTIONS.toggleRoomHistory();html=c.viewEntry();
     assert.equal((html.match(/data-room-swipe=/g)||[]).length,7);
     assert.match(html,/data-room-swipe="333333"/);
@@ -2874,7 +2890,7 @@ test('网页角色说明从身份名旁打开独立弹层，支持 A 牌并在�
   const c=client();c.state.room=dealtWebRoom();c.state.revealed=true;c.state.secret=secret;
   const before=JSON.stringify(secret);
   assert.match(c.viewRoom(),/compact-role-title[^>]*>石像鬼<\/div><button [^>]*data-action="openIdentityRoleHelp"[^>]*aria-label="角色说明"/);
-  assert.match(c.viewRoom(),/compact-review-values"><span>无角色视野<\/span><span class="compact-review-skill is-ready">技能可用<\/span>/);
+  assert.match(c.viewRoom(),/compact-faction faction-evil.*compact-faction-skill is-ready">技能可用<\/span>.*review-empty">无角色视野/);
   assert.doesNotMatch(c.viewRoom(),/之后每轮/);
   assert.match(c.viewRoom(),/仙女查验/);
   c.ACTIONS.openIdentityRoleHelp();
@@ -3053,4 +3069,24 @@ test("网页投票可保留技能或随选票确认用技，关闭后清空草�
     assert.equal(writes[0].voteSkill, "flip:10");
     assert.equal(writes[0].value, "reject");
   } finally { c.stop(); }
+});
+
+test('网页对局中按私密视野显示同伴、被动座位和合并查验，旧身份不读取当前资料', () => {
+  const c = client();
+  Object.assign(c.state, { room: dealtWebRoom(), revealed: true, seats: [{seat:9,name:'小<橘>',role:'刺客'}] });
+  c.state.secret = {role:'梅林',information:'你看见的举手座位：9号'};
+  assert.doesNotMatch(c.viewRoom(), /assassin.png|review-ally/);
+  c.state.secret = {role:'刺客',information:'初始见面匪：9号（莫甘娜）。'};
+  assert.match(c.viewRoom(), /小&lt;橘&gt;.*review-ally.*morgana.png.*莫甘娜/);
+  c.state.secret = {role:'月下先知',information:'第3轮B牌坏人：2、10号'};
+  assert.match(c.viewRoom(), /存活 B 牌坏人.*第 3 轮.*review-seats.*>2<span.*>10<span/);
+  const old = { id:0, role:'石像鬼', detailAvailable:true, information:'没有视野。\n\n查验记录\n第1次查验：9号拥有主动击杀能力。',
+    skillHistory:[{id:0,round:2,text:'查验9号'}] };
+  c.state.secret = old;
+  assert.match(c.viewRoom(), /查验记录.*第 2 轮.*9 号.*有主动击杀能力/);
+  assert.doesNotMatch(c.viewRoom(), /查验9号|openIdentityHistory/);
+  c.state.secret = { role:'蓝守卫', identityHistory:[{id:1,current:true,role:'蓝守卫',sinceLabel:'第3轮 · 换牌'},old] };
+  c.ACTIONS.openIdentityHistory();
+  assert.match(c.viewIdentityHistory(), /gargoyle.png.*查验记录.*第 2 轮.*9 号.*有主动击杀能力/);
+  assert.doesNotMatch(c.viewIdentityHistory(), /小&lt;橘&gt;|查验9号/);
 });

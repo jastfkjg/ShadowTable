@@ -293,6 +293,61 @@ test("真实微信身份由服务端换取，禁用开发登录，客户端openi
   }
 });
 
+test("跨桌优先级只跟随本人实际参玩，打完、误点、重开和他人行动不抢位", async () => {
+  const { present } = require("../miniprogram/room-list");
+  const a = await launch();
+  try {
+    const tokens = await users(a, 7), [host, player, other] = tokens;
+    const create = async () => (await a.req("/api/rooms", host, { name: "小明", capacity: 6 })).data.code;
+    const run = async (code, token, type, extra = {}) => {
+      const stage = a.store.get(code).stage;
+      const res = await a.req("/api/rooms/" + code + "/commands", token, { type, stage, ...extra });
+      assert.equal(res.status, 200, res.data.error);
+    };
+    const start = async code => {
+      for (const [i, token] of tokens.slice(0, 6).entries()) {
+        if (i) await a.req("/api/rooms/" + code + "/join", token, { name: "玩家" + i });
+        await run(code, token, "ready", { ready: true });
+      }
+      await run(code, host, "start", { flexible: true });
+    };
+    const rows = async token => {
+      const { rooms, serverTime } = (await a.req("/api/me/rooms", token)).data;
+      return present(rooms, "all", serverTime).visibleMemberRooms;
+    };
+    const first = await create();
+    await start(first);
+    const second = await create();
+    assert.equal((await rows(host))[0].code, first);
+    await a.req("/api/rooms/" + second + "/join", player, { name: "玩家1" });
+    const original = await rows(player);
+    assert.equal(original[0].code, first);
+    assert.equal(original[0].lastPlayedAt, a.store.get(first).startedAt);
+    await a.req("/api/me/rooms/" + second, player, { action: "visit" });
+    await a.req("/api/me/rooms/" + second, player, { action: "note", note: "误点" });
+    const visited = await rows(player);
+    assert.equal(visited[0].code, first);
+    assert.equal(visited[1].tableActivityAt, original[1].tableActivityAt);
+    assert.equal(visited[1].lastPlayedAt, 0);
+    await run(first, host, "finishTools", { winner: "good" });
+    assert.equal((await rows(player))[0].status, "ended");
+    await run(first, host, "rematch");
+    assert.equal((await rows(player))[0].lastPlayedAt, original[0].lastPlayedAt);
+    await start(first);
+    await start(second);
+    assert.equal((await rows(player))[0].code, second);
+    await run(first, host, "beginActivity", { kind: "vote", team: [1, 2] });
+    await run(first, other, "submit", { value: "approve" });
+    assert.equal((await rows(other))[0].code, first);
+    assert.equal((await rows(player))[0].code, second);
+    await run(first, player, "submit", { value: "approve" });
+    assert.equal((await rows(player))[0].code, first);
+    await a.req("/api/rooms/" + first + "/join", tokens[6], { name: "旁观者" });
+    assert.equal((await rows(tokens[6]))[0].isPreferred, false);
+    assert.doesNotMatch(JSON.stringify((await a.req("/api/rooms/" + first, other)).data), /lastPlayedAt|tableActivityAt/);
+  } finally { await a.close(); }
+});
+
 test("我的房间列表只返回本人成员关系，无他人房间、身份或行动状态", async () => {
   const a = await launch();
   try {
@@ -314,7 +369,7 @@ test("我的房间列表只返回本人成员关系，无他人房间、身份�
         "seat",
         "testRoom",
         "isHost",
-        "isMember", "phase", "status", "occupied", "hostName", "relation", "canLeave", "createdAt", "updatedAt", "lastActivityAt", "note", "lastEnteredAt", "available",
+        "isMember", "phase", "status", "occupied", "hostName", "relation", "canLeave", "createdAt", "updatedAt", "lastActivityAt", "note", "lastEnteredAt", "lastPlayedAt", "tableActivityAt", "available",
       ].sort(),
     );
     assert.deepEqual((await a.req("/api/me/rooms", outsider)).data.rooms, []);

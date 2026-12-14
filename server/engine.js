@@ -237,6 +237,7 @@ function enter(room, uid, name) {
   const player = {
     uid,
     membershipId: randomUUID(),
+    tableActivityAt: Date.now(),
     name: nickname(name),
     seat,
     ready: false,
@@ -289,7 +290,7 @@ function archiveResult(room) {
       : room.players.some(p => !ROLES[room.roles[p.uid]]) ? "身份记录不完整" : null;
   const scoreExcludedReason = scoring.exclusion(room) || excludedReason || (!room.scoringFacts ? "未登记计分依据" : null);
   room.matchRecord = {
-    id: room.matchId || randomUUID(), code: room.code, game: room.game,
+    id: room.matchId || randomUUID(), code: room.code, roomCreatedAt: room.createdAt || 0, game: room.game,
     board: room.board, boardName: boardName(room), capacity: room.capacity,
     startedAt: room.startedAt || null, endedAt: Date.now(),
     badgeEnabled: room.badgeEnabled === true,
@@ -1571,12 +1572,20 @@ function publicView(room, uid) {
           )),
   };
 }
+const playActions = new Set([
+  "submit", "propose", "confirmQueenNight", "advance", "beginActivity",
+  "settleTool", "closeWaiting", "cancelActivity", "offline",
+]);
 function command(room, uid, input) {
   const replayBefore = replay.capture(room, ROLES);
   const previousPhase = room.phase;
   const previous = new Set(room.history);
   const startedAt = room.activity?.startedAt || Date.now();
   applyCommand(room, uid, input);
+  if (playActions.has(input.type)) {
+    const actor = room.players.find(player => player.uid === uid);
+    if (actor) actor.lastPlayedAt = Date.now();
+  }
   for (const entry of room.history) {
     if (!previous.has(entry) && !entry.startedAt) entry.startedAt = startedAt;
   }
@@ -1908,6 +1917,7 @@ function applyCommand(room, uid, input) {
       room.players.push(p);
     }
     p.seat = input.seat;
+    p.tableActivityAt = Date.now();
     p.ready = false;
     return;
   }
@@ -1941,6 +1951,7 @@ function applyCommand(room, uid, input) {
     requireRule(room.phase === "lobby", "当前不能准备");
     requireRule(typeof input.ready === "boolean", "准备状态无效");
     p.ready = input.ready;
+    p.tableActivityAt = Date.now();
     return;
   }
   if (type === "configure") {
@@ -1978,8 +1989,14 @@ function applyCommand(room, uid, input) {
       ["ended", "terminated"].includes(room.phase),
       "只能在结束后重开",
     );
+    // clearGame removes the deal and settlement times. Retain them only on
+    // the memberships that played, never on a seat or a reusable room code.
+    for (const player of room.players) {
+      player.ready = false;
+      player.lastPlayedAt = Math.max(player.lastPlayedAt || 0, room.startedAt || 0);
+      player.tableActivityAt = room.matchRecord?.endedAt || player.lastPlayedAt;
+    }
     clearGame(room);
-    room.players.forEach((p) => (p.ready = false));
     stage(room, "lobby");
     return;
   }

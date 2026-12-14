@@ -8,9 +8,6 @@
 <template is="avoidanceSelection" data="{{avoidanceOpen,avoidanceLoading,avoidance,avoidanceDraft,avoidanceDraftName,error,busy,hasPendingRequest,network}}" />
 <import src="../home/room-card.wxml" />
 
-<template name="compactHistoryEntry">
-  <button hover-class="none" class="identity-history-entry compact-history-entry" bindtap="openIdentityHistory" aria-haspopup="dialog">身份历程 <text aria-hidden="true">›</text></button>
-</template>
 <template name="progressDetails">
   <view class="progress-players" role="list">
     <view wx:for="{{players}}" wx:key="seat" wx:if="{{item.required}}" class="progress-player {{item.completed?'completed':''}}" role="listitem" aria-label="{{item.seat+'号，'+item.name+'，'+(item.completed?'已完成':'待完成')}}">
@@ -183,11 +180,11 @@
       <view class="identity-history-timeline">
         <view wx:for="{{secret.identityHistory}}" wx:key="id" class="identity-history-event">
           <view class="identity-history-dot {{item.current?'is-current':''}}" aria-hidden="{{true}}" />
-          <view wx:if="{{item.current}}" class="identity-history-record-heading"><image wx:if="{{item.portrait}}" class="process-history-art" src="{{item.portrait}}" mode="aspectFit" aria-hidden="true" /><view class="identity-history-role-copy"><text class="identity-history-role faction-{{item.factionTone}}">{{item.role}}</text><view class="identity-history-meta small muted">{{item.sinceLabel}}</view></view><text class="identity-history-badge is-current">当前</text></view>
-          <button wx:else hover-class="none" class="disclosure-button identity-history-toggle" bindtap="toggleIdentityHistory" data-id="{{item.id}}" aria-expanded="{{identityHistoryExpandedId===item.id}}" aria-label="{{(identityHistoryExpandedId===item.id?'收起':'展开')+item.role+'历史身份'}}"><image wx:if="{{item.portrait}}" class="process-history-art" src="{{item.portrait}}" mode="aspectFit" aria-hidden="true" /><view class="identity-history-role-copy"><text class="identity-history-role faction-{{item.factionTone}}">{{item.role}}</text><view class="identity-history-meta small muted">{{item.sinceLabel}}</view></view><text class="identity-history-badge">{{item.initial?'初始':'曾用'}}</text><view class="identity-history-chevron {{identityHistoryExpandedId===item.id?'is-expanded':''}}" aria-hidden="{{true}}" /></button>
-          <view wx:if="{{item.current}}" class="identity-history-summary small muted">{{item.faction}}{{item.skillStatus?' · '+item.skillStatus.title:''}}</view>
-          <view wx:if="{{item.skillHistory.length}}" class="identity-skill-history"><view wx:for="{{item.skillHistory}}" wx:for-item="skill" wx:for-index="skillIndex" wx:key="id" class="identity-skill-record"><text class="identity-skill-label small muted">{{skillIndex===0?'技能记录':''}}</text><view class="identity-skill-value"><text class="identity-skill-round small muted">第{{skill.round}}轮</text><text class="identity-skill-separator muted" aria-hidden="true">·</text><text class="identity-skill-text">{{skill.text}}</text></view></view></view>
-          <view wx:if="{{!item.current && identityHistoryExpandedId===item.id}}" class="identity-history-detail"><view class="identity-history-faction small muted"><view class="identity-history-faction-dot faction-{{item.factionTone}}" aria-hidden="true" />{{item.faction}}</view><template wx:if="{{item.detailAvailable}}" is="identityInformation" data="{{info:item.info, fallback:item.information, compact:true}}" /><view wx:else class="identity-history-information">旧对局未记录当时视野，仅保留初始身份。</view><view class="identity-history-readonly small muted"><image src="/assets/process-eye.svg" aria-hidden="true" /><text>曾用身份 · 仅供回看</text></view></view>
+          <view wx:if="{{item.current}}" class="identity-history-record-heading"><image wx:if="{{item.portrait}}" class="process-history-art" src="{{item.portrait}}" mode="aspectFit" aria-hidden="true" /><view class="identity-history-role-copy"><text class="identity-history-role faction-{{item.factionTone}}">{{item.role}}</text><view class="identity-history-meta small muted">{{item.sinceLabel}} · {{item.faction}}</view></view><text class="identity-history-badge is-current">当前</text></view>
+          <button wx:else hover-class="none" class="disclosure-button identity-history-toggle" bindtap="toggleIdentityHistory" data-id="{{item.id}}" aria-expanded="{{identityHistoryExpandedId===item.id}}" aria-label="{{(identityHistoryExpandedId===item.id?'收起':'展开')+item.role+'历史身份'}}"><image wx:if="{{item.portrait}}" class="process-history-art" src="{{item.portrait}}" mode="aspectFit" aria-hidden="true" /><view class="identity-history-role-copy"><text class="identity-history-role faction-{{item.factionTone}}">{{item.role}}</text><view class="identity-history-meta small muted">{{item.sinceLabel}} · {{item.faction}}</view></view><text class="identity-history-badge">{{item.initial?'初始':'曾用'}}</text><view class="identity-history-chevron {{identityHistoryExpandedId===item.id?'is-expanded':''}}" aria-hidden="{{true}}" /></button>
+          <view wx:if="{{item.current && item.skillStatus}}" class="identity-history-summary small muted">{{item.skillStatus.title}}</view>
+          <view wx:if="{{item.skillHistory.length && (item.current || !item.info.review.mergedInspections)}}" class="identity-skill-history"><view wx:for="{{item.skillHistory}}" wx:for-item="skill" wx:for-index="skillIndex" wx:key="id" class="identity-skill-record"><text class="identity-skill-label small muted">{{skillIndex===0?'技能记录':''}}</text><view class="identity-skill-value"><text class="identity-skill-round small muted">第{{skill.round}}轮</text><text class="identity-skill-separator muted" aria-hidden="true">·</text><text class="identity-skill-text">{{skill.text}}</text></view></view></view>
+          <view wx:if="{{!item.current && identityHistoryExpandedId===item.id}}" class="identity-history-detail"><template wx:if="{{item.detailAvailable}}" is="identityInformation" data="{{info:item.info, fallback:item.information, compact:true, historical:true}}" /><view wx:else class="identity-history-information">旧对局未记录当时视野，仅保留初始身份。</view><view class="identity-history-readonly small muted"><image src="/assets/process-eye.svg" aria-hidden="true" /><text>曾用身份 · 仅供回看</text></view></view>
         </view>
       </view>
     </view></scroll-view>
@@ -616,7 +613,6 @@
       <button hover-class="none" wx:for="{{roomFilters}}" wx:key="id" class="room-filter {{roomListFilter===item.id?'active':''}}" bindtap="filterRooms" data-filter="{{item.id}}" aria-pressed="{{roomListFilter===item.id}}">{{item.label}}</button>
     </view>
     <block wx:for="{{visibleMemberRooms}}" wx:key="code">
-      <view wx:if="{{item.sectionLabel}}" class="room-subheading"><text>{{item.sectionLabel}}</text></view>
       <template is="personalRoomCard" data="{{item,busy,loading,roomsRefreshing,hasPendingRequest,roomSwipeCode,roomSwipeOffset,roomSwipeDragging,enteringCode,connectionUnavailable:!!(loading || reconnecting || !network || needsLogin)}}" />
     </block>
     <view wx:if="{{showHistorySection && historyRooms.length}}" class="room-archive-group">
@@ -718,7 +714,7 @@
       </view>
     </view>
     <block wx:if="{{room.phase!=='lobby' && room.me.seat!==null}}">
-      <view wx:if="{{revealed}}" class="identity open identity-compact">
+      <view wx:if="{{revealed}}" class="identity open identity-compact tone-{{secret.factionTone}}">
         <view class="compact-privacy-row"><view class="compact-privacy-note"><image src="/assets/table-lock.svg" aria-hidden="true" /><text>仅你可见</text></view><button hover-class="none" class="text-button compact-hide" bindtap="reveal"><view class="compact-hide-face"><image src="/assets/identity-hide-muted.svg" aria-hidden="true" /><text>隐藏身份</text></view></button></view>
         <view class="compact-role-heading">
           <image wx:if="{{secret.portrait}}" class="compact-role-art" src="{{secret.portrait}}" mode="aspectFit" aria-hidden="true" />
@@ -729,17 +725,13 @@
             </view>
             <view class="compact-faction faction-{{secret.factionTone}}">
               <view class="compact-faction-dot" aria-hidden="true" /><text>{{secret.faction}}</text>
-              <text wx:if="{{secret.info.review.skillByFaction}}" class="compact-faction-skill">{{secret.skillStatus.title}}</text>
-              <template wx:if="{{secret.info.review.skillByFaction && secret.identityHistory.length > 1}}" is="compactHistoryEntry" />
+              <text wx:if="{{secret.skillStatus.title}}" class="compact-faction-skill{{secret.skillStatus.title==='技能可用'?' is-ready':''}}">{{secret.skillStatus.title}}</text>
             </view>
           </view>
         </view>
-        <view wx:if="{{!secret.info.review.skillByFaction && ((secret.info.showVision && secret.info.vision.empty) || secret.skillStatus.title || secret.identityHistory.length > 1)}}" class="compact-review-row">
-          <view class="compact-review-values">
-            <text wx:if="{{secret.info.showVision && secret.info.vision.empty}}">{{secret.info.vision.text}}</text>
-            <text wx:if="{{secret.skillStatus.title}}" class="compact-review-skill {{secret.skillStatus.title==='技能可用'?'is-ready':''}}">{{secret.skillStatus.title}}</text>
-          </view>
-          <template wx:if="{{secret.identityHistory.length > 1}}" is="compactHistoryEntry" />
+        <view wx:if="{{secret.info.showVision && secret.info.vision.empty && !secret.info.review.skills.length}}" class="review-empty">{{secret.info.vision.text}}</view>
+        <view wx:if="{{secret.info.review.previousFaction}}" class="review-conversion">
+          <text>转换前后</text><text class="review-before">{{secret.info.review.previousFaction}}</text><text>→</text><text class="faction-{{secret.factionTone}}">{{secret.faction}}</text>
         </view>
         <view wx:if="{{secret.skillStatus.detail}}" class="identity-info-note compact-review-detail">{{secret.skillStatus.detail}}</view>
         <view wx:if="{{secret.queenSkill}}" class="queen-inspection">
@@ -747,7 +739,11 @@
           <view wx:if="{{secret.queenSkill.detail}}">{{secret.queenSkill.detail}}</view>
         </view>
         <template is="identityInformation" data="{{info:secret.info, fallback:secret.information, compact:true, review:true}}" />
-        <view wx:if="{{secret.skillHistory.length}}" class="private-info identity-skill-history"><view class="label">技能记录</view><view wx:for="{{secret.skillHistory}}" wx:key="id" class="identity-skill-record"><text class="identity-skill-round small muted">{{item.roundLabel || ('第'+item.round+'轮')}}</text><text class="identity-skill-text">{{item.text}}</text></view></view>
+        <template wx:if="{{secret.skillHistory.length && !secret.info.review.mergedInspections}}" is="identityReviewLog" data="{{title:secret.info.review.skillHeading || '技能记录', meta:secret.info.vision.empty?secret.info.vision.text:'', rows:secret.info.review.skills || secret.skillHistory}}" />
+        <button wx:if="{{secret.identityHistory.length > 1}}" hover-class="none" class="identity-history-entry compact-history-entry" bindtap="openIdentityHistory" aria-haspopup="dialog">
+          <view class="identity-history-icon" aria-hidden="true" /><text>身份历程</text>
+          <text class="review-since">{{secret.identityHistory[0].sinceLabel}}</text><text aria-hidden="true">›</text>
+        </button>
       </view>
     </block>
     <block wx:if="{{room.flexible && room.phase==='quest' && !room.result && (room.canUseTools || playerActionCard)}}">
@@ -805,31 +801,42 @@
         bindtap="seat"
         disabled="{{hasPendingRequest || busy || !network || (room.phase!=='lobby' && !item.occupied)}}"
       >
+        <view wx:if="{{room.phase!=='lobby' && item.occupied && (room.fairyHolder===item.seat || fairyTransfer.from===item.seat)}}" class="seat-water {{fairyTransfer.from===item.seat?'is-leaving':fairyTransfer.to===item.seat?'is-arriving':''}}" aria-hidden="true">
+          <image class="seat-water-edge" src="/assets/seat-water.svg" mode="scaleToFill" />
+        </view>
         <view class="seat-head">
-          <text class="seat-number">{{item.seat}}号</text>
-          <view class="seat-head-tags"><text wx:if="{{item.host}}" class="seat-flag">房主</text><text wx:if="{{item.mine && room.phase==='lobby'}}" class="seat-self">你</text></view>
+          <text class="seat-number">{{item.seat}}</text>
+          <image wx:if="{{item.host}}" class="seat-crown" src="/assets/monthly-crown.svg" mode="aspectFit" aria-hidden="true" />
         </view>
         <view wx:if="{{item.occupied}}" class="seat-player">
           <view class="seat-avatar-wrap" aria-hidden="{{true}}">
+            <view wx:if="{{fairyTransfer.to===item.seat && room.fairyHolder===item.seat}}" class="seat-ripple">
+              <view class="seat-ripple-ring" /><view class="seat-ripple-ring" /><view class="seat-ripple-ring" />
+            </view>
             <view class="seat-avatar">
               <text class="seat-avatar-fallback">{{item.avatarInitial}}</text>
               <image wx:if="{{item.avatarUrl && !item.avatarFailed}}" class="seat-avatar-image" src="{{item.avatarUrl}}" mode="aspectFill" data-seat="{{item.seat}}" data-url="{{item.avatarUrl}}" binderror="seatAvatarError" aria-hidden="{{true}}" />
             </view>
-            <text wx:if="{{item.mine && room.phase!=='lobby'}}" class="seat-self">你</text>
+            <view wx:if="{{room.phase!=='lobby' && (item.selected || item.alive===false)}}" class="seat-meta">
+              <text wx:if="{{item.selected}}" class="seat-status">已选入队</text>
+              <view wx:if="{{item.alive===false}}" class="seat-tags"><text class="seat-out">已出局</text></view>
+            </view>
+            <block wx:if="{{room.phase==='lobby'}}">
+              <image wx:if="{{item.ready}}" class="seat-ready-badge" src="/assets/seat-ready.svg" mode="aspectFit" />
+              <image wx:else class="seat-waiting-clock" src="/assets/home-clock.svg" mode="aspectFit" />
+            </block>
+            <view wx:elif="{{room.fairyHolder===item.seat}}" class="seat-fairy">
+              <image class="seat-fairy-icon" src="/assets/lake-fairy.svg" mode="aspectFit" />
+            </view>
           </view>
-          <view class="seat-name">{{item.name}}</view>
+          <view class="seat-caption">
+            <view class="seat-name">{{item.name}}</view>
+            <text wx:if="{{item.mine}}" class="seat-self">你</text>
+          </view>
         </view>
         <view wx:else class="seat-empty-body">
           <text class="seat-empty-mark" aria-hidden="{{true}}">+</text>
           <text class="seat-empty-label">{{room.phase==='lobby'?'入座':'空位'}}</text>
-        </view>
-        <view wx:if="{{room.phase==='lobby' && item.occupied && item.ready}}" class="seat-ready-badge" aria-hidden="{{true}}"><view class="seat-ready-check" /></view>
-        <view wx:if="{{room.phase!=='lobby' && item.occupied && room.fairyHolder===item.seat}}" class="seat-fairy" aria-hidden="{{true}}"><image class="seat-fairy-icon" src="/assets/lake-fairy.svg" mode="aspectFit" aria-hidden="{{true}}" /></view>
-        <view wx:if="{{item.occupied && room.phase!=='lobby' && (item.selected || item.alive===false)}}" class="seat-meta">
-          <text wx:if="{{item.selected}}" class="seat-status">已选入队</text>
-          <view wx:if="{{item.alive===false}}" class="seat-tags">
-            <text wx:if="{{item.alive===false}}" class="seat-out">已出局</text>
-          </view>
         </view>
       </button></view
     >
