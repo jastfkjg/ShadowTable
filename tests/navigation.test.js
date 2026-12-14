@@ -170,7 +170,7 @@ test('小程序房间到期410清除当前牌桌，刷新列表并明确提示�
   assert.equal(p.data.memberRooms.length,0);assert.doesNotMatch(p.data.notice,/请清理/);p.onUnload();
 });
 test('小程序自动隐藏失效记录，保留有效历史的展开和状态筛选', async () => {
-  const now=Date.parse('2026-12-13T16:00:00+08:00'), rooms=[{code:'111111',status:'playing',available:true,lastActivityAt:1},
+  const now=Date.parse('2026-12-13T16:00:00+08:00'), rooms=[{code:'111111',status:'playing',available:true,lastGameActivityAt:now-1},
     ...Array.from({length:5},(_,i)=>({code:String(222220+i),status:'ended',available:true,lastActivityAt:now-i*1000})),
     {code:'333333',status:'ended',available:true,lastActivityAt:now-3*86400000},
     {code:'444444',status:'unavailable',available:false,lastActivityAt:now}];

@@ -720,7 +720,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       const synced = new Date(this.roomsServerTime);
       const roomsSyncLabel = `${String(synced.getHours()).padStart(2, "0")}:${String(synced.getMinutes()).padStart(2, "0")}`;
       this.dismissRoomSwipe();
-      this.updateChangedData({ memberRooms: items, roomsSyncLabel, activeRooms: items.filter(r => r.status === "playing" && r.available !== false),
+      this.updateChangedData({ memberRooms: items, roomsSyncLabel, activeRooms: items.filter(r => r.status === "playing" && roomList.isCurrent(r, this.roomsServerTime)),
         ...roomList.present(items, this.data.roomListFilter, this.roomsServerTime), serverConnected: true, network: true });
       this.syncConnectionFeedback();
     }

@@ -4,6 +4,7 @@ const { randomUUID, createHash } = require("node:crypto");
 const { createApp } = require("../server/app");
 const { newRoom, enter } = require("../server/engine");
 const { DAY, cleanup } = require("../server/retention");
+const { present } = require("../miniprogram/room-list");
 const { completed } = require("./helpers/replay-fixtures");
 
 async function launch(options = {}) {
@@ -26,6 +27,94 @@ async function user(app) {
   return { token, uid: app.store.get(code).host };
 }
 function candidate(room) { return { code: room.code, createdAt: room.createdAt }; }
+
+test("首次加入和重复加入不续期，实际换座、准备会续期，重复提交相同状态不续期", async () => {
+  let now = Date.now();
+  const app = await launch({ clock: () => now });
+  try {
+    const host = await user(app), guest = await user(app);
+    const room = newRoom("111111", host.uid, "房主"); app.store.save(room);
+    const last = () => app.store.personalRooms(host.uid).find(r => r.code === room.code).lastActivityAt;
+    const act = async body => {
+      const response = await app.request("/api/rooms/111111/commands", guest.token, { stage: room.stage, ...body });
+      assert.equal(response.status, 200, response.data.error);
+    };
+    const created = now;
+    now += 6 * DAY;
+    for (let i = 0; i < 2; i++)
+      assert.equal((await app.request("/api/rooms/111111/join", guest.token, { name: "同桌" })).status, 200);
+    assert.equal(last(), created);
+    await act({ type: "seat", seat: 3 });
+    assert.equal(last(), now);
+    now += 6 * DAY;
+    await act({ type: "ready", ready: true });
+    const prepared = now;
+    assert.equal(last(), prepared);
+    now += 6 * DAY;
+    await act({ type: "ready", ready: true });
+    await act({ type: "seat", seat: 3 });
+    assert.equal(app.store.get(room.code).players[1].ready, true);
+    assert.equal(last(), prepared);
+    now += DAY - 1;
+    assert.equal((await app.request("/api/me/rooms/111111", guest.token, { action: "visit" })).status, 200);
+    now++;
+    assert.equal((await app.request("/api/rooms/111111", guest.token)).status, 410);
+  } finally { await app.close(); }
+});
+
+test("开局后闲置12小时收进历史，旁观和重进不唤醒，其他玩家投票恢复全桌并续期", async () => {
+  let now = Date.now();
+  const app = await launch({ clock: () => now });
+  try {
+    const host = await user(app), guest = await user(app), spectator = await user(app);
+    const room = newRoom("111111", host.uid, "房主");
+    enter(room, guest.uid, "同桌");
+    for (let i = 3; i <= 6; i++) enter(room, "wx:p" + i, "玩家" + i);
+    room.players.forEach(p => p.ready = true);
+    app.store.save(room);
+    const act = async (actor, body) => {
+      const stage = app.store.get(room.code).stage;
+      const response = await app.request("/api/rooms/111111/commands", actor.token, { stage, ...body });
+      assert.equal(response.status, 200, response.data.error);
+    };
+    const list = async actor => {
+      const { rooms, serverTime } = (await app.request("/api/me/rooms", actor.token)).data;
+      return present(rooms.filter(r => r.code === room.code), "all", serverTime);
+    };
+    now += DAY;
+    await act(host, { type: "start", flexible: true });
+    assert.equal((await list(host)).visibleMemberRooms[0].lastGameActivityAt, now);
+    now += DAY / 4;
+    await act(host, { type: "beginActivity", kind: "vote", team: [1, 2] });
+    const started = now, match = app.store.get(room.code);
+    now += DAY / 2 - 1;
+    assert.equal((await list(guest)).currentRoomCount, 1);
+    now++;
+    assert.equal((await app.request("/api/me/rooms/111111", host.token, { action: "visit" })).status, 200);
+    assert.equal((await app.request("/api/rooms/111111/join", spectator.token, { name: "旁观" })).status, 200);
+    for (const actor of [host, guest, spectator]) {
+      const [row] = (await list(actor)).historyRooms;
+      assert.equal(row.status, "playing");
+      assert.equal(row.lastActivityAt, started);
+      assert.equal(row.lastGameActivityAt, started);
+    }
+    const personal = (await list(host)).historyRooms[0].lastPlayedAt;
+    await act(host, { type: "transfer", seat: 2 });
+    const [managed] = (await list(host)).historyRooms;
+    assert.equal(managed.lastActivityAt, now);
+    assert.equal(managed.lastGameActivityAt, started);
+    now++;
+    await act(guest, { type: "submit", value: "approve" });
+    const [resumed] = (await list(host)).visibleMemberRooms;
+    assert.equal(resumed.lastPlayedAt, personal);
+    assert.equal(resumed.lastGameActivityAt, now);
+    assert.equal(resumed.lastActivityAt, now);
+    assert.equal(app.store.get(room.code).matchId, match.matchId);
+    assert.equal((await list(spectator)).visibleMemberRooms[0].isPreferred, false);
+    now += 7 * DAY;
+    assert.equal((await app.request("/api/rooms/111111", host.token)).status, 410);
+  } finally { await app.close(); }
+});
 
 test("已结束房间满7天自动从列表隐藏，旧入口不能续期，战绩复盘与个人条目保留", async () => {
   let now = Date.now(); const app = await launch({ clock: () => now });
@@ -103,7 +192,7 @@ test("批量清理鉴权、校验输入且与回执原子提交，失败后可�
     assert.equal((await app.request("/api/me/rooms/cleanup", a.token, body, id)).data.removed, 2);
   } finally { await app.close(); }
 });
-test("列表活动时间来自全房主动访问，详情轮询不续期，终止房间归入已结束", async () => {
+test("进入和详情轮询都不续期，终止房间归入已结束", async () => {
   let now = Date.now();
   const app = await launch({ clock: () => now });
   try {
@@ -122,7 +211,8 @@ test("列表活动时间来自全房主动访问，详情轮询不续期，终�
     assert.equal(list.rooms.find(r => r.code === room.code).status, "ended");
     assert.equal((await app.request("/api/me/rooms/" + room.code, b.token, { action: "visit" })).status, 200);
     list = (await app.request("/api/me/rooms", a.token)).data;
-    assert.equal(list.rooms.find(r => r.code === room.code).lastActivityAt, now);
+    assert.equal(list.rooms.find(r => r.code === room.code).lastActivityAt, savedAt);
+    assert.equal(store.entry(b.uid, room.code).entered, now);
     assert.equal(store.get(room.code).updatedAt, savedAt);
   } finally { await app.close(); }
 });

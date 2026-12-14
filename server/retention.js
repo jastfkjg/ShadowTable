@@ -20,13 +20,10 @@ function initialize(store) {
     const migrated = db.prepare("SELECT 1 FROM maintenance_meta WHERE name='room-entries-v1'").get();
     for (const row of db.prepare("SELECT state FROM rooms").all()) {
       const room = JSON.parse(row.state);
-      const lastEntered = db.prepare("SELECT max(entered) AS at FROM room_entries WHERE code=?").get(room.code).at;
-      const recorded = Math.max(room.updatedAt || room.createdAt || 0, lastEntered || 0);
-      // Only give an undated legacy room a starting time on its first migration.
-      const activity = recorded || (db.prepare("SELECT activity FROM room_lifecycle WHERE code=?").get(room.code)?.activity ?? store.clock());
+      // Preserve previously granted lifetimes. Never replay visits on restart.
+      const activity = room.updatedAt || room.createdAt || store.clock();
       db.prepare(`INSERT INTO room_lifecycle(code,phase,activity) VALUES(?,?,?)
-        ON CONFLICT(code) DO UPDATE SET phase=excluded.phase,activity=max(activity,excluded.activity),
-        pending_since=CASE WHEN excluded.activity>activity THEN 0 ELSE pending_since END`).run(room.code, room.phase, activity);
+        ON CONFLICT(code) DO UPDATE SET phase=excluded.phase`).run(room.code, room.phase, activity);
       if (!migrated || store.rebuildRoomEntries) for (const uid of new Set([room.host, ...room.players.map(p => p.uid), ...(room.spectators || []).map(p => p.uid)])) store.trackRoom(room, uid);
     }
     db.prepare("INSERT OR IGNORE INTO maintenance_meta VALUES('room-entries-v1',?)").run(String(store.clock()));

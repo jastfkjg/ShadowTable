@@ -6,7 +6,12 @@
 })(typeof window === "undefined" ? this : window, function () {
   // A gathering day begins at 06:00 in Shanghai (22:00 UTC).
   const partyDay = time => Math.floor((time + 2 * 3600000) / 86400000);
+  const playingIdleMs = 12 * 3600000;
+  function gameTime(room) {
+    return room.lastGameActivityAt ?? (room.updatedAt || room.lastPlayedAt || room.lastActivityAt || room.tableActivityAt || room.createdAt);
+  }
   function activity(room) {
+    if (room.status === "playing") return gameTime(room) ?? 0;
     return room.lastActivityAt || room.updatedAt || room.createdAt || 0;
   }
   function tableTime(room) {
@@ -24,15 +29,20 @@
   function availableRooms(rooms) {
     return rooms.filter(r => r.available !== false && r.status !== "unavailable");
   }
+  function isCurrent(room, now) {
+    if (room.status === "playing") {
+      const last = gameTime(room);
+      return last == null || now - last < playingIdleMs;
+    }
+    const time = tableTime(room);
+    return (!time && room.status !== "ended") || partyDay(time) >= partyDay(now);
+  }
   function present(rooms, filter = "all", now = Date.now()) {
     const available = availableRooms(rooms);
     const current = [], historyRooms = [];
-    const today = partyDay(now);
     let preferred = null;
     for (const room of available) {
-      const time = tableTime(room);
-      const playing = room.status === "playing" && room.seat !== null;
-      if (playing || (!time && room.status !== "ended") || partyDay(time) >= today) {
+      if (isCurrent(room, now)) {
         current.push(room);
         // Pick one table before filtering. Visits must not break ties either.
         const played = playedAt(room);
@@ -64,8 +74,9 @@
   function cleanupNotice(removed) {
     return removed ? "已移除 " + removed + " 个失效房间" : "牌桌状态已更新，暂无需要清理的失效房间";
   }
-  function currentRoom(rooms) {
-    const active = rooms.filter(row => /^\d{6}$/.test(row.code || "") && row.available !== false && row.isMember !== false && ["playing", "lobby"].includes(row.status));
+  function currentRoom(rooms, now = Date.now()) {
+    const active = rooms.filter(row => /^\d{6}$/.test(row.code || "") && row.available !== false && row.isMember !== false &&
+      ["playing", "lobby"].includes(row.status) && isCurrent(row, now));
     active.sort((a, b) => Number(b.status === "playing") - Number(a.status === "playing") ||
       Number(b.seat != null) - Number(a.seat != null) || playedAt(b) - playedAt(a) || byTableTime(a, b));
     const room = active[0];
@@ -73,5 +84,5 @@
       boardLabel: (room.boardName || "阿瓦隆").replace(/^阿瓦隆\s*·\s*/, "").replace(/（\d+人）$/, ""),
       relationLabel: room.seat != null ? "我在 " + room.seat + " 号" : room.isHost ? "我是房主" : "旁观中" } : null;
   }
-  return { activity, availableRooms, present, cleanupNotice, currentRoom };
+  return { activity, availableRooms, isCurrent, present, cleanupNotice, currentRoom };
 });

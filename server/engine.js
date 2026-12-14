@@ -1,5 +1,6 @@
 "use strict";
 const { randomInt, randomUUID, createHash } = require("node:crypto");
+const { isDeepStrictEqual } = require("node:util");
 const { factionNames, factionLabels } = require("../miniprogram/role-portraits");
 const variants = require("./variants");
 const knights = require("./knights");
@@ -480,6 +481,7 @@ function clearGame(room) {
     "toolSequence",
     "matchId",
     "startedAt",
+    "lastGameActivityAt",
     "matchRecord",
     "recordManagement",
     "scorePolicy",
@@ -1574,15 +1576,43 @@ function publicView(room, uid) {
 }
 const playActions = new Set([
   "submit", "propose", "confirmQueenNight", "advance", "beginActivity",
-  "settleTool", "closeWaiting", "cancelActivity", "offline",
+  "settleTool", "closeWaiting", "cancelActivity", "offline", "closeOffline",
 ]);
+function isGameAction(type, room, previousTeam) {
+  return playActions.has(type) && (type !== "propose" || !isDeepStrictEqual(previousTeam, room.team));
+}
+// Joining (even with an automatically assigned seat), passive receipts and
+// maintenance writes do not count as a player's decision to use the table.
+function roomActivity(before, room, action) {
+  if (!before) return "room";
+  if (["join", "ackIdentity", "ackFairyResult"].includes(action)) return null;
+  if (room.matchId && room.matchId !== before.matchId) return "game";
+  if (isGameAction(action, room, before.proposalSubmitted && before.team)) return "game";
+  if (before.phase !== room.phase && ["lobby", "ended", "terminated"].includes(room.phase)) return "room";
+  if (["honorStart", "honorVote", "honorClose"].includes(action)) return "room";
+  if (before.host !== room.host || before.players.length > room.players.length) return "room";
+  for (const player of room.players) {
+    const old = before.players.find(p => p.uid === player.uid);
+    if (!old) {
+      if (before.spectators?.some(p => p.uid === player.uid)) return "room";
+      continue;
+    }
+    if (player.lastPlayedAt !== old.lastPlayedAt) return "game";
+    if (player.seat !== old.seat || player.ready !== old.ready) return "room";
+  }
+  if (["board", "capacity", "fairyEnabled", "scoreEnabled", "badgeEnabled", "showSkillDetails", "recordPurpose"]
+    .some(key => before[key] !== room[key])) return "room";
+  if (!isDeepStrictEqual(before.avoidanceChoices || {}, room.avoidanceChoices || {})) return "room";
+  return null;
+}
 function command(room, uid, input) {
   const replayBefore = replay.capture(room, ROLES);
   const previousPhase = room.phase;
+  const proposed = room.proposalSubmitted && room.team;
   const previous = new Set(room.history);
   const startedAt = room.activity?.startedAt || Date.now();
   applyCommand(room, uid, input);
-  if (playActions.has(input.type)) {
+  if (isGameAction(input.type, room, proposed)) {
     const actor = room.players.find(player => player.uid === uid);
     if (actor) actor.lastPlayedAt = Date.now();
   }
@@ -1912,6 +1942,7 @@ function applyCommand(room, uid, input) {
       "座位已被占用",
       409,
     );
+    if (p.seat === input.seat) return;
     if (p.seat === null) {
       room.spectators = room.spectators.filter((player) => player.uid !== uid);
       room.players.push(p);
@@ -1950,6 +1981,7 @@ function applyCommand(room, uid, input) {
     requireRule(p.seat !== null, "请先入座再准备");
     requireRule(room.phase === "lobby", "当前不能准备");
     requireRule(typeof input.ready === "boolean", "准备状态无效");
+    if (p.ready === input.ready) return;
     p.ready = input.ready;
     p.tableActivityAt = Date.now();
     return;
@@ -2234,6 +2266,7 @@ module.exports = {
   publicView,
   invitationView,
   roomSummary,
+  roomActivity,
   setLobbyScoring,
   setLobbyBadges,
   privateView,

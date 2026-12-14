@@ -921,7 +921,7 @@
     </div>`;
     if (state.statsError) html += '<div class="inline-error" role="alert">' + esc(state.statsError) + btn('text-button','loadStats','重试') + '</div>';
 
-    const current = roomList.currentRoom(state.memberRooms);
+    const current = roomList.currentRoom(state.memberRooms, state.roomsServerTime || Date.now());
     if (current) {
       html += `<button type="button" class="me-current-room" data-action="openRoom" data-code="${esc(current.code)}" aria-label="${esc('返回牌桌，房间' + current.code + '，' + current.statusLabel + '，' + current.relationLabel)}"${state.busy || pending ? ' disabled' : ''}><span class="me-room-icon" aria-hidden="true"></span><span class="me-room-copy"><span class="me-room-title">当前牌桌<span class="me-room-state ${esc(current.status)}">${esc(current.statusLabel)}</span></span><span class="me-room-caption">${esc(current.boardLabel + ' · ' + current.capacity + '人 · ' + current.relationLabel)}</span></span><span class="me-room-return">返回${chevron}</span></button>`;
     }
