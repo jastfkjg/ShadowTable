@@ -18,7 +18,7 @@ const { present: presentDialog } = require("../miniprogram/dialog");
 const roomConfirmation = require("../miniprogram/room-confirmation");
 const { tabBarVisibility } = require("../miniprogram/tab-navigation");
 const { BOARDS, newRoom, enter, publicView } = require("../server/engine");
-const { shortBoardName, presentRoleGroups, fitBody, presentPrivateIdentity, presentFairyResult, presentVision, presentIdentityInformation, phaseIcon, playerActionCard } = require("../miniprogram/room-sheet-presentation");
+const { shortBoardName, presentRoleGroups, fitBody, presentPrivateIdentity, presentFairyResult, presentVision, presentIdentityInformation, presentIdentityReview, phaseIcon, playerActionCard } = require("../miniprogram/room-sheet-presentation");
 const { portrait } = require("../miniprogram/role-portraits");
 const tableFixtures = require("../tests/helpers/replay-fixtures");
 const { privateView } = require("../server/engine");
@@ -84,9 +84,10 @@ function write(name, file, data, styles, extra = "") {
   if (previewConnection) owner.connectionVisible = true;
   for (const key of ['secret', 'dealtIdentitySecret', 'actionSecret']) {
     if (!data[key]) continue;
-    data[key] = { ...data[key], info: presentIdentityInformation(data[key], data.seats) };
+    const present = key === "secret" ? presentIdentityReview : presentIdentityInformation;
+    data[key] = { ...data[key], info: present(data[key], data.seats) };
     if (data[key].identityHistory) data[key].identityHistory = data[key].identityHistory.map(record => ({ ...record,
-      info: record.detailAvailable ? presentIdentityInformation(record) : null }));
+      info: record.detailAvailable ? present(record) : null }));
   }
   const rendered = html(factory(file)(data));
   const dialog = data.appDialog || data.lobby?.appDialog;

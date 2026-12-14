@@ -67,3 +67,41 @@ test('红兰斯在首尾座位仍可按正确方向点选邻座，提交保留�
     assert.deepEqual(panel.voteSkills.map(o => o.value), ['', 'flip:' + left, 'flip:' + right]);
   }
 });
+
+test('对局查验仅合并完整匹配的技能序列，重复目标和旧记录不会错配轮次', () => {
+  const { presentIdentityReview } = require('../miniprogram/room-sheet-presentation');
+  const secret = {
+    role: '石像鬼',
+    information: '没有视野。\n\n查验记录\n第1次查验（抽牌随机）：7号拥有主动击杀能力。\n第2次查验：7号拥有主动击杀能力。\n第3次查验：7号没有主动击杀能力。',
+    skillHistory: [{ id: 0, round: 2, text: '查验7号' }, { id: 1, round: 5, text: '查验7号' }],
+  };
+  const original = structuredClone(secret);
+  const { review } = presentIdentityReview(secret);
+  assert.deepEqual(review.inspections.map(row => [row.label, row.text, row.result]), [
+    ['第 5 轮', '7 号', '无主动击杀能力'], ['第 2 轮', '7 号', '有主动击杀能力'], ['抽牌随机', '7 号', '有主动击杀能力'],
+  ]);
+  assert.deepEqual(review.skills, []);
+  assert.deepEqual(secret, original);
+  for (const skills of [[secret.skillHistory[1]], [secret.skillHistory[0], { round: 3, text: '查验6号' }]]) {
+    const partial = presentIdentityReview({ ...secret, skillHistory: skills }).review;
+    assert.equal(partial.skills.length, skills.length);
+    assert.equal(partial.inspections[0].label, '第3次查验');
+  }
+  const legacy = presentIdentityReview({ information: '没有视野。\n\n查验记录\n历史查验（旧版仅保留最近一次）：8号没有主动击杀能力。' });
+  assert.match(legacy.review.inspections[0].label, /旧版仅保留最近一次/);
+});
+
+test('阵营转换只显示相邻的上一次阵营，守护和投票保留各自记录', () => {
+  const { presentIdentityReview } = require('../miniprogram/room-sheet-presentation');
+  const current = { faction: '好人阵营', reason: 'conversion' };
+  const old = { faction: '坏人阵营' };
+  const secret = { ...current, identityHistory: [current, old] };
+  assert.equal(presentIdentityReview(secret).review.previousFaction, old.faction);
+  current.reason = 'redraw';
+  assert.equal(presentIdentityReview(secret).review.previousFaction, undefined);
+  const guard = presentIdentityReview({ skillHistory: [{ round: 5, text: '守护11号 · 已触发，技能已消耗' }] });
+  assert.equal(guard.review.skillHeading, '守护记录');
+  assert.equal(guard.review.skills[0].result, '已触发 · 已消耗');
+  const vote = presentIdentityReview({ skillHistory: [{ roundLabel: '第 2 次投票', text: '变更情况' }] });
+  assert.equal(vote.review.skills[0].label, '第 2 次投票');
+});

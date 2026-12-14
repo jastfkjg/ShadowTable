@@ -2890,7 +2890,7 @@ test('网页角色说明从身份名旁打开独立弹层，支持 A 牌并在�
   const c=client();c.state.room=dealtWebRoom();c.state.revealed=true;c.state.secret=secret;
   const before=JSON.stringify(secret);
   assert.match(c.viewRoom(),/compact-role-title[^>]*>石像鬼<\/div><button [^>]*data-action="openIdentityRoleHelp"[^>]*aria-label="角色说明"/);
-  assert.match(c.viewRoom(),/compact-review-values"><span>无角色视野<\/span><span class="compact-review-skill is-ready">技能可用<\/span>/);
+  assert.match(c.viewRoom(),/compact-faction faction-evil.*compact-faction-skill is-ready">技能可用<\/span>.*review-empty">无角色视野/);
   assert.doesNotMatch(c.viewRoom(),/之后每轮/);
   assert.match(c.viewRoom(),/仙女查验/);
   c.ACTIONS.openIdentityRoleHelp();
@@ -3069,4 +3069,24 @@ test("网页投票可保留技能或随选票确认用技，关闭后清空草�
     assert.equal(writes[0].voteSkill, "flip:10");
     assert.equal(writes[0].value, "reject");
   } finally { c.stop(); }
+});
+
+test('网页对局中按私密视野显示同伴、被动座位和合并查验，旧身份不读取当前资料', () => {
+  const c = client();
+  Object.assign(c.state, { room: dealtWebRoom(), revealed: true, seats: [{seat:9,name:'小<橘>',role:'刺客'}] });
+  c.state.secret = {role:'梅林',information:'你看见的举手座位：9号'};
+  assert.doesNotMatch(c.viewRoom(), /assassin.png|review-ally/);
+  c.state.secret = {role:'刺客',information:'初始见面匪：9号（莫甘娜）。'};
+  assert.match(c.viewRoom(), /小&lt;橘&gt;.*review-ally.*morgana.png.*莫甘娜/);
+  c.state.secret = {role:'月下先知',information:'第3轮B牌坏人：2、10号'};
+  assert.match(c.viewRoom(), /存活 B 牌坏人.*第 3 轮.*review-seats.*>2<span.*>10<span/);
+  const old = { id:0, role:'石像鬼', detailAvailable:true, information:'没有视野。\n\n查验记录\n第1次查验：9号拥有主动击杀能力。',
+    skillHistory:[{id:0,round:2,text:'查验9号'}] };
+  c.state.secret = old;
+  assert.match(c.viewRoom(), /查验记录.*第 2 轮.*9 号.*有主动击杀能力/);
+  assert.doesNotMatch(c.viewRoom(), /查验9号|openIdentityHistory/);
+  c.state.secret = { role:'蓝守卫', identityHistory:[{id:1,current:true,role:'蓝守卫',sinceLabel:'第3轮 · 换牌'},old] };
+  c.ACTIONS.openIdentityHistory();
+  assert.match(c.viewIdentityHistory(), /gargoyle.png.*查验记录.*第 2 轮.*9 号.*有主动击杀能力/);
+  assert.doesNotMatch(c.viewIdentityHistory(), /小&lt;橘&gt;|查验9号/);
 });

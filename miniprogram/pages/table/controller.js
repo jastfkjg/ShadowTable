@@ -1053,7 +1053,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
           info: roomSheet.presentIdentityInformation(this.data.dealtIdentitySecret, seats) };
     }
     if (!privacyChanged && this.data.secret) {
-      const info = roomSheet.presentIdentityInformation(this.data.secret, seats);
+      const info = roomSheet.presentIdentityReview(this.data.secret, seats);
       if (JSON.stringify(info) !== JSON.stringify(this.data.secret.info))
         identityProfileUpdate.secret = { ...this.data.secret, info };
     }
@@ -2770,10 +2770,10 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
         secret.factionTone = factionTone(secret.faction);
         secret.avoidance = avoidancePresentation.result(secret.factionCard || secret.avoidance);
         secret.portrait = portrait(secret.role, secret.factionTone).portrait;
-        secret.info = roomSheet.presentIdentityInformation(secret, this.data.seats);
+        secret.info = roomSheet.presentIdentityReview(secret, this.data.seats);
         secret.identityHistory = (secret.identityHistory || []).map(record => ({
           ...record, factionTone: factionTone(record.faction), portrait: portrait(record.role, factionTone(record.faction)).portrait,
-          info: record.detailAvailable ? roomSheet.presentIdentityInformation(record) : null,
+          info: record.detailAvailable ? roomSheet.presentIdentityReview(record) : null,
         }));
         this.rememberDealtIdentity();
         this.setData({

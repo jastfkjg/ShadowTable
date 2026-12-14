@@ -4167,6 +4167,14 @@ function roomListItems(rooms) {
         btn("primary", "revealDealtIdentity", state.busy ? "正在读取…" : "查看身份", null, state.busy || !state.network) +
         btn("text-button", "closeDealtIdentity", "稍后查看")) + '</div></div></div>';
   }
+  function viewReviewLog(title, rows, meta) {
+    return '<div class="identity-info-section"><div class="identity-info-heading"><span>' + esc(title) + '</span>' +
+      (meta ? '<span class="identity-info-meta">' + esc(meta) + '</span>' : '') + '</div><div class="review-log">' +
+      rows.map(row => '<div class="review-record"><span class="review-when">' + esc(row.label) +
+        '</span><span class="review-target">' + esc(row.text) + '</span>' +
+        (row.result ? '<span class="review-result' + (row.result === '有主动击杀能力' ? ' has-ability' : '') + '">' + esc(row.result) + '</span>' : '') +
+        '</div>').join('') + '</div></div>';
+  }
   function viewIdentityInformation(secret, profiles = state.seats, showAvatars = false, compact = false, surface = '', info = identityVision.presentIdentity(secret, profiles)) {
     const vision = info.vision, review = surface === 'review';
     const revealSurface = surface && !review;
@@ -4180,18 +4188,23 @@ function roomListItems(rooms) {
       var initialSummary = compact && vision.label === '初始见面匪';
       var visionMeta = info.passive?.round ? '第 ' + info.passive.round + ' 轮' : initialSummary ? vision.label + (vision.players.length ? ' · ' + vision.players.length + '人' : '') : vision.label === '初始见面匪' ? '初始视野' : '';
       html += '<div class="identity-info-section' + (vision.empty ? ' identity-info-inline' : '') + '">' + (review ? heading(info.review.visionHeading, info.review.visionMeta) : heading('角色视野', visionMeta, initialSummary));
-      if (info.passive) html += '<div class="identity-info-result">' + (review ? '' : '<span>存活 B 牌坏人</span>') + '<span class="identity-info-value">' + esc(info.passive.result) + '</span></div>' + note(info.passive.note);
+      if (review && info.review.seats) html += '<div class="review-seats">' + info.review.seats.map(seat).join('') + '</div>' + note(info.passive.note);
+      else if (info.passive) html += '<div class="identity-info-result">' + (review ? '' : '<span>存活 B 牌坏人</span>') + '<span class="identity-info-value">' + esc(info.passive.result) + '</span></div>' + note(info.passive.note);
       else {
         if (!review && vision.label && !initialSummary) html += '<div class="identity-info-caption">' + esc(vision.label) + '</div>';
-        html += vision.players.length ? '<div class="identity-info-players' + (vision.wide ? ' is-wide' : '') + '">' + vision.players.map(player => '<div class="identity-info-player">' +
+        html += vision.players.length ? '<div class="identity-info-players' + (vision.wide || (review && info.review.fullRows) ? ' is-wide' : '') + '">' +
+          vision.players.map(player => '<div class="identity-info-player' + (review && player.role ? ' named-ally' : '') + '">' +
           (showAvatars ? '<div class="vision-player-avatar" aria-hidden="true"><span>' + esc(player.avatarInitial) + '</span>' +
             (player.avatarUrl && !player.avatarFailed ? '<img src="' + esc(player.avatarUrl) + '" alt="" data-seat="' + player.seat + '" data-seat-avatar-url="' + esc(player.avatarUrl) + '" />' : '') + '</div>' : '') + seat(player.seat) +
-          ((player.name || player.role) ? '<div class="identity-info-player-copy">' + (player.name ? '<span class="identity-info-name">' + esc(player.name) + '</span>' : '') + (player.role ? '<span class="identity-info-role">' + esc(player.role) + '</span>' : '') + '</div>' : '') + '</div>').join('') + '</div>' : '<div class="identity-info-text">' + esc(revealSurface ? info.summaryVision : vision.text) + '</div>';
+          ((player.name || player.role) ? '<div class="identity-info-player-copy">' + (player.name ? '<span class="identity-info-name">' + esc(player.name) + '</span>' : '') + (player.role && !review ? '<span class="identity-info-role">' + esc(player.role) + '</span>' : '') + '</div>' : '') +
+          (review && player.role ? '<div class="review-ally"><img src="' + esc(player.roleArt) + '" alt=""><span>' + esc(player.role) + '</span></div>' : '') +
+          '</div>').join('') + '</div>' : '<div class="identity-info-text">' + esc(revealSurface ? info.summaryVision : vision.text) + '</div>';
         html += note(vision.note);
       }
       html += '</div>';
     }
-    if (info.inspections.length) html += '<div class="identity-info-section">' + heading('角色查验', info.inspections.length + ' 条记录') + info.inspections.map(record =>
+    if (info.review.inspections?.length) html += viewReviewLog('查验记录', info.review.inspections, '共 ' + info.inspections.length + ' 次');
+    else if (info.inspections.length) html += '<div class="identity-info-section">' + heading('角色查验', info.inspections.length + ' 条记录') + info.inspections.map(record =>
       '<div class="identity-info-inspection"><div class="identity-info-record-label"><span>' + esc(record.label) + '</span><span>' + esc(record.source) + '</span></div><div class="identity-info-result">' + seat(record.seat) + '<span class="identity-info-inspection-result">' + esc(record.result) + '</span></div></div>').join('') + '</div>';
     if (info.fairy) html += '<div class="identity-info-section identity-info-fairy">' + heading('仙女查验') + '<div class="identity-info-fairy-result">' + seat(info.fairy.seat) + '<span class="identity-info-value faction-' + info.fairy.tone + '">' + esc(info.fairy.faction) + '</span></div></div>';
     if (revealSurface && info.summary.length) html += '<div class="identity-info-section identity-info-preview">' + info.summary.map(line =>
@@ -4318,20 +4331,25 @@ function roomListItems(rooms) {
     var html = '<div class="dialog-backdrop identity-history-backdrop" data-identity-history-backdrop><section class="identity-history-sheet" role="dialog" aria-modal="true" aria-label="本局身份历程"><div class="identity-history-handle" aria-hidden="true"></div><div class="identity-history-heading"><div><div class="identity-history-title">身份历程</div><div class="small muted">本局 · ' + esc(state.room.me.seat) + '号</div></div><button type="button" class="identity-history-close" data-action="closeIdentityHistory" aria-label="关闭身份历程">×</button></div><div class="identity-history-body"><div class="identity-history-timeline">';
     history.forEach(record => {
       var expanded = state.identityHistoryExpandedId === record.id;
-      var heading = '<span class="identity-history-role faction-' + factionTone(record.faction) + '">' + esc(record.role) + '</span><span class="identity-history-badge' + (record.current ? ' is-current' : '') + '">' + (record.current ? '当前' : record.initial ? '初始' : '曾用') + '</span>';
+      const tone = factionTone(record.faction);
+      const art = rolePortraits.portrait(record.role, tone).portrait;
+      const info = !record.current && record.detailAvailable ? roomSheets.presentIdentityReview(record, null) : null;
+      const heading = '<img class="review-history-art" src="' + esc(art) + '" alt=""><span class="review-history-copy">' +
+        '<span class="identity-history-role faction-' + tone + '">' + esc(record.role) + '</span>' +
+        '<span class="identity-history-meta small muted">' + esc(record.sinceLabel) + ' · ' + esc(record.faction) + '</span></span>' +
+        '<span class="identity-history-badge' + (record.current ? ' is-current' : '') + '">' + (record.current ? '当前' : record.initial ? '初始' : '曾用') + '</span>';
       html += '<div class="identity-history-event"><span class="identity-history-dot' + (record.current ? ' is-current' : '') + '" aria-hidden="true"></span>' +
-        (record.current ? '<div class="identity-history-record-heading">' + heading + '</div>' : '<button type="button" class="identity-history-toggle" data-action="toggleIdentityHistory" data-id="' + record.id + '" aria-expanded="' + expanded + '" aria-controls="identity-history-detail-' + record.id + '">' + heading + '<span class="identity-history-chevron' + (expanded ? ' is-expanded' : '') + '" aria-hidden="true"></span></button>') +
-        '<div class="identity-history-meta small muted">' + esc(record.sinceLabel) + '</div>';
-      if (record.current) html += '<div class="identity-history-summary small muted">' + esc(record.faction) + (record.skillStatus ? ' · ' + esc(record.skillStatus.title) : '') + '</div>';
-      html += viewSkillHistory(record);
-      if (!record.current) html += '<div id="identity-history-detail-' + record.id + '" class="identity-history-detail"' + (expanded ? '' : ' hidden') + '><div class="small muted">' + esc(record.faction) + '</div><div class="identity-history-information">' + (record.detailAvailable ? viewIdentityInformation(record, null, false, true) : esc('旧对局未记录当时视野，仅保留初始身份。')) + '</div><div class="identity-history-readonly small muted">曾用身份 · 仅供回看</div></div>';
+        (record.current ? '<div class="identity-history-record-heading">' + heading + '</div>' : '<button type="button" class="identity-history-toggle" data-action="toggleIdentityHistory" data-id="' + record.id + '" aria-expanded="' + expanded + '" aria-controls="identity-history-detail-' + record.id + '">' + heading + '<span class="identity-history-chevron' + (expanded ? ' is-expanded' : '') + '" aria-hidden="true"></span></button>');
+      if (record.current && record.skillStatus) html += '<div class="identity-history-summary small muted">' + esc(record.skillStatus.title) + '</div>';
+      if (!info?.review.mergedInspections) html += viewSkillHistory(record);
+      if (!record.current) html += '<div id="identity-history-detail-' + record.id + '" class="identity-history-detail"' + (expanded ? '' : ' hidden') + '><div class="identity-history-information">' + (info ? viewIdentityInformation(record, null, false, true, '', info) : esc('旧对局未记录当时视野，仅保留初始身份。')) + '</div><div class="identity-history-readonly small muted">曾用身份 · 仅供回看</div></div>';
       html += '</div>';
     });
     return html + '</div></div><div class="identity-history-footer"><div class="small muted">本局记录 · 仅你可见</div>' + btn('secondary', 'hideIdentityHistory', '立即遮盖') + '</div></section></div>';
   }
-  function viewSkillHistory(secret, currentCard) {
+  function viewSkillHistory(secret) {
     if (!secret?.skillHistory?.length) return "";
-    return '<div class="identity-skill-history' + (currentCard ? ' private-info' : '') + '"><div class="' + (currentCard ? 'label' : 'small muted') + '">技能记录</div>' +
+    return '<div class="identity-skill-history"><div class="small muted">技能记录</div>' +
       secret.skillHistory.map(record => '<div class="identity-skill-record"><span class="identity-skill-round small muted">' + esc(record.roundLabel || ("第" + record.round + "轮")) + '</span><span class="identity-skill-text">' + esc(record.text) + '</span></div>').join('') + '</div>';
   }
   function viewSkillDialog() {
@@ -4760,25 +4778,27 @@ function roomListItems(rooms) {
     </section></div>`;
   }
   function viewCurrentIdentity(identity) {
-    const art = rolePortraits.portrait(identity.role, identity.factionTone).portrait;
-    const info = identityVision.presentIdentity(identity, state.seats);
+    const tone = identity.factionTone || factionTone(identity.faction);
+    const art = rolePortraits.portrait(identity.role, tone).portrait;
+    const info = roomSheets.presentIdentityReview(identity, state.seats);
     const review = info.review, status = identity.skillStatus;
-    const emptyVision = info.showVision && info.vision.empty;
+    const empty = info.showVision && info.vision.empty ? info.vision.text : '';
     const history = identity.identityHistory?.length > 1
-      ? '<button type="button" class="identity-history-entry compact-history-entry" data-action="openIdentityHistory" aria-haspopup="dialog">身份历程 <span aria-hidden="true">›</span></button>' : '';
-    const summary = !review.skillByFaction && (emptyVision || status?.title || history)
-      ? '<div class="compact-review-row"><div class="compact-review-values">' +
-        (emptyVision ? '<span>' + esc(info.vision.text) + '</span>' : '') +
-        (status?.title ? '<span class="compact-review-skill' + (status.title === '技能可用' ? ' is-ready' : '') + '">' + esc(status.title) + '</span>' : '') +
-        '</div>' + history + '</div>' : '';
-    return '<div class="identity open identity-compact">' +
+      ? '<button type="button" class="identity-history-entry compact-history-entry" data-action="openIdentityHistory" aria-haspopup="dialog">' +
+        '<span class="identity-history-icon" aria-hidden="true"></span><span>身份历程</span><span class="review-since">' +
+        esc(identity.identityHistory[0].sinceLabel) + '</span><span aria-hidden="true">›</span></button>' : '';
+    return '<div class="identity open identity-compact tone-' + esc(tone) + '">' +
       '<div class="compact-privacy-row"><div class="compact-privacy-note"><img src="/assets/table-lock.svg" alt="" /><span>仅你可见</span></div><button type="button" class="text-button compact-hide" data-action="reveal"><span class="compact-hide-face"><img src="/assets/identity-hide-muted.svg" alt="" /><span>隐藏身份</span></span></button></div>' +
-      '<div class="compact-role-heading"><img class="compact-role-art" src="' + esc(art) + '" alt="" /><div class="compact-role-copy"><div class="compact-role-name"><div class="compact-role-title faction-' + esc(identity.factionTone || '') + '">' + esc(identity.role) + '</div>' +
+      '<div class="compact-role-heading"><img class="compact-role-art" src="' + esc(art) + '" alt="" /><div class="compact-role-copy"><div class="compact-role-name"><div class="compact-role-title faction-' + esc(tone) + '">' + esc(identity.role) + '</div>' +
       (info.showRoleHelp ? '<button type="button" class="compact-role-help" data-action="openIdentityRoleHelp" aria-haspopup="dialog" aria-label="角色说明"><span class="compact-role-help-mark" aria-hidden="true"><img src="/assets/sheet-book.svg" alt="" /></span></button>' : '') +
-      '</div><div class="compact-faction faction-' + esc(identity.factionTone || '') + '"><span class="compact-faction-dot" aria-hidden="true"></span><span>' + esc(identity.faction) + '</span>' +
-      (review.skillByFaction ? '<span class="compact-faction-skill">' + esc(status.title) + '</span>' + history : '') + '</div></div></div>' + summary +
+      '</div><div class="compact-faction faction-' + esc(tone) + '"><span class="compact-faction-dot" aria-hidden="true"></span><span>' + esc(identity.faction) + '</span>' +
+      (status?.title ? '<span class="compact-faction-skill' + (status.title === '技能可用' ? ' is-ready' : '') + '">' + esc(status.title) + '</span>' : '') + '</div></div></div>' +
+      (empty && !review.skills.length ? '<div class="review-empty">' + esc(empty) + '</div>' : '') +
+      (review.previousFaction ? '<div class="review-conversion"><span>转换前后</span><span class="review-before">' + esc(review.previousFaction) +
+        '</span><span>→</span><span class="faction-' + esc(tone) + '">' + esc(identity.faction) + '</span></div>' : '') +
       (status?.detail ? '<div class="identity-info-note compact-review-detail">' + esc(status.detail) + '</div>' : '') +
-      viewQueenInspection(identity) + viewIdentityInformation(identity, state.seats, false, true, 'review', info) + viewSkillHistory(identity, true) + '</div>';
+      viewQueenInspection(identity) + viewIdentityInformation(identity, state.seats, false, true, 'review', info) +
+      (review.skills.length ? viewReviewLog(review.skillHeading, review.skills, empty) : '') + history + '</div>';
   }
   function viewQueenNight(night) {
     const locked = state.busy || !!pending;

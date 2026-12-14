@@ -152,6 +152,44 @@ function presentPrivateIdentity(secret, factionTone, players) {
     visionText: split ? split[1] : information, abilityText: split ? split[2] : "",
     info: identityVision.presentIdentity(secret, players) };
 }
+// In-game review only. Old identities have no current seat profiles.
+function presentIdentityReview(secret, players) {
+  const info = identityVision.presentIdentity(secret, players);
+  const { review, vision, passive, inspections } = info;
+  for (const player of vision.players) {
+    if (player.role) player.roleArt = portrait(player.role).portrait;
+  }
+  review.fullRows = vision.players.length === 1 || vision.players.some(p => p.role || Array.from(p.name || "").length > 4);
+  if (secret.role === "梅林" && vision.label === "你看见的举手座位" && vision.note === "（莫德雷德不在视野中）")
+    vision.note = "不区分具体身份，莫德雷德不在视野中。";
+  if (passive?.result.endsWith("号")) review.seats = passive.result.slice(0, -1).split("、");
+
+  const [current, previous] = secret.identityHistory || [];
+  if (current?.reason === "conversion" && previous?.faction && previous.faction !== secret.faction)
+    review.previousFaction = previous.faction;
+
+  // The two private lists are chronological. Only join complete, ordered matches
+  // so repeated targets and partial legacy histories cannot shift the rounds.
+  const skills = secret.skillHistory || [];
+  const active = inspections.filter(row => !row.source || row.source === "更新后");
+  const merge = active.length > 0 && active.length === skills.length &&
+    active.every((row, i) => skills[i].round && skills[i].text === "查验" + row.seat + "号");
+  review.mergedInspections = merge;
+  const rounds = new Map();
+  if (merge) active.forEach((row, i) => rounds.set(row.id, skills[i].round));
+  review.inspections = inspections.map(row => ({
+    id: row.id, text: row.seat + " 号", result: row.result,
+    label: rounds.has(row.id) ? "第 " + rounds.get(row.id) + " 轮"
+      : row.source === "抽牌随机" ? row.source : row.label + (row.source ? "（" + row.source + "）" : ""),
+  })).reverse();
+  review.skills = merge ? [] : skills.map(skill => {
+    const guard = /^(守护.+?) · (已触发，技能已消耗|未触发，技能未消耗)$/.exec(skill.text);
+    return { id: skill.id, label: skill.roundLabel || "第 " + skill.round + " 轮",
+      text: guard ? guard[1] : skill.text, result: guard ? guard[2].replace("，技能", " · ") : "" };
+  }).reverse();
+  review.skillHeading = review.skills.length && review.skills.every(row => row.result) ? "守护记录" : "技能记录";
+  return info;
+}
 function reusableQuestTeam(room) {
   if (!room?.canUseTools || room.phase !== "tools" || room.hasActiveOperation || room.result) return [];
   const vote = room.history?.[room.history.length - 1];
@@ -202,5 +240,5 @@ function presentFairyResult(result) {
   return { ...result, displaySeat: match ? Number(match[1]) : null,
     displayFaction: match ? match[2] : "", factionTone: match ? ({好人:"good",坏人:"evil",盗贼阵营:"third"})[match[2]] : "unknown" };
 }
-return { voteSkillChoices, voteSkillPanel, shortBoardName, phaseIcon, playerActionCard, reusableQuestTeam, dealConfirmation, presentBoardOption, presentRoleGroups, fitBody, presentPrivateIdentity, presentFairyResult, presentVision: identityVision.present, presentIdentityInformation: identityVision.presentIdentity };
+return { voteSkillChoices, voteSkillPanel, shortBoardName, phaseIcon, playerActionCard, reusableQuestTeam, dealConfirmation, presentBoardOption, presentRoleGroups, fitBody, presentPrivateIdentity, presentIdentityReview, presentFairyResult, presentVision: identityVision.present, presentIdentityInformation: identityVision.presentIdentity };
 });

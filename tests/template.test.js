@@ -2570,7 +2570,7 @@ test('紧凑身份信息在当前、发牌、新身份和旧身份中统一分�
   assert.doesNotMatch(JSON.stringify(renderTable({...historical,identityHistoryExpandedId:null})),/存活 B 牌坏人/);
 });
 
-test('蓝兰斯洛特回看将空视野与技能状态放在同一行，旧展示数据也只渲染一次', () => {
+test('蓝兰斯洛特回看在阵营旁显示技能，旧展示数据的空视野也只渲染一次', () => {
   const { presentIdentity } = require('../miniprogram/identity-vision');
   const room = { phase:'tools', players:[], team:[], history:[], me:{seat:1} };
   for (const information of ['没有视野。', '无角色视野']) {
@@ -2578,8 +2578,9 @@ test('蓝兰斯洛特回看将空视野与技能状态放在同一行，旧展�
     secret.info = presentIdentity(secret);
     delete secret.info.review;
     const tree = renderTable({...base, room, revealed:true, secret});
-    const summary = nodes(tree).find(node => node.attr?.class === 'compact-review-values');
-    assert.match(JSON.stringify(summary), /无角色视野.*is-ready.*技能可用/);
+    const faction = nodes(tree).find(node => node.attr?.class === 'compact-faction faction-good');
+    assert.match(JSON.stringify(faction), /is-ready.*技能可用/);
+    assert.equal(JSON.stringify(tree).match(/无角色视野/g)?.length, 1);
     assert.equal(nodes(tree).some(node => node.attr?.class === 'identity-information'), false);
     assert.ok(nodes(tree).some(node => node.attr?.class === 'compact-role-title faction-good'));
   }
@@ -2598,9 +2599,10 @@ test('当前身份名旁显示角色说明图标，技能状态和身份历程�
   assert.match(JSON.stringify(help),/sheet-book\.svg/);
   assert.ok(byHandler(collapsed,'openIdentityHistory'));
   assert.equal(byHandler(nameRow,'openIdentityHistory'),undefined);
-  const statusRow=nodes(collapsed).find(node=>node.attr?.class==='compact-review-row');
-  assert.ok(byHandler(statusRow,'openIdentityHistory'));
-  assert.match(JSON.stringify(statusRow),/无角色视野.*技能可用/);
+  const statusRow=nodes(collapsed).find(node=>node.attr?.class?.startsWith('compact-faction '));
+  assert.equal(byHandler(statusRow,'openIdentityHistory'),undefined);
+  assert.match(JSON.stringify(statusRow),/技能可用/);
+  assert.match(JSON.stringify(collapsed),/无角色视野.*仙女查验.*openIdentityHistory/);
   assert.equal(byHandler(statusRow,'toggleIdentityHelp'),undefined);
   assert.doesNotMatch(JSON.stringify(collapsed),/之后每轮/);
   assert.match(JSON.stringify(collapsed),/仙女查验/);
@@ -2817,4 +2819,22 @@ test("王后板的投票技能和投票情报仅在对应的私密面板展示",
   const review = { ...base, room: { ...room, phase: "tools", needsSubmission: false }, secret };
   assert.match(JSON.stringify(render({ ...review, revealed: true })), /第 1 次投票.*红兰斯已用技，蓝兰斯未用技/);
   assert.doesNotMatch(JSON.stringify(render(review)), /红兰斯已用技/);
+});
+
+test('对局身份卡只为明确可见的同伴显示插画，历程在记录下方，遮盖后清空', () => {
+  const { presentIdentityReview } = require('../miniprogram/room-sheet-presentation');
+  const room = { phase:'tools', players:[], team:[], history:[], me:{seat:1} };
+  const players = [{ seat: 9, name: '江南', role: '刺客' }];
+  const card = secret => {
+    secret.info = presentIdentityReview(secret, players);
+    return JSON.stringify(renderTable({...base, room, revealed:true, secret}));
+  };
+  assert.doesNotMatch(card({information:'你看见的举手座位：9号'}), /assassin.png|review-ally/);
+  assert.match(card({information:'你的坏人同伴：9号（莫甘娜）。'}), /江南.*morgana.png.*莫甘娜/);
+  const secret = { role:'石像鬼', information:'没有视野。\n\n查验记录\n第1次查验：9号没有主动击杀能力。',
+    skillHistory:[{id:0,round:3,text:'查验9号'}], identityHistory:[{id:1,sinceLabel:'第2轮 · 换牌'},{id:0}] };
+  const text = card(secret);
+  assert.match(text,/查验记录.*第 3 轮.*9 号.*无主动击杀能力.*openIdentityHistory.*第2轮 · 换牌/);
+  assert.doesNotMatch(text,/查验9号|技能记录/);
+  assert.doesNotMatch(JSON.stringify(renderTable({...base, room, revealed:false, secret})),/石像鬼|查验记录|openIdentityHistory/);
 });
