@@ -168,16 +168,32 @@ test('网页房间到期410返回列表并显示失效提示，不继续轮询�
   assert.equal(c.state.room,null);assert.match(c.state.notice,/房间已失效/);
   assert.equal(c.state.memberRooms.length,0);assert.doesNotMatch(c.state.notice,/请清理/);
 });
+test("网页 A+ 仅高亮上一局，房主和座位在房间码前，昵称按文本显示", async () => {
+  const now = Date.now(), rooms = [
+    { code: "320156", status: "lobby", isHost: true, seat: 1, capacity: 10, updatedAt: now },
+    { code: "683521", status: "ended", hostName: "<小明>", boardName: "十二骑士（10人）", seat: 3, capacity: 10,
+      lastPlayedAt: now, tableActivityAt: now },
+  ];
+  const c = client(async () => response({rooms, serverTime: now}));
+  try {
+    c.state.loading = false;
+    await c.loadRooms();
+    const html = c.viewEntry();
+    assert.equal((html.match(/is-preferred/g) || []).length, 1);
+    assert.match(html, /data-room-swipe="683521"[\s\S]+&lt;小明&gt;[\s\S]+3 号[\s\S]+已结束[\s\S]+home-room-code-value">683521[\s\S]+返回牌桌[\s\S]+data-room-swipe="320156"[\s\S]+我是房主[\s\S]+进入房间/);
+    assert.doesNotMatch(html, /<小明>|上一局|正在参与|最近结束/);
+  } finally { c.stop(); }
+});
 test('网页自动隐藏失效记录，展开历史仅展示有效房间，移除失效筛选和清理入口', async () => {
-  const now=Date.now(),rooms=[{code:'111111',status:'lobby',available:true},
+  const now=Date.parse('2026-12-13T16:00:00+08:00'),rooms=[{code:'111111',status:'lobby',available:true},
     ...Array.from({length:5},(_,i)=>({code:String(222220+i),status:'ended',available:true,lastActivityAt:now-i*1000})),
     {code:'333333',status:'ended',available:true,lastActivityAt:now-3*86400000},
     {code:'444444',status:'unavailable',available:false}];
   const c=client(async()=>response({rooms,serverTime:now}));
   try {
     c.state.loading=false;await c.loadRooms();
-    let html=c.viewEntry();assert.equal((html.match(/data-room-swipe=/g)||[]).length,4);
-    assert.match(html,/历史牌桌/);assert.match(html,/class="room-subheading"><span>最近结束/);
+    let html=c.viewEntry();assert.equal((html.match(/data-room-swipe=/g)||[]).length,6);
+    assert.match(html,/历史牌桌/);assert.doesNotMatch(html,/最近结束/);
     c.ACTIONS.toggleRoomHistory();html=c.viewEntry();
     assert.equal((html.match(/data-room-swipe=/g)||[]).length,7);
     assert.match(html,/data-room-swipe="333333"/);

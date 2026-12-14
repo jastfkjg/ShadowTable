@@ -1,41 +1,56 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { present, activity, HISTORY_AFTER } = require("../miniprogram/room-list");
+const { present, currentRoom } = require("../miniprogram/room-list");
 const now = Date.parse("2026-10-17T12:00:00+08:00");
 const room = (code, status, ago = 0, extra = {}) => ({ code, status, available: true, updatedAt: now - ago, ...extra });
 
-test("最近结束最多三桌，其余有效记录归入历史，失效记录自动隐藏", () => {
-  const rooms = [room("111111", "playing", 30 * HISTORY_AFTER), room("222222", "lobby", 20 * HISTORY_AFTER),
-    room("333333", "ended", 1000), room("444444", "ended", 4000), room("555555", "ended", 3000),
-    room("666666", "ended", 2000), room("777777", "ended", HISTORY_AFTER), room("888888", "unavailable", 0, { available: false })];
+const codes = rooms => rooms.map(r => r.code);
+const day = 86400000;
+test("本人参玩的牌桌保持首位，误点、旁观和房间访问不改变高亮", () => {
+  const played = room("683521", "ended", 1000, { seat: 3, lastPlayedAt: now - 5000, tableActivityAt: now - 1000 });
+  const created = room("320156", "lobby", 10, { isHost: true, seat: 1, lastEnteredAt: now, tableActivityAt: now - 10 });
+  const spectator = room("111111", "playing", 0, { seat: null, lastActivityAt: now, tableActivityAt: now - 100 });
+  const rooms = [created, spectator, played];
+  const original = structuredClone(rooms);
   const result = present(rooms, "all", now);
-  assert.deepEqual(result.visibleMemberRooms.map(r => r.code), ["111111", "222222", "333333", "666666", "555555"]);
-  assert.equal(result.visibleMemberRooms.filter(r => r.sectionLabel === "最近结束").length, 1);
-  assert.deepEqual(result.historyRooms.map(r => r.code), ["444444", "777777"]);
-  assert.equal(result.availableRoomCount, 7);
-  assert.equal(result.currentRoomCount, 5);
-  assert.equal(result.recentRoomCount, 3);
-  assert.deepEqual([...result.visibleMemberRooms, ...result.historyRooms].map(r => r.code).sort(), rooms.filter(r => r.available).map(r => r.code).sort());
-  assert.equal(rooms.some(r => r.sectionLabel), false);
+  assert.deepEqual(codes(result.visibleMemberRooms), ["683521", "320156", "111111"]);
+  assert.deepEqual(result.visibleMemberRooms.map(r => r.isPreferred), [true, false, false]);
+  assert.deepEqual(result.visibleMemberRooms.map(r => r.entryLabel), ["返回牌桌", "进入房间", "进入房间"]);
+  assert.equal(result.visibleMemberRooms[0].status, "ended");
+  assert.equal(present(rooms, "lobby", now).visibleMemberRooms[0].isPreferred, false);
+  assert.deepEqual(rooms, original);
+  const started = { ...created, status: "playing", lastPlayedAt: now };
+  assert.equal(present([played, started], "all", now).visibleMemberRooms[0].code, started.code);
+  assert.equal(currentRoom([{ ...played, status: "playing", lastEnteredAt: now }, started]).code, started.code);
 });
-test("72小时边界按最后活动判定，其他成员访问可以让历史牌桌恢复最近结束", () => {
-  const recent = room("111111", "ended", HISTORY_AFTER + 1, { lastActivityAt: now - 1 });
-  assert.equal(activity(recent), now - 1);
-  assert.equal(present([recent], "all", now).visibleMemberRooms.length, 1);
-  assert.equal(present([recent], "all", now + HISTORY_AFTER - 1).historyRooms.length, 1);
-  assert.equal(present([room("222222", "ended", HISTORY_AFTER - 1)], "all", now).visibleMemberRooms.length, 1);
+test("北京时间六点折叠昨天的闲置桌，跨日仍在玩的座位保留，访问不会唤醒旧桌", () => {
+  const cutoff = Date.parse("2026-10-17T06:00:00+08:00");
+  const rooms = [
+    room("111111", "playing", day, { seat: 2, lastPlayedAt: now - day }),
+    room("222222", "lobby", 0, { tableActivityAt: cutoff - 1, lastActivityAt: now }),
+    room("333333", "ended", 0, { tableActivityAt: cutoff - 2, lastEnteredAt: now }),
+    room("444444", "lobby", 0, { tableActivityAt: cutoff }),
+    room("555555", "playing", day, { seat: null }),
+    room("666666", "unavailable", 0, { available: false }),
+  ];
+  const result = present(rooms, "all", cutoff);
+  assert.deepEqual(codes(result.visibleMemberRooms), ["111111", "444444"]);
+  assert.deepEqual(codes(result.historyRooms), ["222222", "333333", "555555"]);
+  assert.equal(result.availableRoomCount, 5);
+  assert.deepEqual(codes(present(rooms, "lobby", cutoff).historyRooms), ["222222"]);
+  assert.equal(present(rooms, "ended", cutoff - 1).visibleMemberRooms.length, 1);
+  assert.equal(present(rooms, "ended", cutoff).historyRooms.length, 1);
 });
-test("筛选不打破最近三桌上限，统一历史只包含符合状态的记录", () => {
-  const rooms = [room("111111", "playing"), room("222222", "lobby"),
-    ...Array.from({ length: 5 }, (_, i) => room(String(333330 + i), "ended")), room("444444", "unavailable", 0, { available: false })];
+test("同一天的结束桌不再限三桌，状态筛选同时作用于历史", () => {
+  const rooms = [room("111111", "playing"), room("222222", "lobby", day), room("999999", "ended", day),
+    ...Array.from({ length: 5 }, (_, i) => room(String(333330 + i), "ended"))];
   const ended = present(rooms, "ended", now);
-  assert.equal(ended.visibleMemberRooms.length, 3); assert.equal(ended.historyRooms.length, 2);
-  assert.ok(ended.historyRooms.every(r => r.status === "ended"));
+  assert.equal(ended.visibleMemberRooms.length, 5);
+  assert.deepEqual(codes(ended.historyRooms), ["999999"]);
+  assert.ok(ended.visibleMemberRooms.every(r => !r.sectionLabel && !r.isPreferred));
   const playing = present(rooms, "playing", now);
-  assert.deepEqual(playing.visibleMemberRooms.map(r => r.code), ["111111"]);
-  assert.equal(playing.showHistorySection, false); assert.equal(playing.historyRooms.length, 0);
-  assert.equal(playing.recentRoomCount, 0);
-  assert.ok([...ended.visibleMemberRooms, ...ended.historyRooms].every(r => r.available !== false));
+  assert.deepEqual(codes(playing.visibleMemberRooms), ["111111"]);
+  assert.equal(playing.showHistorySection, false);
 });
 test("失效标记的任一形式都会被隐藏，仅有失效记录时按空列表展示且不改写原记录", () => {
   const rooms = [room("111111", "ended", 0, { available: false }), room("222222", "unavailable"), room("333333", "playing", 0, { available: false })];

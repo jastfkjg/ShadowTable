@@ -1979,7 +1979,7 @@ function roomListItems(rooms) {
     const time = roomList.activity(r) ? new Date(roomList.activity(r)) : null;
     return { ...r,
       statusLabel: ({ lobby: "待开局", playing: "进行中", ended: "已结束", unavailable: "已失效" })[r.status] || r.phaseName || "待开局",
-      peopleLabel: r.status === "lobby" ? `${r.occupied || 0}/${r.capacity}人已入座` : `${r.capacity}人`,
+      peopleLabel: r.status === "lobby" ? `${r.occupied || 0}/${r.capacity} 人已入座` : `${r.capacity} 人`,
       relationLabel: r.available === false ? r.phaseName : `${r.isHost ? "我是房主" : r.relation === "旁观者" ? "旁观者" : "玩家"}${r.seat != null ? " · 我在" + r.seat + "号" : ""}`,
       compactRelation: r.available === false ? r.phaseName : [r.isHost ? "我是房主" : r.hostName ? "房主：" + r.hostName : "", r.seat != null ? (r.isHost ? "" : "我在") + r.seat + "号" : r.relation === "旁观者" ? "旁观者" : "未入座"].filter(Boolean).join(" · "),
       entryLabel: r.available === false ? "已失效" : r.status === "ended" ? "查看结果" : "返回牌桌",
@@ -4594,12 +4594,20 @@ function roomListItems(rooms) {
     const copy = `<button type="button" class="room-list-copy" data-action="copyListedRoom" data-code="${code}" aria-label="复制房间码${code}"><span class="lobby-copy-icon" aria-hidden="true"></span></button>`;
     const swipeButton = (kind, label, icon) => `<button type="button" class="room-swipe-action${kind === 'delete' ? ' danger' : ''}" data-action="swipeRoomAction" data-kind="${kind}" data-code="${code}" aria-label="${label}，房间${code}${kind === 'delete' ? '，需再次确认' : '，保留房间和座位，需再次确认'}"${swipeLocked ? ' disabled' : ''}><span class="${icon}" aria-hidden="true">${kind === 'delete' ? '<span></span>' : ''}</span><span class="room-swipe-label">${label}</span></button>`;
     let html = `<div class="room-swipe${compact ? ' is-compact' : ''}${roomSwipe.canDissolve(m) ? ' has-dissolve' : ''}${exposed ? ' is-exposed' : ''}${active && state.roomSwipeDragging ? ' is-dragging' : active ? ' is-open' : ''}" data-room-swipe="${code}"><div class="room-swipe-actions" aria-hidden="${!!swipeLocked}"${swipeLocked ? ' inert' : ''}>${swipeButton('hide', '移除记录', 'room-swipe-remove-icon')}${roomSwipe.canDissolve(m) ? swipeButton('delete', '解散房间', 'room-swipe-dissolve-icon') : ''}</div>`;
-    html += `<div class="member-room room-list-item room-swipe-content${unavailable ? ' is-unavailable' : ''}"${unavailable ? '' : ' data-action="openRoom"'} data-code="${code}"><div class="room-list-top">${!compact ? '<img class="home-room-icon" src="/assets/home-table-blue.svg" alt="" />' : ''}<span class="room-list-title">${esc(m.note || m.boardName || '房间 ' + m.code)}</span></div>${m.note && m.boardName ? '<div class="room-list-board">' + esc(m.boardName) + '</div>' : ''}`;
+    html += `<div class="member-room room-list-item room-swipe-content${m.isPreferred ? ' is-preferred' : ''}${unavailable ? ' is-unavailable' : ''}"${unavailable ? '' : ' data-action="openRoom"'} data-code="${code}"><div class="room-list-top">${!compact ? '<img class="home-room-icon" src="/assets/home-table-blue.svg" alt="" />' : ''}<span class="room-list-title">${esc(m.note || m.boardLabel || m.boardName || '房间 ' + m.code)}</span></div>${m.note && m.boardName ? '<div class="room-list-board">' + esc(m.boardName) + '</div>' : ''}`;
     if (unavailable) {
       html += `<div class="room-list-expired-meta"><div class="room-list-code-row"><div class="room-list-code"><span>房间 <span class="home-room-code-value">${code}</span></span>${copy}</div><span class="room-status unavailable">已失效</span></div><div class="room-list-expired-status"><span class="room-list-expired-reason">${relation}</span>${m.lastActivityAt || m.updatedAt ? '<span class="room-list-expired-time">' + esc(m.activityLabel) + '</span>' : ''}</div></div>`;
     } else {
       const entry = esc(m.entryLabel || (m.status === 'ended' ? '查看结果' : '返回牌桌'));
-      html += `<div class="room-list-code-row"><div class="room-list-code"><span>房间 <span class="home-room-code-value">${code}</span>${compact ? ' · ' + esc(m.peopleLabel) : ''}</span>${copy}</div><span class="room-status ${esc(m.status)}">${esc(m.statusLabel)}</span></div><div class="room-list-meta">${!compact ? esc(m.peopleLabel) + (relation ? ' · ' : '') : ''}${relation}</div><div class="room-list-footer"><span class="room-list-time">${m.lastActivityAt || m.updatedAt ? '<img src="/assets/home-clock.svg" alt="" />' + esc(m.activityLabel) : ''}</span><button type="button" class="room-list-open" data-action="openRoom" data-code="${code}" aria-label="${entry}，房间${code}，${esc(m.statusLabel)}"${locked ? ' disabled' : ''}>${entry}<span class="home-room-arrow" aria-hidden="true"></span></button></div>`;
+      const host = m.isHost || m.hostName
+        ? `<span class="room-list-host">${m.isHost ? '' : '房主 '}<span class="room-list-emphasis">${m.isHost ? '我是房主' : esc(m.hostName)}</span></span>` : '';
+      const seat = m.seat != null ? `我在 <span class="room-list-emphasis">${esc(m.seat)} 号</span>`
+        : m.relation === '旁观者' ? '旁观中' : '未入座';
+      const identity = host || m.seat != null || m.relation
+        ? `<div class="room-list-identity">${host}<span class="room-list-seat">${seat}</span></div>` : relation;
+      html += `<div class="room-list-code-row">${identity}<span class="room-status ${esc(m.status)}">${esc(m.statusLabel)}</span></div>
+        <div class="room-list-meta"><div class="room-list-code"><span>房间 <span class="home-room-code-value">${code}</span></span>${copy}</div><span>${esc(m.peopleLabel)}</span></div>
+        <div class="room-list-footer"><span class="room-list-time">${m.lastActivityAt || m.updatedAt ? '<img src="/assets/home-clock.svg" alt="" />' + esc(m.activityLabel) : ''}</span><button type="button" class="room-list-open" data-action="openRoom" data-code="${code}" aria-label="${entry}，房间${code}，${esc(m.statusLabel)}"${locked ? ' disabled' : ''}>${entry}<span class="home-room-arrow" aria-hidden="true"></span></button></div>`;
     }
     return html + `<button type="button" class="room-more" data-action="openRoomMenu" data-code="${code}" aria-label="管理房间${code}的个人记录"${locked ? ' disabled' : ''}><img src="/assets/record-more.svg" alt="" /></button></div></div>`;
   }
@@ -4686,9 +4694,7 @@ function roomListItems(rooms) {
         return '<button type="button" class="room-filter ' + (state.roomListFilter === f[0] ? 'active' : '') + '" data-action="filterRooms" data-filter="' + f[0] + '" aria-pressed="' + (state.roomListFilter === f[0]) + '">' + f[1] + '</button>';
       }).join('') + '</div>';
     }
-    html += partition.visibleMemberRooms.map(function (room) {
-      return (room.sectionLabel ? '<div class="room-subheading"><span>最近结束</span></div>' : '') + viewPersonalRoom(room);
-    }).join('');
+    html += partition.visibleMemberRooms.map(room => viewPersonalRoom(room)).join('');
     if (partition.showHistorySection && partition.historyRooms.length) {
       html += '<div class="room-archive-group">';
       html += viewRoomArchive(partition.historyRooms, state.historyExpanded);

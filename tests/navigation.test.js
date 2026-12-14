@@ -170,7 +170,7 @@ test('小程序房间到期410清除当前牌桌，刷新列表并明确提示�
   assert.equal(p.data.memberRooms.length,0);assert.doesNotMatch(p.data.notice,/请清理/);p.onUnload();
 });
 test('小程序自动隐藏失效记录，保留有效历史的展开和状态筛选', async () => {
-  const now=Date.now(), rooms=[{code:'111111',status:'playing',available:true,lastActivityAt:1},
+  const now=Date.parse('2026-12-13T16:00:00+08:00'), rooms=[{code:'111111',status:'playing',available:true,lastActivityAt:1},
     ...Array.from({length:5},(_,i)=>({code:String(222220+i),status:'ended',available:true,lastActivityAt:now-i*1000})),
     {code:'333333',status:'ended',available:true,lastActivityAt:now-3*86400000},
     {code:'444444',status:'unavailable',available:false,lastActivityAt:now}];
@@ -178,7 +178,7 @@ test('小程序自动隐藏失效记录，保留有效历史的展开和状态�
   try {
     p.setData({loading:false});await p.loadRooms();
     assert.equal(p.data.memberRooms.length,7);
-    assert.equal(p.data.visibleMemberRooms.length,4);assert.equal(p.data.historyRooms.length,3);
+    assert.equal(p.data.visibleMemberRooms.length,6);assert.equal(p.data.historyRooms.length,1);
     assert.equal(p.data.historyExpanded,false);assert.ok(p.data.memberRooms.every(r=>r.available!==false));
     assert.equal(p.data.roomFilters.some(f=>f.id==='unavailable'),false);
     p.toggleRoomHistory();assert.equal(p.data.historyExpanded,true);
@@ -188,7 +188,7 @@ test('小程序自动隐藏失效记录，保留有效历史的展开和状态�
     p.filterRooms({currentTarget:{dataset:{filter:'unavailable'}}});
     assert.equal(p.data.roomListFilter,'playing');
     p.filterRooms({currentTarget:{dataset:{filter:'ended'}}});
-    assert.equal(p.data.historyRooms.length,3);
+    assert.equal(p.data.historyRooms.length,1);
   } finally {p.onUnload();}
 });
 test('小程序从旧服务读取到失效房间时自动隐藏，重新加入后恢复有效入口，无需清理请求', async () => {

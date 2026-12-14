@@ -30,8 +30,9 @@
 .home-lobby .room-directory .member-room.room-list-item { border-radius:20px; box-shadow:none; }
 .home-lobby .room-directory .room-list-title { font-size:17px; font-weight:600; }
 .home-lobby .room-directory .room-status { font-size:13px; font-weight:500; }
-.home-lobby .room-directory .room-list-code, .home-lobby .room-directory .room-list-meta { font-size:14px; }
-.home-lobby .room-directory .room-list-open { font-size:14px; }
+.home-lobby .room-directory .member-room.room-list-item.is-preferred { background:#1d3240; box-shadow:inset 0 0 0 1px #597d95; }
+.home-lobby .room-directory .room-list-open { font-size:14px; color:#c3d5df; }
+.home-lobby .room-directory .is-preferred .room-list-footer button.room-list-open { color:var(--accent); }
 .home-lobby .room-list-footer.has-party-report { gap:7px; }
 .home-lobby .has-party-report .room-list-time text { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .home-lobby button.room-party-report,

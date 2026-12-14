@@ -290,11 +290,19 @@ class Store {
         room = this.accessibleRoom(entry.code);
         snapshot = JSON.parse(this.entry(uid, entry.code).snapshot);
       }
-      const member = room && (room.host === uid || [...room.players, ...(room.spectators || [])].some(p => p.uid === uid));
+      const player = room && (room.players.find(p => p.uid === uid) || room.spectators?.find(p => p.uid === uid));
+      const member = room && (room.host === uid || !!player);
       const expired = this.roomExpired(room, entry.activity);
       const available = !!member && (room.createdAt || 0) === snapshot.createdAt && !expired;
       const party = available && partyReport.summary(this, room, uid);
+      // Only seated members were dealt in. Settlement keeps the table
+      // visible without making every player the actor.
+      const seated = available && player?.seat != null;
+      const lastPlayedAt = seated ? Math.max(player.lastPlayedAt || 0, room.startedAt || 0) : 0;
+      const tableActivityAt = Math.max(snapshot.createdAt || 0, lastPlayedAt,
+        available ? player?.tableActivityAt || 0 : 0, seated ? room.matchRecord?.endedAt || 0 : 0);
       return { ...snapshot, ...(available && room.phase === "terminated" ? { status: "ended" } : {}), note: entry.note, lastEnteredAt: entry.entered,
+        lastPlayedAt, tableActivityAt,
         ...(party ? { partyReport: party } : {}),
         lastActivityAt: available ? entry.activity || snapshot.updatedAt || snapshot.createdAt || 0 : snapshot.updatedAt || snapshot.createdAt || 0, available,
         ...(available ? {} : { status: "unavailable", phaseName: expired ? "连续 " + ROOM_IDLE_DAYS + " 天无活动，房间已失效" : room && member ? "房间已失效" : room ? "已离开或被移出" : "房间已解散", canLeave: false, isHost: false }) };

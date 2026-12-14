@@ -616,7 +616,6 @@
       <button hover-class="none" wx:for="{{roomFilters}}" wx:key="id" class="room-filter {{roomListFilter===item.id?'active':''}}" bindtap="filterRooms" data-filter="{{item.id}}" aria-pressed="{{roomListFilter===item.id}}">{{item.label}}</button>
     </view>
     <block wx:for="{{visibleMemberRooms}}" wx:key="code">
-      <view wx:if="{{item.sectionLabel}}" class="room-subheading"><text>{{item.sectionLabel}}</text></view>
       <template is="personalRoomCard" data="{{item,busy,loading,roomsRefreshing,hasPendingRequest,roomSwipeCode,roomSwipeOffset,roomSwipeDragging,enteringCode,connectionUnavailable:!!(loading || reconnecting || !network || needsLogin)}}" />
     </block>
     <view wx:if="{{showHistorySection && historyRooms.length}}" class="room-archive-group">

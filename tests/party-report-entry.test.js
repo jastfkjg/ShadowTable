@@ -77,7 +77,7 @@ async function setup(rooms) {
   return { home, lobby, navigations, messages };
 }
 
-test("首页最近结束的牌桌给房主和参局玩家展示独立战报入口，点击只打开对应房间实例和聚会日", async () => {
+test("首页已结束的牌桌给房主和参局玩家展示独立战报入口，点击只打开对应房间实例和聚会日", async () => {
   for (const isHost of [false, true]) {
     const { home, lobby, navigations } = await setup([{ ...room, isHost }]);
     const buttons = reportButtons(lobby.data);
@@ -99,7 +99,19 @@ test("首页最近结束的牌桌给房主和参局玩家展示独立战报入�
   }
 });
 
-test("未结算、单局、失效、历史、没有战报权限及旧服务响应均不出现入口", async () => {
+test("跨聚会日折叠后，展开历史仍可打开近期战报，收起时拒绝旧点击", async () => {
+  const { home, lobby, navigations } = await setup([{ ...room, tableActivityAt: now - 86400000, updatedAt: now - 86400000 }]);
+  assert.equal(lobby.data.visibleMemberRooms.length, 0);
+  assert.equal(reportButtons(lobby.data).length, 0);
+  home.openPartyReport(tap());
+  assert.equal(navigations.length, 0);
+  lobby.toggleRoomHistory();
+  assert.equal(reportButtons(lobby.data).length, 1);
+  home.openPartyReport(tap());
+  assert.equal(navigations.length, 1);
+});
+
+test("未结算、单局、失效、超过三天的历史、没有战报权限及旧服务响应均不出现入口", async () => {
   for (const patch of [
     { status: "playing" },
     { status: "lobby" },

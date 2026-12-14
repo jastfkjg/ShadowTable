@@ -1438,7 +1438,8 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
         d.enteringCode || d.loading || d.roomsRefreshing || d.roomSwipeDragging ||
         d.reconnecting || !d.network || d.needsLogin) return;
     const { code, day, instance } = e.currentTarget.dataset;
-    const room = d.visibleMemberRooms.find(item => item.code === code);
+    const room = d.visibleMemberRooms.find(item => item.code === code) ||
+      (d.historyExpanded && d.historyRooms.find(item => item.code === code));
     const report = roomPartyReport(room);
     if (!report || report.day !== day || room.createdAt !== Number(instance)) return;
     this.openingPartyReport = true;

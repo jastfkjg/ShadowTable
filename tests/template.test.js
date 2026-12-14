@@ -850,9 +850,9 @@ test("牌桌空态与有效列表一致，计数缺失或过期不会和卡片�
   const data = { ...base, memberRooms: rooms, ...roomList.present(rooms, "all", now) };
   for (const availableRoomCount of [0, undefined]) {
     const shown = JSON.stringify(render({ ...data, availableRoomCount }));
-    assert.match(shown, /696130/); assert.match(shown, /464905/); assert.match(shown, /最近结束/);
+    assert.match(shown, /696130/); assert.match(shown, /464905/); assert.doesNotMatch(shown, /最近结束/);
     assert.doesNotMatch(shown, /还没有牌桌|没有符合条件的牌桌/);
-    const historyRooms = [{ ...rooms[1], lastActivityAt: now - roomList.HISTORY_AFTER }];
+    const historyRooms = [{ ...rooms[1], lastActivityAt: now - 86400000 }];
     const history = JSON.stringify(render({ ...base, memberRooms: historyRooms,
       ...roomList.present(historyRooms, "all", now), availableRoomCount, historyExpanded: false }));
     assert.match(history, /历史牌桌/); assert.doesNotMatch(history, /还没有牌桌|没有符合条件的牌桌/);
@@ -2261,6 +2261,23 @@ test('小程序移除后的房间列表不显示撤销条', () => {
   const tree = render({...base,undoRoom:{code:'123456',until:Date.now()+8000}});
   assert.equal(nodes(tree).some(n=>n.attr?.bindtap==='undoRemoveRoom'),false);
   assert.equal(nodes(tree).some(n=>n.attr?.class?.includes('room-undo')),false);
+});
+
+test("我的牌桌先展示房主与座位，再展示房间号，仅最近参玩的牌桌高亮", () => {
+  const now = Date.now();
+  const rooms = [
+    { code: "320156", status: "lobby", statusLabel: "待开局", isHost: true, seat: 1, tableActivityAt: now },
+    { code: "683521", status: "ended", statusLabel: "已结束", boardName: "十二骑士（10人）",
+      hostName: "小明", seat: 3, lastPlayedAt: now, tableActivityAt: now },
+  ];
+  const tree = render({ ...base, memberRooms: rooms, ...require("../miniprogram/room-list").present(rooms, "all", now) });
+  const cards = nodes(tree).filter(n => n.attr?.class?.includes("room-list-item"));
+  const label = n => typeof n === "object" ? (n.children || []).map(label).join("") : String(n);
+  assert.match(cards[0].attr.class, /is-preferred/);
+  assert.doesNotMatch(cards[1].attr.class, /is-preferred/);
+  assert.match(label(cards[0]), /十二骑士.*房主.*小明.*我在.*3 号.*已结束.*683521.*返回牌桌/);
+  assert.match(label(cards[1]), /我是房主.*我在.*1 号.*待开局.*320156.*进入房间/);
+  assert.doesNotMatch(label(tree), /最近结束|正在参与|上一局/);
 });
 
 test('点击卡片标题、房间号文字和空白进入房间，仅复制图标捕获复制事件', () => {
