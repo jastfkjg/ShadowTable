@@ -62,7 +62,7 @@ test("首次加入和重复加入不续期，实际换座、准备会续期，�
   } finally { await app.close(); }
 });
 
-test("开局后闲置12小时收进历史，旁观和重进不唤醒，其他玩家投票恢复全桌并续期", async () => {
+test("开局后闲置24小时收进历史，旁观和重进不唤醒，其他玩家投票恢复全桌并续期", async () => {
   let now = Date.now();
   const app = await launch({ clock: () => now });
   try {
@@ -87,7 +87,7 @@ test("开局后闲置12小时收进历史，旁观和重进不唤醒，其他玩
     now += DAY / 4;
     await act(host, { type: "beginActivity", kind: "vote", team: [1, 2] });
     const started = now, match = app.store.get(room.code);
-    now += DAY / 2 - 1;
+    now += DAY - 1;
     assert.equal((await list(guest)).currentRoomCount, 1);
     now++;
     assert.equal((await app.request("/api/me/rooms/111111", host.token, { action: "visit" })).status, 200);

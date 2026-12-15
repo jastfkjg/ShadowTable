@@ -539,3 +539,41 @@ test('徽章开关取消和验密失败时恢复关闭，重新输入可开启�
   assert.equal(p.data.badgeEnabled, false);
   assert.equal('settingsPassword' in writes.at(-1), false);
 });
+
+test("板子暂不计分时不弹密码框或提交计分更改，仍可复制房间号", async () => {
+  const r = {
+    ...room(), board: "queens", capacity: 10, phase: "lobby",
+    scoreSettings: { enabled: false, editable: true, unavailableReason: "本板子暂未参与计分" },
+  };
+  const copies = [];
+  const p = page({
+    login: async () => {},
+    request: async (url, method) => {
+      assert.notEqual(method, "POST");
+      return url === "/api/boards" ? { boards: BOARDS } : r;
+    },
+  }, {
+    showModal: () => assert.fail("不可用的计分项不应要求密码"),
+    setClipboardData: ({ data, success }) => { copies.push(data); success(); },
+  });
+  await p.load();
+  await p.toggleScoring({ detail: { value: true } });
+  assert.equal(p.data.scoreEnabled, false);
+  assert.equal(p.data.dirty, false);
+  p.copyRoomCode();
+  p.setData({ authorized: false });
+  p.copyRoomCode();
+  assert.deepEqual(copies, [r.code]);
+});
+
+test("人数变化时板子标题与选择器同步显示该人数的名称", async () => {
+  const r = { ...room(), phase: "lobby", board: "classic", capacity: 9 };
+  const p = page({
+    login: async () => {},
+    request: async url => url === "/api/boards" ? { boards: BOARDS } : r,
+  });
+  await p.load();
+  assert.equal(p.data.choices[p.data.boardIndex].name, "阿瓦隆 · 9人逆仆");
+  p.updateChoices(8, "classic");
+  assert.equal(p.data.choices[p.data.boardIndex].name, "阿瓦隆 · 经典基础");
+});

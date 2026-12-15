@@ -69,7 +69,7 @@
 
 `GET /api/me/rooms` 返回当前用户可见的个人牌桌记录，包括房间码、板子、公共状态、公开人数、房主昵称、本人座位与关系、个人备注、最近进入及房间活动时间。没有全局房间目录，不返回秘密角色、动作、成员列表或秘密提交计数。新邀请优先显示邀请入口；切换界面保留成员关系，真正离开仍走受规则约束的 leave 命令。
 
-进行中的牌桌以全桌 `lastGameActivityAt` 和响应的 `serverTime` 判断是否已闲置 12 小时，小程序和网页端共用分组规则。旧对局优先取发牌和玩家实际操作时间的最大值。个人高亮只依据本人的 `lastPlayedAt`。全桌有效期由 `room_lifecycle.activity` 记录，对外为 `lastActivityAt`，与个人访问时间 `lastEnteredAt` 独立。
+进行中的牌桌以全桌 `lastGameActivityAt` 和响应的 `serverTime` 判断是否已闲置 24 小时，小程序和网页端共用分组规则。旧对局优先取发牌和玩家实际操作时间的最大值。个人高亮只依据本人的 `lastPlayedAt`。全桌有效期由 `room_lifecycle.activity` 记录，对外为 `lastActivityAt`，与个人访问时间 `lastEnteredAt` 独立。
 
 SQLite `room_entries` 以 `(uid, code)` 隔离个人快照、隐藏状态、备注和最近进入时间。现有成员关系在读取时自动补齐；房间写入刷新公开快照，但不改变隐藏状态或访问排序。房间已删除、成员已离开或被移出时只返回该用户此前保存的失效快照，不再提供实时信息；创建时间用于区分重复使用的房间码。
 

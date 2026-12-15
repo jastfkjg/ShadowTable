@@ -754,7 +754,7 @@ for (const board of BOARDS.filter((b) => b.available)) {
           );
         } else if (capacity === 12) {
           vision[0] = "梅林看见莫甘娜、刺客、红兰斯洛特和奥伯伦的座位，无法分辨具体身份。";
-          vision.push("奥伯伦与包括莫甘娜在内的所有红方队友互不相认。");
+          vision.push("莫甘娜还知道奥伯伦的座位与身份。奥伯伦看不到任何红方队友。");
         }
       }
       const knights = board.id.startsWith("knights");

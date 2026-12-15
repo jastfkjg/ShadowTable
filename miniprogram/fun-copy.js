@@ -201,9 +201,10 @@
         : !known ? '尚无完整记录' : !row.countOnly && !row.opportunities ? '暂无有效机会' : !hasCount ? '暂无次数' : '查看说明';
       const url = row.noSamples ? '' : '/pages/matches/matches?fun=' + encodeURIComponent(row.id) + '&mode=' + encodeURIComponent(mode);
       const roleLabel = ({ survival:'生存趣事', defense:'守卫 / 魔术师', kill:'击杀技能', knife:'刀客', gun:'猎人', duel:'骑士' })[group] || row.roleLabel || card.title || titles[group] || '趣味记录';
+      const scopedRole = (mode === 'all' || ((multipleModes || row.noSamples) && group !== 'honor') ? (modeLabels[mode] || mode) + ' · ' : '') + roleLabel;
       return { ...row, key: mode + ':' + row.id, mode, url, hasCount, known,
         title: row.honorTitle || row.label, icon: '/assets/' + image, iconTone,
-        roleLabel: (mode === 'all' || ((multipleModes || row.noSamples) && group !== 'honor') ? (modeLabels[mode] || mode) + ' · ' : '') + roleLabel,
+        roleLabel: scopedRole, cardRoleLabel: mode === 'all' ? roleLabel : scopedRole,
         valueLabel: known ? String(row.count) : '—', unit: known ? row.unit || '次' : '',
         color: !hasCount ? 'muted' : group === 'honor' ? row.id === 'honor_mvp' ? 'mvp' : 'svp' : group === 'survival' ? 'purple' : row.id.endsWith('failed') ? 'muted' : positive ? 'good' : 'evil',
         rateLabel, sampleLabel, stateLabel,

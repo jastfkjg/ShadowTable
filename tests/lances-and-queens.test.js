@@ -215,8 +215,10 @@ for (const capacity of [11, 12]) {
     assert.deepEqual(Object.values(room.roles).sort(), base.concat(reverseGame ? ["reverse"] : ["servant", "oberon"]).sort());
     const extra = player(room, reverseGame ? "reverse" : "oberon");
     assert.ok(vision(room, "merlin").players.some(p => p.seat === extra.seat && !p.role));
-    assert.deepEqual(vision(room, "morgana").players.map(p => p.seat),
-      room.players.filter(p => ["assassin", "redQueen", "redLancelot"].includes(room.roles[p.uid])).map(p => p.seat));
+    const allies = ["assassin", "redQueen", "redLancelot"];
+    if (capacity === 12) allies.push("oberon");
+    assert.deepEqual(vision(room, "morgana").players,
+      room.players.filter(p => allies.includes(room.roles[p.uid])).map(p => ({ seat: p.seat, role: privateView(room, p.uid).role })));
     for (const role of ["redQueen", "redLancelot", "assassin"]) {
       assert.deepEqual(vision(room, role).players.map(p => p.seat), [player(room, "morgana").seat]);
     }

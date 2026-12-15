@@ -90,9 +90,9 @@ Page({
     }
   },
   updateChoices(capacity, boardId) {
-    const choices = this.data.boards.filter(
-      (b) => b.available && b.counts.includes(capacity),
-    );
+    const choices = this.data.boards
+      .filter((b) => b.available && b.counts.includes(capacity))
+      .map((b) => ({ id: b.id, name: b.namesByCapacity?.[capacity] || b.name }));
     const selected = choices.find((b) => b.id === boardId) || choices[0];
     this.setData({
       fairyEnabled: capacity !== this.data.capacity ? capacity >= 8 : this.data.fairyEnabled,
@@ -106,9 +106,18 @@ Page({
     });
     this.updateDirty();
   },
+  copyRoomCode() {
+    const code = this.data.room?.code;
+    if (!this.data.authorized || !code) return;
+    wx.setClipboardData({
+      data: code,
+      success: () => wx.showToast({ title: "房间号已复制", icon: "success" }),
+      fail: () => wx.showToast({ title: "复制失败，请再试一次", icon: "none" }),
+    });
+  },
   toggleRecordPurpose(e) {
     if (this.settingsLocked() || !this.data.room?.recordSettings?.editable) return;
-    this.setData({recordPurpose:e.detail.value ? "test" : "normal"});
+    this.setData({ recordPurpose: e.detail.value ? "normal" : "test" });
     this.updateDirty();
     return this.save();
   },
@@ -162,6 +171,7 @@ Page({
   },
   async toggleProtected(kind, enabled) {
     if (this.settingsLocked() || !this.data.room?.[kind + "Settings"]?.editable) return;
+    if (kind === "score" && this.data.room.scoreSettings.unavailableReason) return;
     const field = kind + "Enabled";
     let password;
     if (enabled) {

@@ -6,7 +6,7 @@
 })(typeof window === "undefined" ? this : window, function () {
   // A gathering day begins at 06:00 in Shanghai (22:00 UTC).
   const partyDay = time => Math.floor((time + 2 * 3600000) / 86400000);
-  const playingIdleMs = 12 * 3600000;
+  const playingIdleMs = 24 * 3600000;
   function gameTime(room) {
     return room.lastGameActivityAt ?? (room.updatedAt || room.lastPlayedAt || room.lastActivityAt || room.tableActivityAt || room.createdAt);
   }
