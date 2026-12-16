@@ -19,6 +19,8 @@ const { selectTab, switchHomeTab } = require("../../tab-navigation");
 const resultFlow = resultRegistration.flow;
 // Hardware keyboards and some clients never report a positive keyboard height.
 const ENTRY_KEYBOARD_WAIT_MS = 450;
+// Focus and keyboardheightchange can report different heights a few frames apart.
+const ENTRY_KEYBOARD_SETTLE_MS = 64;
 function roomPartyReport(room) {
   const report = room?.partyReport;
   if (!report || room.available === false || room.status !== "ended" || !/^\d{6}$/.test(room.code) ||
@@ -720,7 +722,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       const synced = new Date(this.roomsServerTime);
       const roomsSyncLabel = `${String(synced.getHours()).padStart(2, "0")}:${String(synced.getMinutes()).padStart(2, "0")}`;
       this.dismissRoomSwipe();
-      this.updateChangedData({ memberRooms: items, roomsSyncLabel, activeRooms: items.filter(r => r.status === "playing" && r.available !== false),
+      this.updateChangedData({ memberRooms: items, roomsSyncLabel, activeRooms: items.filter(r => r.status === "playing" && roomList.isCurrent(r, this.roomsServerTime)),
         ...roomList.present(items, this.data.roomListFilter, this.roomsServerTime), serverConnected: true, network: true });
       this.syncConnectionFeedback();
     }
@@ -1541,14 +1543,19 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     }, () => {
       if (revision !== this.entrySheetRevision || !this.alive || !this.foreground || !this.data.entrySheet) return;
       if (!this.entryAwaitingKeyboard) return this.syncRoomSheetLayout("entry");
-      this.entryKeyboardWaitTimer = setTimeout(() => {
-        if (revision !== this.entrySheetRevision) return;
-        this.clearEntryKeyboardWait();
-        this.syncRoomSheetLayout("entry");
-      }, ENTRY_KEYBOARD_WAIT_MS);
+      this.waitForEntryKeyboard(ENTRY_KEYBOARD_WAIT_MS);
       this.setData({ entryFocusedField: field });
     });
     if (hadKeyboard && !field) wx.hideKeyboard?.();
+  },
+  waitForEntryKeyboard(delay) {
+    clearTimeout(this.entryKeyboardWaitTimer);
+    const revision = this.entrySheetRevision;
+    this.entryKeyboardWaitTimer = setTimeout(() => {
+      if (revision !== this.entrySheetRevision) return;
+      this.clearEntryKeyboardWait();
+      this.syncRoomSheetLayout("entry");
+    }, delay);
   },
   clearEntryKeyboardWait() {
     clearTimeout(this.entryKeyboardWaitTimer);
@@ -1596,10 +1603,14 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     if (!this.data.entrySheet || !this.foreground || !Number.isFinite(e.detail.height)) return;
     const height = Math.max(0, e.detail.height);
     if (height === this.data.entryKeyboardHeight) return;
+    if (this.entryAwaitingKeyboard) {
+      this.waitForEntryKeyboard(ENTRY_KEYBOARD_SETTLE_MS);
+      this.setData({ entryKeyboardHeight: height });
+      return;
+    }
     const revision = this.entrySheetRevision;
     this.setData({ entryKeyboardHeight: height, entryScrollTarget: "" }, () => {
       if (!this.alive || !this.foreground || !this.data.entrySheet || revision !== this.entrySheetRevision || height !== this.data.entryKeyboardHeight) return;
-      if (height > 0 && this.entryAwaitingKeyboard) this.clearEntryKeyboardWait();
       if (this.data.entryFocusedField)
         this.setData({ entryScrollTarget: this.data.entryFocusedField === "code" ? "entry-code-block" : "entry-name-block" });
       this.syncRoomSheetLayout("entry");
@@ -1612,12 +1623,16 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     this.sheetLayoutRevisions = this.sheetLayoutRevisions || {};
     const revision = this.sheetLayoutRevisions[kind] = (this.sheetLayoutRevisions[kind] || 0) + 1;
     const entryRevision = this.entrySheetRevision;
+    const keyboardHeight = entry ? this.data.entryKeyboardHeight : 0;
     const applyHeight = height => {
       if (!this.alive || !this.foreground || !this.data[openKey] || revision !== this.sheetLayoutRevisions[kind] || entry && entryRevision !== this.entrySheetRevision) return;
+      if (entry && keyboardHeight !== this.data.entryKeyboardHeight) return;
       const patch = {}, key = entry ? "entryBodyHeight" : "roomRulesBodyHeight";
       if (height !== null && this.data[key] !== height) patch[key] = height;
       const measuringKey = entry ? "entryMeasuring" : "roomRulesMeasuring";
       if (this.data[measuringKey]) patch[measuringKey] = false;
+      if (keyboardHeight && this.data.entryMeasuring && this.data.entryFocusedField)
+        patch.entryScrollTarget = this.data.entryFocusedField === "code" ? "entry-code-block" : "entry-name-block";
       if (Object.keys(patch).length) this.setData(patch);
     };
     if (!wx.createSelectorQuery) { applyHeight(null); return; }
@@ -1627,7 +1642,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       const prefix = entry ? ".entry" : ".room-rules";
       for (const suffix of ["-backdrop", "-sheet-top", "-sheet-fields", "-sheet-footer"]) query.select(prefix + suffix).boundingClientRect();
       query.exec(rects => {
-        applyHeight(roomSheet.fitBody(rects, entry ? this.data.entryKeyboardHeight : 0));
+        applyHeight(roomSheet.fitBody(rects, keyboardHeight));
       });
     };
     if (wx.nextTick) wx.nextTick(run); else run();

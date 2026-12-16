@@ -3,8 +3,13 @@
 .entry-backdrop { position:fixed; inset:0; z-index:900; background:var(--overlay-scrim); animation:room-sheet-scrim-in 160ms ease-out; }
 form.entry-panel.entry-sheet { --entry-divider:rgba(177,191,198,.13); position:absolute; left:0; right:0; width:100%; max-width:600px; max-height:var(--entry-available-height); margin:0 auto; padding:0; border:0; border-radius:var(--sheet-radius) var(--sheet-radius) 0 0; background:var(--surface); overflow:hidden; box-sizing:border-box; box-shadow:0 -1px 0 rgba(177,191,198,.16); animation:room-sheet-in 180ms ease-out; }
 /* Opacity keeps the mounted input focusable while waiting for the keyboard and measuring. */
-.entry-backdrop.is-measuring { background:transparent; animation:none; }
+.entry-backdrop.is-measuring:not(.is-join) { background:transparent; animation:none; }
 .entry-backdrop.is-measuring form.entry-panel.entry-sheet { opacity:0; pointer-events:none; animation:none; }
+/* Dim the lobby on tap, then fade in the focused form without moving the native input. */
+.entry-backdrop.is-join form.entry-panel.entry-sheet { animation:none; }
+@media(prefers-reduced-motion:no-preference) {
+  .entry-backdrop.is-join:not(.is-measuring) form.entry-panel.entry-sheet { transition:opacity 120ms ease-out; }
+}
 /* Keep the flex layout on a view inside WeChat's native form wrapper. */
 .entry-sheet-layout { display:flex; flex-direction:column; max-height:var(--entry-available-height); }
 .is-create .entry-sheet-layout { height:var(--entry-available-height); }

@@ -80,13 +80,13 @@ function reason(game, players) {
 
 const person = (player) => ({ name: player.name, avatarUrl: player.avatarUrl });
 
-function awardLeaders(ranked, key) {
-  const leaders = ranked.filter((p) => p[key] > 0).sort((a, b) => b[key] - a[key]);
+function awardLeaders(players, key) {
+  const leaders = players.filter((p) => p[key] > 0).sort((a, b) => b[key] - a[key]);
   return leaders.filter((p) => p[key] === leaders[0][key]).map((p) => ({ ...person(p), count: p[key] }));
 }
 
-function topPoints(ranked) {
-  const rows = ranked.filter((p) => p.points !== null).sort((a, b) => b.points - a.points);
+function topPoints(players) {
+  const rows = players.filter((p) => p.visible && p.points !== null).sort((a, b) => b.points - a.points);
   const top = [];
   let rank = 0;
   for (const [index, p] of rows.entries()) {
@@ -175,17 +175,17 @@ function read(store, room, uid, params) {
       }
       return match;
     });
-  const ranked = [...totals.values()].filter((p) => p.visible);
+  const participants = [...totals.values()];
   return {
     day,
     startedAt: games[0].startedAt,
     endedAt: games.at(-1).endedAt,
-    players: totals.size,
+    players: participants.length,
     boardName: games.every((g) => g.boardName === games[0].boardName) ? games[0].boardName : "本桌多种板子",
     games,
-    mvp: awardLeaders(ranked, "mvp"),
-    svp: awardLeaders(ranked, "svp"),
-    points: topPoints(ranked),
+    mvp: awardLeaders(participants, "mvp"),
+    svp: awardLeaders(participants, "svp"),
+    points: topPoints(participants),
   };
 }
 

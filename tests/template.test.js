@@ -492,7 +492,9 @@ test('榜单顶部移除分享入口，保留规则与忙碌状态提示', () =>
   const renderRank=data=>template({loading:false,loadingMore:false,visibilitySaving:false,shareOpening:false,...data});
   const own=renderRank({board:{rows:[],metric:'games'}});
   assert.equal(byHandler(own,'shareLeaderboard'),undefined);
-  assert.ok(byHandler(own,'toggleRules'));
+  const rules = byHandler(own,'toggleRules');
+  assert.equal(rules.attr.ariaLabel, '榜单规则');
+  assert.ok(nodes(rules).some(node => node.children?.includes('规则')));
   assert.match(JSON.stringify(own),/暂无公开排名/);
   const board={rows:[],metric:'games'};
   const empty=renderRank({board,shareNotice:'当前榜单暂无本人成绩，完成相关对局后再来分享。'});
@@ -2101,7 +2103,7 @@ test('趣味单指标把比例和样本一起呈现，未知与零机会不显�
   const renderMetric = extra => renderStatsShell({tab:'fun',stats:{fun:presentFun({legacyGames:0,cards:[{id:'classic:shield',title:'好人',metrics:[{...metric,...extra}]}]})}});
   const textOf = tree => nodes(tree).flatMap(n => (n.children || []).filter(c => typeof c === 'string')).join('');
   const zero = renderMetric({});
-  assert.match(textOf(zero), /成功率 0%0 \/ 1 次/);
+  assert.match(textOf(zero), /成功率 0%0\/1 次/);
   assert.ok(byHandler(zero,'openFunMatches'));
   const unknown = textOf(renderMetric({value:null,rate:null}));
   assert.match(unknown,/—.*尚无完整记录/); assert.doesNotMatch(unknown,/成功率|成功 0/);
@@ -2121,6 +2123,12 @@ test('趣味称号网格保持全部指标、玩法范围与回查入口', () =>
   assert.equal(fun.totalCount,47);
   assert.equal(fun.tiles.find(tile => tile.id === 'good_shield').icon,'/assets/record-shield-good.svg');
   const tree=renderStatsShell({tab:'fun',stats:{fun}});
+  const identities = nodes(tree).filter(n => n.attr?.class === 'fun-record-identity');
+  const labels = identities.map(n => n.children[1].children.join(''));
+  assert.ok(labels.includes('派西维尔'));
+  assert.ok(labels.includes('经典 · 刺客'));
+  assert.ok(labels.includes('十二骑士 · 刀客'));
+  assert.ok(labels.every(label => !label.startsWith('全部玩法 · ')));
   assert.equal(nodes(tree).filter(node=>node.attr?.bindtap==='openFunMatches').length,3);
   assert.equal(nodes(tree).filter(node=>node.attr?.class==='fun-record ').length,3);
 });
@@ -2234,11 +2242,12 @@ test('首页仅展示快捷入口，表单按需展开，复制与更多使用�
   assert.match(nodes(missingRoom).find(n => n.attr?.class?.includes('entry-code-field')).attr.class, /has-error/);
 });
 
-test('房间面板测量时遮罩与表单共用入场状态，键盘弹出后不再进入测量态', () => {
+test('加入面板从测量到显示使用同一遮罩样式，创建面板保持独立入场', () => {
   for (const entryMode of ['join', 'create']) {
-    for (const [entryMeasuring, entryKeyboardHeight] of [[true, 0], [false, 0], [false, 280]]) {
+    for (const [entryMeasuring, entryKeyboardHeight] of [[true, 0], [true, 280], [false, 0], [false, 280]]) {
       const tree = render({ ...base, entrySheet: true, entryMode, entryMeasuring, entryKeyboardHeight });
       const backdrop = nodes(tree).find(n => n.attr?.class?.includes('entry-backdrop'));
+      assert.equal(backdrop.attr.class.split(/\s+/).includes('is-join'), entryMode === 'join');
       assert.equal(backdrop.attr.class.split(/\s+/).includes('is-measuring'), entryMeasuring);
       assert.ok(nodes(backdrop).some(n => n.tag === 'wx-form'));
     }

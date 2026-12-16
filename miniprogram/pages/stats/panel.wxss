@@ -1,6 +1,28 @@
 @import "../../fun-records.wxss";
 .stats-page { padding-top:8px; }
 .stats-pressed { opacity:.72; }
+/* The mini program keeps the match shortcut beside the identity, leaving both stats the full row. */
+.fun-page .fun-records-filters { gap:6px; margin-bottom:12px; }
+.fun-page .fun-records-filters button { font-size:14px; }
+.fun-page .fun-records-grid { gap:10px; }
+.fun-page .fun-record.is-quiet { background:#192832; }
+.fun-page button.fun-record-entry { min-height:144px; padding:12px 13px 13px; }
+.fun-page .fun-record-identity { gap:6px; min-height:27px; }
+.fun-page .has-matches .fun-record-identity { padding-right:31px; }
+.fun-page .fun-record-icon.is-portrait { height:27px; margin-left:0; }
+.fun-page .fun-record-main button.fun-record-link { top:3px; bottom:auto; height:44px; }
+.fun-page .fun-record-title { flex:1 0 auto; min-height:21px; font-size:15px; font-weight:550; }
+.fun-page .fun-record.is-quiet .fun-record-title { color:#cad4d9; font-weight:500; }
+.fun-page .fun-record-bottom { margin-top:7px; padding-right:0; }
+.fun-page .fun-record-value { font-size:24px; line-height:1.28; }
+.fun-page .fun-record-value.muted { color:#899da9; font-weight:400; }
+.fun-page .fun-record-unit { color:var(--muted); }
+.fun-page .fun-record-caption { padding-right:0; margin-top:4px; gap:2px 5px; }
+@media (max-width:370px) {
+  .fun-page button.fun-record-entry { padding:11px; }
+  .fun-page .has-matches .fun-record-identity { padding-right:33px; }
+  .fun-page .fun-record-caption { gap:2px; font-size:11px; }
+}
 .overview-card { padding:24px 12px 10px; border-radius:22px; background:var(--surface); }
 .overview-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
 .overview-metric { min-width:0; text-align:center; }

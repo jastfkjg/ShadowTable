@@ -654,5 +654,7 @@ test("兰斯与王后陪测台批量投票同时提交三名玩家各自选好�
   assert.equal(await panel.batch("approve"), 10);
   const { queens } = a.app.store.get(code);
   assert.deepEqual(queens.used, { redLancelot: true, blueLancelot: true, blueQueen: true });
-  assert.match(queens.reports[0].text, /红兰斯已使用改票技能，蓝兰斯已使用改票技能/);
+  await panel.refresh();
+  const queen = panel.actors.find(actor => actor.secret.role.includes("蓝王后"));
+  assert.equal(queen.secret.skillHistory[0].text, "红兰斯本次使用，蓝兰斯本次使用。");
 });

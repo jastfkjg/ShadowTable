@@ -717,7 +717,7 @@ function createApp({
         details = completeActionDetails(details, auditBefore, room);
         if (match?.[2] === "delete") store.remove(room.code);
         else {
-          store.save(room);
+          store.save(room, { before: auditBefore ?? null, action: match?.[2] === "commands" ? b.type : match?.[2] });
           if (path === "/api/rooms" || match?.[2] === "join") {
             store.visitRoom(uid, room.code);
             if (b.confirmNickname !== undefined) {

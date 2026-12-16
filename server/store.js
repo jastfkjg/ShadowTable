@@ -3,7 +3,7 @@ const { DatabaseSync } = require("node:sqlite");
 const { mkdirSync, chmodSync } = require("node:fs");
 const { dirname } = require("node:path");
 const { randomUUID, createHash } = require("node:crypto");
-const { expireQueenNight, roomSummary, RuleError, roleName } = require("./engine");
+const { expireQueenNight, roomSummary, roomActivity, RuleError, roleName } = require("./engine");
 const { ROOM_IDLE_DAYS, roomActivityCutoff } = require("./retention");
 const { factionLabels } = require("../miniprogram/role-portraits");
 const scoring = require("./scoring");
@@ -19,6 +19,11 @@ const companion = player => player.uid.startsWith("test:");
 // Keep only the table context needed to correct real players' results.
 const companionContext = ({ uid, name, seat, role, roleId, alive, faction }) =>
   ({ uid, name, seat, role, roleId, alive, faction });
+function lastGameActivity(room) {
+  // Older deals only have per-player timestamps. Never infer play from a visit.
+  return room.lastGameActivityAt ?? (Math.max(room.startedAt || 0, ...room.players.map(p => p.lastPlayedAt || 0)) ||
+    room.updatedAt || room.createdAt);
+}
 function correctReverseTarget(match, reason, target, players) {
   if (target !== undefined) {
     if (!scoring.isReverseBoard(match) || reason !== "assassination") throw new RuleError("仅逆仆局的三绿刺杀可填写逆仆刀目标");
@@ -273,7 +278,6 @@ class Store {
   visitRoom(uid, code) {
     this.accessibleRoom(code);
     this.db.prepare("UPDATE room_entries SET hidden=0, entered=? WHERE uid=? AND code=?").run(this.clock(), uid, code);
-    this.touchRoom(code);
   }
   roomExpired(room, activity) {
     if (!room) return false;
@@ -301,30 +305,36 @@ class Store {
       const lastPlayedAt = seated ? Math.max(player.lastPlayedAt || 0, room.startedAt || 0) : 0;
       const tableActivityAt = Math.max(snapshot.createdAt || 0, lastPlayedAt,
         available ? player?.tableActivityAt || 0 : 0, seated ? room.matchRecord?.endedAt || 0 : 0);
+      const playing = available && snapshot.status === "playing" && room.phase !== "terminated";
       return { ...snapshot, ...(available && room.phase === "terminated" ? { status: "ended" } : {}), note: entry.note, lastEnteredAt: entry.entered,
         lastPlayedAt, tableActivityAt,
+        ...(playing ? { lastGameActivityAt: lastGameActivity(room) ?? entry.activity } : {}),
         ...(party ? { partyReport: party } : {}),
-        lastActivityAt: available ? entry.activity || snapshot.updatedAt || snapshot.createdAt || 0 : snapshot.updatedAt || snapshot.createdAt || 0, available,
+        lastActivityAt: available ? entry.activity ?? snapshot.updatedAt ?? snapshot.createdAt ?? 0 : snapshot.updatedAt || snapshot.createdAt || 0, available,
         ...(available ? {} : { status: "unavailable", phaseName: expired ? "连续 " + ROOM_IDLE_DAYS + " 天无活动，房间已失效" : room && member ? "房间已失效" : room ? "已离开或被移出" : "房间已解散", canLeave: false, isHost: false }) };
     }).sort((a,b) => (["playing", "lobby", "ended", "unavailable"].indexOf(a.status) - ["playing", "lobby", "ended", "unavailable"].indexOf(b.status)) || b.lastEnteredAt - a.lastEnteredAt || a.code.localeCompare(b.code));
   }
-  save(room) {
+  save(room, { before = this.get(room.code), action } = {}) {
+    const activity = roomActivity(before, room, action);
+    const now = this.clock();
+    if (!["lobby", "ended", "terminated"].includes(room.phase)) {
+      room.lastGameActivityAt = activity === "game" ? now : lastGameActivity(room) ??
+        this.db.prepare("SELECT activity FROM room_lifecycle WHERE code=?").get(room.code)?.activity ?? now;
+    }
+    if (activity) room.updatedAt = now;
     if (room.matchRecord) room.matchRecord.players = room.matchRecord.players.map(player => companion(player) ? companionContext(player) : player);
     if (room.matchRecord) this.archiveMatch(room.matchRecord);
     if (room.matchRecord) room.recordManagement = management.control(this,room.matchRecord.id);
-    room.updatedAt = this.clock();
     this.db
       .prepare(
         "INSERT INTO rooms VALUES(?,?) ON CONFLICT(code) DO UPDATE SET state=excluded.state",
       )
       .run(room.code, JSON.stringify(room));
-    this.db.prepare("INSERT INTO room_lifecycle(code,phase,activity) VALUES(?,?,?) ON CONFLICT(code) DO UPDATE SET phase=excluded.phase,activity=excluded.activity,pending_since=0").run(room.code, room.phase, this.clock());
+    this.db.prepare(`INSERT INTO room_lifecycle(code,phase,activity) VALUES(?,?,?)
+      ON CONFLICT(code) DO UPDATE SET phase=excluded.phase,
+      activity=CASE WHEN ? THEN excluded.activity ELSE activity END`).run(room.code, room.phase, now, activity ? 1 : 0);
     this.db.prepare("UPDATE room_entries SET unavailable_since=? WHERE code=? AND unavailable_since=0").run(this.clock(), room.code);
     for (const uid of new Set([room.host, ...room.players.map(p => p.uid), ...(room.spectators || []).map(p => p.uid)])) this.trackRoom(room, uid);
-  }
-  touchRoom(code) {
-    // Explicit entry renews the room; reading/polling details does not.
-    this.db.prepare("UPDATE room_lifecycle SET activity=?,pending_since=0 WHERE code=?").run(this.clock(), code);
   }
   remove(code) {
     this.db.prepare("DELETE FROM sessions WHERE uid LIKE ?").run(`test:${code}:%`);

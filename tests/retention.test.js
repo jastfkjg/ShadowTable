@@ -16,7 +16,7 @@ function endedRoom() {
   run(room, "finishTools", { scoreReason: "assassination", scoreTarget: 0 });
   return room;
 }
-test("所有阶段满7天失效并分批回收，主动进入重新计时", () => {
+test("所有阶段满7天失效并分批回收，重新进入不续期，同房重开才续期", () => {
   let now = Date.now(); const store = new Store(":memory:", { clock: () => now });
   try {
     const ended = endedRoom(); store.save(ended);
@@ -26,7 +26,8 @@ test("所有阶段满7天失效并分批回收，主动进入重新计时", () =
     const playing = newRoom("555555", "wx:host", "房主"); playing.phase = "tools"; store.save(playing);
     const legacy = newRoom("666666", "wx:host", "房主"); legacy.phase = "ended"; store.save(legacy);
     const stale = [ended, terminated, lobby, playing, legacy];
-    now += 2 * DAY; store.visitRoom("wx:host", renewed.code);
+    now += 2 * DAY; store.visitRoom("wx:host", ended.code);
+    run(renewed, "rematch"); store.save(renewed);
     now += 5 * DAY - 1;
     for (const room of stale) assert.equal(store.roomExpired(room), false);
     assert.equal(cleanup(store).rooms, 0);
@@ -39,6 +40,26 @@ test("所有阶段满7天失效并分批回收，主动进入重新计时", () =
     assert.ok(store.get(renewed.code));
     now += 2 * DAY; assert.equal(cleanup(store).rooms, 1);
   } finally { store.close(); }
+});
+test("重启不会把进入时间或无操作的保存当成有效活动", () => {
+  let now = Date.now();
+  const dir = mkdtempSync(join(tmpdir(), "shadow-visit-expiry-")), file = join(dir, "rooms.sqlite");
+  const open = () => new Store(file, { clock: () => now });
+  let store = open();
+  try {
+    const room = newRoom("112655", "host", "房主");
+    store.save(room);
+    const created = now;
+    now += 6 * DAY;
+    store.visitRoom("host", room.code);
+    store.save(store.get(room.code));
+    store.close(); store = open();
+    const [row] = store.personalRooms("host");
+    assert.equal(row.lastEnteredAt, now);
+    assert.equal(row.lastActivityAt, created);
+    now += DAY;
+    assert.throws(() => store.accessibleRoom(room.code), { status: 410 });
+  } finally { store.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 test("升级时缺少时间字段的旧对局只补一次活动时间，后续重启不会续期", () => {
   let now = Date.now();
@@ -53,7 +74,13 @@ test("升级时缺少时间字段的旧对局只补一次活动时间，后续�
     store.db.prepare("INSERT INTO rooms(code,state) VALUES(?,?)").run(room.code, JSON.stringify(room));
     store.close(); store = open();
     assert.ok(store.accessibleRoom(room.code));
-    now += 7 * DAY;
+    const firstSeen = now;
+    now += 6 * DAY;
+    const loaded = store.accessibleRoom(room.code);
+    enter(loaded, "guest", "旁观");
+    store.save(loaded, { action: "join" });
+    assert.equal(store.personalRooms("host")[0].lastGameActivityAt, firstSeen);
+    now += DAY;
     store.close(); store = open();
     assert.throws(() => store.accessibleRoom(room.code), { status: 410 });
     assert.equal(cleanup(store).rooms, 1);
@@ -95,7 +122,8 @@ test("准备房间满7天直接回收，失效条目90天后清理且备注保�
   try {
     for (const code of ["111111", "222222", "333333"]) store.save(newRoom(code, "host", "房主"));
     store.db.prepare("UPDATE room_entries SET note='周五朋友局' WHERE code='333333'").run();
-    now += 6 * DAY; store.visitRoom("host", "111111");
+    now += 6 * DAY;
+    const ready = store.get("111111"); run(ready, "ready", { ready: true }); store.save(ready);
     now += DAY;
     assert.equal(cleanup(store).rooms, 2); assert.ok(store.get("111111"));
     assert.equal(store.personalRooms("host").find(r => r.code === "222222").available, false);

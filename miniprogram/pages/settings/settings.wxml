@@ -1,4 +1,10 @@
 <import src="../../loading-placeholder.wxml" />
+<!-- Each label owns one native switch. The track only displays its state. -->
+<template name="settingsTrack">
+  <view aria-hidden="true" class="settings-track {{on?'is-on':''}} {{locked?'is-locked':''}}">
+    <view class="settings-thumb"><image wx:if="{{locked}}" class="settings-lock" src="/assets/table-lock.svg" /></view>
+  </view>
+</template>
 <app-nav title="房间设置" back="{{true}}" backLabel="返回牌桌" bindback="back" />
 <view class="page settings-page">
   <template wx:if="{{loading && !room}}" is="loadingPlaceholder" data="{{kind:'list'}}" />
@@ -6,52 +12,112 @@
   <button hover-class="none" wx:if="{{error && !connectionVisible && authorized && (dirty || pendingSave)}}" class="secondary" bindtap="save" disabled="{{busy || refreshing || pendingTransfer || pendingKick}}">重试保存</button>
   <block wx:if="{{!loading && authorized}}">
     <view class="settings-header">
-      <view class="settings-header-top"><view class="settings-eyebrow">房间 {{room.code}} · 管理员</view><view class="settings-save-status" role="status">{{pendingSave?(busy?'正在保存…':'保存未确认'):dirty?'尚未保存':''}}</view></view>
-      <view class="settings-title">{{room.boardName}}</view>
-      <view class="settings-header-meta"><view class="muted">{{room.capacity}} 人</view><view class="settings-meta-dot" aria-hidden="true">·</view><view class="settings-phase {{room.phase==='lobby'?'settings-phase-lobby':''}}">{{room.phase==='lobby'?'准备中':room.phase==='ended'?'本局已结束':room.phase==='terminated'?'本局已终止':'对局进行中'}}</view></view>
-    </view>
-    <view class="settings-section-title">房间配置</view>
-    <view class="settings-section settings-config">
-      <picker wx:if="{{room.phase==='lobby'}}" class="settings-config-picker" range="{{capacities}}" value="{{capacityIndex}}" bindchange="pickCapacity" disabled="{{busy || refreshing || pendingSave || pendingTransfer || pendingKick}}">
-        <view class="settings-config-row {{busy || refreshing || pendingSave || pendingTransfer || pendingKick ? 'settings-config-disabled' : ''}}"><text class="settings-config-label">人数</text><text class="settings-config-value">{{capacity}} 人</text><text class="settings-config-chevron" aria-hidden="true">›</text></view>
+      <view class="settings-header-top">
+        <button class="settings-code" bindtap="copyRoomCode" aria-label="{{'复制房间号'+room.code}}" hover-class="none">
+          <text>房间 {{room.code}}</text><image src="/assets/sheet-copy.svg" aria-hidden="true" />
+        </button>
+        <view class="settings-separator" aria-hidden="true" />
+        <text wx:if="{{!pendingSave && !dirty}}">管理员</text>
+        <text class="settings-save-status" role="status">{{pendingSave?(busy?'正在保存…':'保存未确认'):dirty?'尚未保存':''}}</text>
+      </view>
+      <picker wx:if="{{room.phase==='lobby'}}" class="settings-board-picker" range="{{choices}}" range-key="name" value="{{boardIndex}}" bindchange="pickBoard" disabled="{{busy || refreshing || pendingSave || pendingTransfer || pendingKick}}" aria-label="修改板子">
+        <view class="settings-title"><text>{{choices[boardIndex].name || room.boardName}}</text><view class="settings-chevron" aria-hidden="true" /></view>
       </picker>
-      <view wx:else class="settings-config-row"><text class="settings-config-label">人数</text><text class="settings-config-value settings-config-readonly">{{room.capacity}} 人</text></view>
-      <picker wx:if="{{room.phase==='lobby'}}" class="settings-config-picker" range="{{choices}}" range-key="name" value="{{boardIndex}}" bindchange="pickBoard" disabled="{{busy || refreshing || pendingSave || pendingTransfer || pendingKick}}">
-        <view class="settings-config-row {{busy || refreshing || pendingSave || pendingTransfer || pendingKick ? 'settings-config-disabled' : ''}}"><text class="settings-config-label">板子</text><text class="settings-config-value">{{choices[boardIndex].name}}</text><text class="settings-config-chevron" aria-hidden="true">›</text></view>
-      </picker>
-      <view wx:else class="settings-config-row"><text class="settings-config-label">板子</text><text class="settings-config-value settings-config-readonly">{{room.boardName}}</text></view>
-    </view>
-    <view class="settings-section-title">对局规则</view>
-    <view class="settings-section settings-rules">
-      <view wx:if="{{room.recordSettings}}" class="settings-row settings-rule">
-        <view class="settings-row-content"><view>不计战绩</view><view class="settings-caption">保留对局记录，不计入胜率、积分和趣味统计。{{room.recordSettings.editable?'发牌后固定':'本局设置已固定'}}</view></view>
-        <switch checked="{{recordPurpose==='test'}}" bindchange="toggleRecordPurpose" color="#c3a361" disabled="{{busy || refreshing || pendingSave || pendingTransfer || pendingKick || !room.recordSettings.editable}}" aria-label="不计战绩" />
+      <view wx:else class="settings-title">{{room.boardName}}</view>
+      <view class="settings-header-meta">
+        <picker wx:if="{{room.phase==='lobby'}}" range="{{capacities}}" value="{{capacityIndex}}" bindchange="pickCapacity" disabled="{{busy || refreshing || pendingSave || pendingTransfer || pendingKick}}" aria-label="修改人数">
+          <view class="settings-people"><image src="/assets/record-users.svg" aria-hidden="true" />{{capacity}} 人<view class="settings-chevron" aria-hidden="true" /></view>
+        </picker>
+        <view wx:else class="settings-people"><image src="/assets/record-users.svg" aria-hidden="true" />{{room.capacity}} 人</view>
+        <view class="settings-separator" aria-hidden="true" />
+        <view class="settings-phase {{room.phase==='ended' || room.phase==='terminated'?'is-finished':''}}">
+          <view class="settings-dot" aria-hidden="true" />
+          <text>{{room.phase==='lobby'?'准备中':room.phase==='ended'?'本局已结束':room.phase==='terminated'?'本局已终止':'对局进行中'}}</text>
+        </view>
       </view>
-      <view wx:if="{{room.badgeSettings}}" class="settings-row settings-rule">
-        <view class="settings-row-content"><view>徽章获取</view><view class="settings-caption">{{badgeEnabled?'本局计入徽章进度':'本局不计入徽章进度'}} · {{room.badgeSettings.editable?(badgeEnabled?'发牌后固定':'仅限内部人员开启'):'本局设置已固定'}}</view></view>
-        <switch checked="{{badgeEnabled}}" bindchange="toggleBadges" color="#c3a361" disabled="{{busy || refreshing || pendingSave || pendingTransfer || pendingKick || !room.badgeSettings.editable}}" aria-label="徽章获取" />
-      </view>
-      <view wx:if="{{room.scoreSettings}}" class="settings-row settings-rule">
-        <view class="settings-row-content"><view>本局计分</view><view class="settings-caption">{{room.scoreSettings.unavailableReason || (scoreEnabled?'已开启':room.scoreSettings.editable?'仅限内部人员开启':'已关闭')}} · {{room.scoreSettings.editable?'发牌后固定':'本局设置已固定'}}</view></view>
-        <switch checked="{{scoreEnabled}}" bindchange="toggleScoring" color="#c3a361" disabled="{{busy || refreshing || pendingSave || pendingTransfer || pendingKick || !room.scoreSettings.editable}}" aria-label="本局计分" />
-      </view>
-      <view class="settings-row settings-rule">
-        <view class="settings-row-content"><view>启用湖中仙女</view><view class="settings-caption">{{7 > capacity?'5、6人局不支持':fairyEnabled?'持有者对所有玩家公开':'本房间不使用仙女查验'}}</view><view wx:if="{{room.phase==='fairy'}}" class="settings-caption">请先完成或作废当前查验。</view></view>
-        <switch checked="{{fairyEnabled}}" bindchange="toggleFairy" color="#c3a361" disabled="{{busy || refreshing || pendingSave || pendingTransfer || pendingKick || 7 > capacity || room.phase==='fairy'}}" aria-label="启用湖中仙女"/>
-      </view>
-      <view wx:if="{{boardId==='knights' || boardId==='knights-10' || boardId==='knights-11' || boardId==='knights-13'}}" class="settings-row settings-rule">
-        <view class="settings-row-content"><view>公开技能过程</view><view class="settings-caption">{{visible?'所有玩家可见':'仅公示最终结果'}}</view></view>
-        <switch checked="{{visible}}" bindchange="toggleVisibility" color="#c3a361" disabled="{{busy || refreshing || pendingSave || pendingTransfer || pendingKick}}" aria-label="公开技能过程"/>
+      <view class="settings-cards" aria-hidden="true">
+        <image class="settings-card settings-card-back" src="/assets/identity-card-back.jpg" />
+        <image class="settings-card settings-card-front" src="/assets/identity-card-back.jpg" />
+        <text class="settings-star">✦</text><text class="settings-star small-star">✦</text><text class="settings-star lower-star">✦</text>
       </view>
     </view>
+
+    <view class="settings-section-title">
+      <text>对局设置</text>
+      <view wx:if="{{room.phase==='lobby'}}" class="settings-note">修改后全员需重新准备</view>
+      <view wx:else class="settings-note"><image src="/pages/settings/cloud.svg" aria-hidden="true" />自动保存</view>
+    </view>
+    <view class="settings-section settings-gameplay">
+      <label class="settings-rule">
+        <view class="settings-feature {{fairyEnabled?'is-active':''}}"><image src="/assets/lake-fairy.svg" aria-hidden="true" /></view>
+        <view class="settings-content">
+          <view>湖中仙女</view>
+          <view class="settings-caption">{{7 > capacity?'5、6 人局不支持':room.phase==='fairy'?'请先完成或作废当前查验':fairyEnabled?'持有者对所有玩家可见':'本局不使用仙女查验'}}</view>
+        </view>
+        <switch class="settings-native" checked="{{fairyEnabled}}" bindchange="toggleFairy" disabled="{{busy || refreshing || pendingSave || pendingTransfer || pendingKick || 7 > capacity || room.phase==='fairy'}}" aria-label="湖中仙女" />
+        <template is="settingsTrack" data="{{on:fairyEnabled,locked:7 > capacity || room.phase==='fairy'}}" />
+      </label>
+      <label wx:if="{{boardId==='knights' || boardId==='knights-10' || boardId==='knights-11' || boardId==='knights-13'}}" class="settings-rule">
+        <view class="settings-feature"><image src="/assets/process-eye.svg" aria-hidden="true" /></view>
+        <view class="settings-content">
+          <view>公开技能过程</view>
+          <view class="settings-caption">{{visible?'所有玩家可见':'仅公示最终结果'}}</view>
+        </view>
+        <switch class="settings-native" checked="{{visible}}" bindchange="toggleVisibility" disabled="{{busy || refreshing || pendingSave || pendingTransfer || pendingKick}}" aria-label="公开技能过程" />
+        <template is="settingsTrack" data="{{on:visible}}" />
+      </label>
+    </view>
+
+    <block wx:if="{{room.recordSettings || room.badgeSettings || room.scoreSettings}}">
+      <view class="settings-section-title">
+        <text>战绩与计分</text>
+        <view class="settings-note"><image src="/assets/table-lock.svg" aria-hidden="true" />{{room.phase==='lobby'?'发牌后锁定':'本局已锁定'}}</view>
+      </view>
+      <view class="settings-section">
+        <label wx:if="{{room.recordSettings}}" class="settings-rule">
+          <image src="/assets/record-cup.svg" class="settings-icon {{recordPurpose==='normal' && room.recordSettings.editable?'':'is-muted'}}" aria-hidden="true" />
+          <view class="settings-content">
+            <view>战绩统计</view>
+            <view class="settings-caption">{{recordPurpose==='normal'?'计入胜率和趣味统计':'仅保留记录，不计入战绩'}}</view>
+          </view>
+          <switch class="settings-native" checked="{{recordPurpose==='normal'}}" bindchange="toggleRecordPurpose" disabled="{{busy || refreshing || pendingSave || pendingTransfer || pendingKick || !room.recordSettings.editable}}" aria-label="战绩统计" />
+          <template is="settingsTrack" data="{{on:recordPurpose==='normal',locked:!room.recordSettings.editable}}" />
+        </label>
+        <label wx:if="{{room.badgeSettings}}" class="settings-rule">
+          <image src="/assets/record-medal.svg" class="settings-icon {{badgeEnabled && room.badgeSettings.editable?'':'is-muted'}}" aria-hidden="true" />
+          <view class="settings-content">
+            <view>徽章进度</view>
+            <view class="settings-caption">{{badgeEnabled?'累计徽章进度':room.badgeSettings.editable?'开启需房间设置密码':'不累计徽章进度'}}</view>
+          </view>
+          <switch class="settings-native" checked="{{badgeEnabled}}" bindchange="toggleBadges" disabled="{{busy || refreshing || pendingSave || pendingTransfer || pendingKick || !room.badgeSettings.editable}}" aria-label="徽章进度" />
+          <template is="settingsTrack" data="{{on:badgeEnabled,locked:!room.badgeSettings.editable}}" />
+        </label>
+        <label wx:if="{{room.scoreSettings}}" class="settings-rule">
+          <image src="/assets/record-coin.svg" class="settings-icon {{scoreEnabled && room.scoreSettings.editable?'':'is-muted'}}" aria-hidden="true" />
+          <view class="settings-content">
+            <view>本局计分</view>
+            <view class="settings-caption">{{room.scoreSettings.unavailableReason || (recordPurpose==='test'?'不计战绩，本局不结算积分':scoreEnabled?'结算时计算积分':room.scoreSettings.editable?'开启需房间设置密码':'本局不计算积分')}}</view>
+          </view>
+          <switch class="settings-native" checked="{{scoreEnabled}}" bindchange="toggleScoring" disabled="{{busy || refreshing || pendingSave || pendingTransfer || pendingKick || !room.scoreSettings.editable || !!room.scoreSettings.unavailableReason}}" aria-label="本局计分" />
+          <template is="settingsTrack" data="{{on:scoreEnabled,locked:!room.scoreSettings.editable || !!room.scoreSettings.unavailableReason}}" />
+        </label>
+      </view>
+    </block>
+
     <view class="settings-section-title">房主管理</view>
     <view class="settings-section settings-management">
-      <view class="management-entry">
-        <button hover-class="none" class="management-button {{busy || refreshing || pendingSave || pendingTransfer || pendingKick || !transferPlayers.length ? 'management-disabled' : ''}}" bindtap="openTransfer" disabled="{{busy || refreshing || pendingSave || pendingTransfer || pendingKick || !transferPlayers.length}}"><view class="management-icon-well management-icon-gold"><image class="management-icon" src="/assets/settings-host.svg" aria-hidden="true" /></view><view class="management-copy"><view class="management-label">移交房主</view><view wx:if="{{!transferPlayers.length}}" class="management-help">暂无可移交的玩家</view></view><text class="management-chevron" aria-hidden="true">›</text></button>
-      </view>
-      <view class="management-entry">
-        <button hover-class="none" class="management-button {{busy || refreshing || pendingSave || pendingTransfer || pendingKick || !room.canKick || !transferPlayers.length ? 'management-disabled' : ''}}" bindtap="openKick" disabled="{{busy || refreshing || pendingSave || pendingTransfer || pendingKick || !room.canKick || !transferPlayers.length}}"><view class="management-icon-well management-icon-blue"><image class="management-icon" src="/assets/room-menu-remove.svg" aria-hidden="true" /></view><view class="management-copy"><view class="management-label">移出玩家</view><view wx:if="{{!room.canKick || !transferPlayers.length}}" class="management-help">{{room.canKick === undefined?'暂不支持移出玩家':!room.canKick?'对局进行中不能移出玩家':'暂无可移出的玩家'}}</view></view><text class="management-chevron" aria-hidden="true">›</text></button>
-      </view>
+      <button class="management-button" hover-class="none" bindtap="openTransfer" disabled="{{busy || refreshing || pendingSave || pendingTransfer || pendingKick || !transferPlayers.length}}">
+        <image class="settings-icon" src="/assets/settings-host.svg" aria-hidden="true" />
+        <text class="settings-content">移交房主</text>
+        <text wx:if="{{!transferPlayers.length}}" class="management-help">暂无可移交的玩家</text>
+        <view wx:else class="settings-chevron" aria-hidden="true" />
+      </button>
+      <button class="management-button" hover-class="none" bindtap="openKick" disabled="{{busy || refreshing || pendingSave || pendingTransfer || pendingKick || !room.canKick || !transferPlayers.length}}" aria-label="{{room.canKick===false?'对局进行中不能移出玩家':'移出玩家'}}">
+        <image class="settings-icon" src="/pages/settings/remove-player.svg" aria-hidden="true" />
+        <text class="settings-content">移出玩家</text>
+        <text wx:if="{{!room.canKick || !transferPlayers.length}}" class="management-help">{{room.canKick===undefined?'暂不支持移出玩家':!room.canKick?'对局中不可用':'暂无可移出的玩家'}}</text>
+        <view wx:else class="settings-chevron" aria-hidden="true" />
+      </button>
     </view>
     <button hover-class="none" wx:if="{{pendingKick}}" class="secondary" bindtap="sendKick" disabled="{{busy}}">重试确认移出结果</button>
     <button hover-class="none" wx:if="{{pendingTransfer}}" class="secondary" bindtap="sendTransfer" disabled="{{busy}}">重试确认移交结果</button>

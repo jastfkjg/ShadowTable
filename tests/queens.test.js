@@ -197,7 +197,8 @@ test("只有结算为绿车进入选座，保留默认补牌、当前颜色和�
 
 test("房间重载后保留自己的确认并按原定时间结算，查验结果只归技能持有者", () => {
   const { Store } = require("../server/store");
-  const store = new Store(":memory:");
+  let now = Date.now();
+  const store = new Store(":memory:", { clock: () => now });
   try {
     const room = setup(), blue = player(room, "blueQueen");
     room.lancelot.conversions = [true];
@@ -205,11 +206,16 @@ test("房间重载后保留自己的确认并按原定时间结算，查验结�
     confirm(room, "blueQueen", "blueLancelot");
     store.save(room);
     const loaded = store.accessibleRoom(room.code);
+    const saved = store.personalRooms(blue.uid)[0];
     assert.equal(publicView(loaded, blue.uid).queenNight.confirmed, true);
     assert.equal(publicView(loaded, player(room, "servant").uid).queenNight.confirmed, false);
     loaded.queenNight.endsAt = Date.now() - 1;
     store.save(loaded);
-    assert.equal(store.personalRooms(blue.uid)[0].phase, "tools");
+    now += 86400000;
+    const [settled] = store.personalRooms(blue.uid);
+    assert.equal(settled.phase, "tools");
+    assert.equal(settled.lastGameActivityAt, saved.lastGameActivityAt);
+    assert.equal(settled.lastActivityAt, saved.lastActivityAt);
     const finished = store.accessibleRoom(room.code);
     assert.equal(finished.queenNight, undefined);
     assert.match(privateView(finished, blue.uid).queenSkill.detail, /初始蓝兰斯/);

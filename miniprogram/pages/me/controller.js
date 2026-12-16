@@ -69,7 +69,7 @@ module.exports = function createMePage() { return {
   async loadCurrentRoom(sequence) {
     try {
       const result = await api.request("/api/me/rooms");
-      if (this.alive && sequence === this.sequence) this.updateChangedData({ currentRoom: currentRoom(result?.rooms || []) });
+      if (this.alive && sequence === this.sequence) this.updateChangedData({ currentRoom: currentRoom(result?.rooms || [], result?.serverTime) });
     } catch (error) {
       // Keep the last room during a transient refresh failure.
       if (this.alive && sequence === this.sequence && [401, 403].includes(error.status)) this.updateChangedData({ currentRoom: null });

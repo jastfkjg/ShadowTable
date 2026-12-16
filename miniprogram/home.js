@@ -47,7 +47,7 @@ module.exports = function createHomePage(initialTab = 0) {
         // The lobby bootstraps on load; personal reads start on show.
         if (index === 0) return loading;
         if (this.lobbyController.roomsServerTime) {
-          controller.updateChangedData({ currentRoom: currentRoom(this.lobbyController.data.memberRooms) });
+          controller.updateChangedData({ currentRoom: currentRoom(this.lobbyController.data.memberRooms, this.lobbyController.roomsServerTime) });
         }
       }
       return controller.onShow();

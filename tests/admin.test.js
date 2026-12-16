@@ -772,14 +772,16 @@ test("房间概览先按全房最近活跃时间排序再分页，同一时间�
   for (const code of [...codes].reverse()) store.save(newRoom(code, "host", "房主"));
 
   now++;
-  store.save(store.get(codes[1]));
+  const changed = store.get(codes[1]);
+  changed.players[0].ready = true;
+  store.save(changed);
   now++;
   store.visitRoom("host", codes[50]);
   now++;
   await a.api("/api/admin/rooms/" + codes[2]);
   const first = await a.api("/api/admin/rooms");
   const next = await a.api("/api/admin/rooms?offset=50");
-  const expected = [codes[50], codes[1], codes[0], ...codes.slice(2, 50)];
+  const expected = [codes[1], codes[0], ...codes.slice(2)];
   assert.equal(first.total, codes.length);
   assert.deepEqual(first.rooms.map(room => room.code), expected.slice(0, 50));
   assert.deepEqual(next.rooms.map(room => room.code), expected.slice(50));

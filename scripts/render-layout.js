@@ -44,6 +44,9 @@ function html(n) {
     return html(factory("components/app-nav/app-nav.wxml")({
       ...n.attr, statusBarHeight: 20, navHeight: 44, totalHeight: 64,
     }));
+  // The settings label draws its own track around a native input.
+  if (n.tag === "wx-switch" && n.attr?.class === "settings-native")
+    return `<input type="checkbox" role="switch" class="settings-native" aria-label="${escape(n.attr.ariaLabel)}" ${n.attr.checked ? "checked" : ""} ${n.attr.disabled ? "disabled" : ""}>`;
   // Approximate the native switch only in this layout projection.
   if (n.tag === "wx-switch")
     return `<span role="switch" aria-checked="${!!n.attr?.checked}" style="display:inline-block;flex-shrink:0;width:50px;height:30px;border-radius:20px;background:${n.attr?.checked ? "#c3a361" : "#536570"};padding:3px;box-sizing:border-box"><span style="display:block;width:24px;height:24px;border-radius:50%;background:#f2eee5;margin-left:${n.attr?.checked ? 20 : 0}px"></span></span>`;
@@ -500,8 +503,29 @@ scenes.roomSettings = {
 };
 scenes.roomSettings.transferPlayers = Array.from({ length: 11 }, (_, i) => ({ seat: i + 2, name: `玩家${i + 2}` }));
 scenes.roomSettingsPicker = { ...scenes.roomSettings, showTransferPicker: true };
+for (const [name, board, phase] of [
+  ["roomSettingsLobby", "classic-court", "lobby"],
+  ["roomSettingsPlaying", "queens", "tools"],
+]) {
+  const sample = newRoom("966900", "p1", "房主", board, 10);
+  enter(sample, "p2", "玩家二");
+  const room = publicView(sample, "p1");
+  const choices = BOARDS.filter(b => b.available && b.counts.includes(room.capacity));
+  room.phase = phase;
+  room.canKick = phase === "lobby";
+  for (const setting of [room.recordSettings, room.scoreSettings, room.badgeSettings])
+    setting.editable = phase === "lobby";
+  scenes[name] = {
+    loading: false, authorized: true, room, capacity: room.capacity, boardId: board,
+    capacities: [10, 11, 12, 13], capacityIndex: 0, choices, boardIndex: choices.findIndex(b => b.id === board),
+    recordPurpose: room.recordSettings.purpose, fairyEnabled: room.fairyEnabled,
+    badgeEnabled: room.badgeSettings.enabled, scoreEnabled: room.scoreSettings.enabled,
+    transferPlayers: room.players.slice(1),
+  };
+}
 const settingsCss = fs
   .readFileSync(path.join(root, "pages/settings/settings.wxss"), "utf8")
+  .replace(/ image\s*\{/g, " img {").replace(/ text\s*\{/g, " span {")
   .replace(/(-?[\d.]+)rpx/g, "calc($1 * 100vw / 750)");
 const meCss = fs
   .readFileSync(path.join(root, "pages/me/me.wxss"), "utf8")

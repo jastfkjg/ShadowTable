@@ -221,27 +221,30 @@ test("小程序测试用途自动保存，网络未确认时锁定并复用原�
     },
   };
   await p.load();
-  await p.toggleRecordPurpose({ detail: { value: true } });
+  await p.toggleRecordPurpose({ detail: { value: false } });
   assert.equal(p.data.pendingSave, true);
   assert.equal(p.data.recordPurpose, "test");
-  await p.toggleRecordPurpose({ detail: { value: false } });
+  await p.toggleRecordPurpose({ detail: { value: true } });
   assert.equal(writes.length, 1);
   fail = false;
   await p.save();
   assert.deepEqual(writes[0], writes[1]);
   assert.equal(p.data.pendingSave, false);
   assert.equal(p.data.scoreEnabled, true);
+  assert.equal(r.recordSettings.purpose, "test");
+  await p.toggleRecordPurpose({ detail: { value: true } });
+  assert.equal(r.recordSettings.purpose, "normal");
   r.phase = "tools";
   r.recordSettings.editable = false;
   await p.load();
   await p.toggleRecordPurpose({ detail: { value: false } });
-  assert.equal(writes.length, 2);
+  assert.equal(writes.length, 3);
   delete r.recordSettings;
   await p.load();
   r.scoreSettings.editable = true;
   await p.toggleScoring({ detail: { value: false } });
   assert.equal(
-    Object.hasOwn(JSON.parse(writes[2].data), "recordPurpose"),
+    Object.hasOwn(JSON.parse(writes[3].data), "recordPurpose"),
     false,
   );
 });
