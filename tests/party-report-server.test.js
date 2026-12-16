@@ -89,7 +89,32 @@ test("聚会入口仅归属同一房间实例，按北京时间早六点和开�
   }
 });
 
-test("聚会票选和积分按玩家汇总保留并列，管理状态、个人清除及可见性即时生效", () => {
+test("聚会票选保留关闭排行榜展示的并列 SVP，获选次数较少者不递补", () => {
+  const store = database();
+  try {
+    const room = table(store);
+    const award = (time, seat) =>
+      archive(store, room, at(time), {
+        honorResult: { status: "settled", mvp: [{ seat: 1 }], svp: [{ seat }] },
+      });
+    const leaders = () => read(store, room).svp.map((p) => [p.name, p.count]);
+    award("12T18:00", 5);
+    award("12T19:00", 5);
+    award("12T20:00", 6);
+    const update = store.db.prepare("UPDATE profiles SET leaderboard_visible=0 WHERE uid=?").run("wx:5");
+    assert.equal(update.changes, 1);
+    assert.deepEqual(leaders(), [["阿梨", 2]]);
+    award("12T21:00", 6);
+    assert.deepEqual(leaders(), [
+      ["阿梨", 2],
+      ["七七", 2],
+    ]);
+  } finally {
+    store.close();
+  }
+});
+
+test("聚会票选和积分按玩家汇总保留并列，排行榜开关只影响积分前三", () => {
   const store = database();
   try {
     const room = table(store);
@@ -128,11 +153,9 @@ test("聚会票选和积分按玩家汇总保留并列，管理状态、个人�
     assert.equal(read(store, room, "wx:3").games[2].me.score, null);
     assert.equal(report.games[1].me.score, 8);
     store.db.prepare("UPDATE profiles SET leaderboard_visible=0 WHERE uid=?").run(host);
-    assert.deepEqual(
-      read(store, room).mvp.map((p) => p.name),
-      ["阿川"],
-    );
-    assert.ok(!read(store, room).points.some((p) => p.name === "小鹿"));
+    const hidden = read(store, room);
+    assert.deepEqual(hidden.mvp, report.mvp);
+    assert.ok(!hidden.points.some((p) => p.name === "小鹿"));
     store.transaction(() => store.manageMatches({ action: "exclude", matches: [{ id: b.id, revision: 0 }] }));
     assert.equal(listed(store).games, 2);
     assert.equal(read(store, room).points[0].points, 8);
