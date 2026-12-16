@@ -2449,6 +2449,7 @@ test('加入面板挂载后自动聚焦待填项，在键盘高度对应的测�
     p.entryInputFocus({ currentTarget: { dataset: { field } }, detail: { height: 0 } });
     p.entryKeyboardChange({ detail: { height: 280 } });
     while (renders.length) renders.shift()();
+    t.mock.timers.tick(100);
     assert.equal(controller.data.entryMeasuring, true);
     measurements.shift()([{ width: 375, height: 740 }, { height: 86 }, { height: 240 }, { height: 100 }]);
     assert.equal(controller.data.entryMeasuring, false);
@@ -2458,6 +2459,40 @@ test('加入面板挂载后自动聚焦待填项，在键盘高度对应的测�
     assert.equal(measurements.length, 0);
     controller.onUnload();
   }
+});
+
+test('加入时聚焦和键盘连续上报不同高度，只按稳定后的高度显示面板', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const measurements = [];
+  const { p } = page('lobby', apiBase, { wx: { createSelectorQuery() {
+    const query = { select() { return query; }, boundingClientRect() { return query; }, exec(callback) { measurements.push(callback); } };
+    return query;
+  } } });
+  const rects = [{ width: 375, height: 740 }, { height: 86 }, { height: 240 }, { height: 100 }];
+  p.setData({ loading: false, name: '子龙', nicknameSetup: false });
+  p.switchEntry({ currentTarget: { dataset: { mode: 'join' } } });
+  p.entryInputFocus({ currentTarget: { dataset: { field: 'code' } }, detail: { height: 216 } });
+  for (const height of [0, 260, 280]) {
+    t.mock.timers.tick(30);
+    p.entryKeyboardChange({ detail: { height } });
+    p.onResize();
+    assert.equal(measurements.length, 0);
+    assert.equal(p.data.entryScrollTarget, '');
+  }
+  t.mock.timers.tick(100);
+  assert.equal(measurements.length, 1);
+  const stale = measurements.shift();
+  p.entryKeyboardChange({ detail: { height: 300 } });
+  stale(rects);
+  assert.equal(p.data.entryMeasuring, true);
+  t.mock.timers.tick(100);
+  measurements.shift()(rects);
+  assert.equal(p.data.entryMeasuring, false);
+  assert.equal(p.data.entryBodyHeight, 166);
+  assert.equal(p.data.entryScrollTarget, 'entry-code-block');
+  t.mock.timers.tick(500);
+  assert.equal(measurements.length, 0);
+  p.onUnload();
 });
 
 test('外接键盘或缺失高度事件时仍显示表单，关闭或切换时旧回调不会抢焦点', t => {
@@ -2498,6 +2533,7 @@ test('相同原生焦点和键盘高度不重复测量或滚动，主动收起�
   t.mock.timers.tick(200);
   const focus = { currentTarget: { dataset: { field: 'code' } }, detail: { height: 280 } };
   p.entryInputFocus(focus);
+  t.mock.timers.tick(100);
   assert.equal(p.data.entryBodyHeight, 186);
   const setData = p.setData;
   p.setData = function(patch, callback) { patches.push(patch); setData.call(this, patch, callback); };

@@ -125,10 +125,31 @@ test("被刺中的派西或蓝王后只在首个实际结算的任务后恢复",
         assert.deepEqual(card(room, role).action.voteSkills.map(o => o.value), ["block"]);
         run(room, "closeWaiting", { confirm: true });
         assert.deepEqual(card(room, role).skillHistory.map(e => e.id), [2]);
-        assert.equal(card(room, role).skillHistory[0].text, "红兰斯未使用改票技能，蓝兰斯未使用改票技能。");
+        assert.equal(card(room, role).skillHistory[0].text, "红兰斯本次未使用，蓝兰斯本次未使用。");
       }
     }
   }
+});
+
+test("蓝王后逐次区分尚未使用、本次使用和技能已用完，兼容旧记录", () => {
+  const room = setup();
+  strike(room, "servant");
+  for (const role of [null, "redLancelot", null, "blueLancelot", null]) {
+    startVote(room);
+    if (role) vote(room, player(room, role), "approve", card(room, role).action.voteSkills[0].value);
+    run(room, "closeWaiting", { confirm: true });
+  }
+  const history = card(room, "blueQueen").skillHistory;
+  assert.deepEqual(history.map(entry => entry.text), [
+    "红兰斯尚未使用，蓝兰斯尚未使用。",
+    "红兰斯本次使用，蓝兰斯尚未使用。",
+    "红兰斯技能已用完，蓝兰斯尚未使用。",
+    "红兰斯技能已用完，蓝兰斯本次使用。",
+    "红兰斯技能已用完，蓝兰斯技能已用完。",
+  ]);
+  const loaded = JSON.parse(JSON.stringify(room));
+  loaded.queens.reports[1] = { id: 2, roundLabel: "第 2 次投票", text: "红兰斯已使用改票技能，蓝兰斯未使用改票技能。" };
+  assert.deepEqual(card(loaded, "blueQueen").skillHistory, history);
 });
 
 test("红兰斯只能反转环形邻座，蓝兰斯可独立反转红兰斯，按最终票型判定过半", () => {
@@ -157,15 +178,17 @@ test("红兰斯只能反转环形邻座，蓝兰斯可独立反转红兰斯，�
     assert.equal(result.approved, !block);
     assert.equal(result.votes.filter(v => v.approve).length, block ? 5 : 7);
     const queen = card(copy, "blueQueen");
-    assert.equal(queen.skillHistory[0].text, "红兰斯已使用改票技能，蓝兰斯已使用改票技能。");
+    assert.equal(queen.skillHistory[0].text, "红兰斯本次使用，蓝兰斯本次使用。");
     for (const p of copy.players) {
-      assert.doesNotMatch(JSON.stringify(publicView(copy, p.uid)), /flip:|flipRed|voteSkills|已使用改票技能|openingTarget/);
+      assert.doesNotMatch(JSON.stringify(publicView(copy, p.uid)), /flip:|flipRed|voteSkills|兰斯本次使用|openingTarget/);
       if (copy.roles[p.uid] !== "blueQueen") assert.deepEqual(privateView(copy, p.uid).skillHistory, []);
     }
     startVote(copy);
     assert.deepEqual(card(copy, "redLancelot").action.voteSkills, []);
     assert.deepEqual(card(copy, "blueLancelot").action.voteSkills, []);
     assert.equal(card(copy, "blueQueen").action.voteSkills.length, block ? 0 : 1);
+    run(copy, "closeWaiting", { confirm: true });
+    assert.equal(card(copy, "blueQueen").skillHistory[1].text, "红兰斯技能已用完，蓝兰斯技能已用完。");
   }
 });
 
@@ -185,7 +208,7 @@ test("作废投票保留次数，提前截止保留弃权，最后一票使用�
   const loaded = JSON.parse(JSON.stringify(room));
   run(loaded, "closeWaiting", { confirm: true });
   assert.equal(loaded.history.at(-1).votes.find(v => v.seat === Number(target.slice(5))).approve, null);
-  assert.equal(card(loaded, "blueQueen").skillHistory[0].text, "红兰斯已使用改票技能，蓝兰斯未使用改票技能。");
+  assert.equal(card(loaded, "blueQueen").skillHistory[0].text, "红兰斯本次使用，蓝兰斯尚未使用。");
   startVote(loaded);
   for (const p of loaded.players.filter(p => p.uid !== blue.uid)) vote(loaded, p);
   vote(loaded, blue, "approve", "flipRed");

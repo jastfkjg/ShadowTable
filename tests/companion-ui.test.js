@@ -610,11 +610,11 @@ test("陪测蓝王后的私密卡显示逐次投票情报，手动刷新重读�
   assert.match(html(), /兰斯改票记录.*封锁期间无法获得投票情报/);
   overrides.skillStatus = { title: "投票技能已使用" };
   overrides.skillHistory = [
-    { roundLabel: "第 2 次投票", text: "红兰斯已使用改票技能，蓝兰斯未使用改票技能。" },
-    { roundLabel: "第 3 次投票", text: "红兰斯未使用改票技能，蓝兰斯已使用改票技能。" },
+    { roundLabel: "第 2 次投票", text: "红兰斯本次使用，蓝兰斯尚未使用。" },
+    { roundLabel: "第 3 次投票", text: "红兰斯技能已用完，蓝兰斯本次使用。" },
   ];
   await p.element("refresh").onclick();
-  assert.match(html(), /第 3 次投票.*蓝兰斯已使用改票技能.*第 2 次投票.*红兰斯已使用改票技能/);
+  assert.match(html(), /第 3 次投票.*红兰斯技能已用完，蓝兰斯本次使用.*第 2 次投票.*红兰斯本次使用/);
   reveal.checked = false;
   reveal.onchange();
   assert.doesNotMatch(html(), /兰斯改票记录|第 3 次投票/);

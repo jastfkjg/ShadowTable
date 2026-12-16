@@ -816,7 +816,7 @@ function privateIdentity(room, uid) {
     stage: room.stage,
     identityRevision: identityRevision(room, uid),
     skillStatus: room.queens ? lancesAndQueens.skillStatus(room, role) : room.knights ? knights.skillStatus(room, uid) : null,
-    skillHistory: room.queens && role === "blueQueen" ? room.queens.reports : room.knights ? knights.skillHistory(room, uid) : [],
+    skillHistory: room.queens && role === "blueQueen" ? lancesAndQueens.skillHistory(room) : room.knights ? knights.skillHistory(room, uid) : [],
     passiveVision: !!room.knights && role === "prophet",
     fairyResult: fairyResult?.fairyInfo
       ? {
