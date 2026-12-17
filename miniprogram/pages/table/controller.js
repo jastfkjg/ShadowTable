@@ -9,6 +9,7 @@ const roomShare = require("../../room-share");
 const resultRegistration = require("../../result-registration");
 const publicHistory = require("../../public-history");
 const questBallots = require("./quest-reveal");
+const roomSetup = require("./room-setup");
 const roomSwipe = require("../../room-swipe");
 const roomList = require("../../room-list");
 const connectionFeedback = require("../../connection-feedback");
@@ -240,6 +241,7 @@ function nextFairyTransfer(previous, room, active) {
   return { from: previous.fairyHolder, to: room.fairyHolder };
 }
 module.exports = function createTablePage({ lobby = false } = {}) { return {
+  ...roomSetup.methods,
   data: {
     isLobby: lobby,
     homeWordmarkFailed: false,
@@ -327,6 +329,8 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     toolSeats: [],
     toolThreshold: 1,
     showRoomSettings: false,
+    roomSetupHint: false,
+    roomSetupRows: [],
     boardIndex: 0,
     capacityIndex: 1,
     statsOpen: false, stats: null, statsLoading: false, statsError: "",
@@ -374,6 +378,12 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     this.inviteInstance = query.instance == null ? null : String(query.instance);
     this.inviteBound = query.instance != null;
     this.resumingRoom = query.resume === "1" && !this.inviteBound;
+    // Only the navigation following a successful create carries this one-shot flag.
+    const app = typeof getApp === "function" && getApp();
+    if (!this.data.isLobby && this.resumingRoom && this.inviteCode && app?.createdRoomCode === this.inviteCode) {
+      this.createdRoomCode = this.inviteCode;
+      delete app.createdRoomCode;
+    }
     this.invalidInvitation = query.code != null && !this.inviteCode ||
       this.inviteBound && (!this.inviteCode || !/^\d+$/.test(this.inviteInstance));
     this.setData({
@@ -693,8 +703,9 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       this.openPublicEntry();
     } catch (e) { if (this.alive && sequence === this.lobbyRefreshSequence) this.handleError(e); }
   },
-  async enterTable(code) {
-    const held = typeof getApp === "function" && getApp().pendingTableRequest;
+  async enterTable(code, created = false) {
+    const app = typeof getApp === "function" && getApp();
+    const held = app?.pendingTableRequest;
     if (held && held.code !== code) {
       this.setData({ error: "房间 " + held.code + " 还有未确认操作，请先返回处理" }); return;
     }
@@ -704,13 +715,17 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       this.setData({ entrySheet: false });
       return;
     }
+    if (created && app) app.createdRoomCode = code;
     await new Promise(resolve => wx.navigateTo({ url: "/pages/table/table?code=" + code + "&resume=1",
       // Keep the outgoing sheet visible throughout the native transition. Close
       // it when the retained lobby is shown again after a successful navigation.
       success: () => { this.closeEntryOnReturn = true; },
-      fail: () => this.setData(this.data.entrySheet
-        ? { entryError: "未能打开牌桌，请在我的牌桌中重试" }
-        : { error: "未能打开牌桌，请在我的牌桌中重试" }), complete: resolve }));
+      fail: () => {
+        if (app?.createdRoomCode === code) delete app.createdRoomCode;
+        this.setData(this.data.entrySheet
+          ? { entryError: "未能打开牌桌，请在我的牌桌中重试" }
+          : { error: "未能打开牌桌，请在我的牌桌中重试" });
+      }, complete: resolve }));
   },
   async loadRooms() {
     const sequence = this.roomsReadSequence = (this.roomsReadSequence || 0) + 1;
@@ -907,6 +922,8 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     this.unchangedPolls = snapshot === this.lastRoomSnapshot ? (this.unchangedPolls || 0) + 1 : 0;
     this.lastRoomSnapshot = snapshot;
     const stageChanged = this.data.room?.stage !== room.stage;
+    if (this.data.showRoomSettings && (stageChanged || !room.me.isHost || room.phase !== "lobby"))
+      this.resetRoomSetup();
     const privacyChanged = stageChanged || this.data.room?.me.identityRevision !== room.me.identityRevision ||
       (this.data.identityChange && !room.me.identityChanged);
     if (this.data.playerCard) {
@@ -1127,6 +1144,11 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       serverConnected: true,
       needsLogin: false,
     });
+    if (this.foreground && this.createdRoomCode) {
+      const created = this.createdRoomCode === room.code;
+      this.createdRoomCode = null;
+      if (created && room.me.isHost && room.phase === "lobby" && !room.game) this.openRoomSetup();
+    }
     if (this.foreground && (room.queenNight || this.nightSession)) {
       this.nightSession ||= createNightSession(
         night => this.setData({ night }),
@@ -1193,6 +1215,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     });
   },
   clearRoom() {
+    this.createdRoomCode = null;
     clearTimeout(this.timer);
     clearTimeout(this.questRevealTimer);
     clearTimeout(this.fairyTransferTimer);
@@ -1223,6 +1246,8 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       entryMode: "join",
       showRoomRules: false,
       showRoomSettings: false,
+      roomSetupHint: false,
+      roomSetupRows: [],
     });
   },
   seatAvatarError(e) {
@@ -1618,7 +1643,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
   },
   entryAvatarError() { this.setData({ entryAvatarFailed: true }); },
   syncRoomSheetLayout(kind) {
-    const entry = kind === "entry", openKey = entry ? "entrySheet" : "showRoomRules";
+    const entry = kind === "entry", openKey = entry ? "entrySheet" : this.data.showRoomSettings ? "showRoomSettings" : "showRoomRules";
     if (!this.data[openKey] || !this.foreground || (entry && this.entryAwaitingKeyboard)) return;
     this.sheetLayoutRevisions = this.sheetLayoutRevisions || {};
     const revision = this.sheetLayoutRevisions[kind] = (this.sheetLayoutRevisions[kind] || 0) + 1;
@@ -1777,10 +1802,15 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     this.setData({ showRoomRules: false });
   },
   toggleRoomSettings() {
-    if (!this.data.room?.me.isHost || this.data.busy) return;
+    if (!this.data.room?.me.isHost || this.data.busy || this.pending) return;
+    if (this.data.showRoomSettings) return this.saveRoomSetup(true);
+    this.openFullSettings();
+  },
+  openFullSettings() {
     this.mask();
     wx.navigateTo({
       url: "/pages/settings/settings?code=" + this.data.room.code,
+      fail: () => this.setData({ error: "未能打开房间设置，请重试" }),
     });
   },
   selectCapacity(capacity) {
@@ -1872,12 +1902,14 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
         this.roomCode = result.code;
         wx.setStorageSync("roomCode", result.code);
         wx.setStorageSync("nickname", pending.data.name || this.data.name);
+        const created = pending.after === "enter" && pending.path === "/api/rooms";
         if (this.data.isLobby) {
           this.nameEdited = false;
-          await this.enterTable(result.code);
+          await this.enterTable(result.code, created);
           await this.loadRooms();
           return;
         }
+        if (created) this.createdRoomCode = result.code;
       }
       if (["entryHide", "entryRestore", "entryNote", "entryCleanup"].includes(pending.after)) {
         this.setData({ roomMenu: null, noteRoom: null,
@@ -1893,7 +1925,10 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
         if (pending.after === "delete") this.showRoomFeedback("房间已解散");
       } else {
         this.setData({ notice: "" });
+        if (pending.data.type === "updateSettings") this.resetRoomSetup();
         await this.refresh();
+        if (pending.after === "setupMore" && this.foreground && this.data.room?.me.isHost && this.data.room.phase === "lobby")
+          this.openFullSettings();
         if (pending.data.type === "avoidance") this.showRoomFeedback(pending.data.role === null ? "已取消本局用卡" : "本局选择已保存，生效后才扣卡");
         if (pending.after === "enter" && this.inviteCode && this.data.room?.phase === "lobby" && this.data.room.me.seat === null)
           this.setData({ notice: "座位已满，已以旁观者进入房间" });
@@ -1906,6 +1941,19 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
         if (pending.after === "enter") wx.removeStorageSync("pendingEntry");
       }
       this.setData({ notice: "" });
+      if (pending.data.type === "updateSettings" && !this.pending) {
+        this.connectionRecovered();
+        this.setData({ hasPendingRequest: false });
+        if (e.status === 400 && typeof pending.data.settingsPassword === "string" && this.foreground) {
+          await dialog.show({ variant: "room-password-error", title: "开启失败", content: e.message, showCancel: false });
+          return;
+        }
+        if (e.status === 409 || e.status === 403) {
+          this.resetRoomSetup();
+          try { await this.refresh(); }
+          catch (error) { this.handleError(error); return; }
+        }
+      }
       if (pending.after === "enter" && this.inviteCode && !this.pending && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 429) {
         this.connectionRecovered();
         this.setData({ hasPendingRequest: false });

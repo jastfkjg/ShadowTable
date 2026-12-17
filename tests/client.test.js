@@ -101,6 +101,12 @@ function page(api, storage = new Map(), layout, lobby = false) {
         if (name === '../../room-share') return require('../miniprogram/room-share');
         if (name === '../../public-history') return require('../miniprogram/public-history');
         if (name === './quest-reveal') return require('../miniprogram/pages/table/quest-reveal');
+        if (name === './room-setup') {
+          const module = { exports: {} };
+          vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/pages/table/room-setup'), 'utf8'),
+            { module, wx, require: () => ({ show: options => wx.showModal(options) }) });
+          return module.exports;
+        }
         if (name === '../../room-swipe') return require('../miniprogram/room-swipe');
         if (name === '../../room-list') return require('../miniprogram/room-list');
         if (name === '../../connection-feedback') return require('../miniprogram/connection-feedback');
@@ -496,6 +502,39 @@ test("身份揭示后关闭立即清空秘密，后台恢复不重弹；旁观�
     await p.refresh();
     assert.equal(p.data.dealtIdentityDialog, false);
   }
+});
+test("新建房间的设置草稿只在确认后经 HTTP 更新，关闭后保留服务端配置", async () => {
+  const a = await server();
+  try {
+    const p = await a.actor();
+    p.setData({ name: "房主", capacity: 8, boardId: "classic", loading: false });
+    p.create();
+    await settle(p);
+    assert.equal(p.data.showRoomSettings, true);
+    assert.equal(p.data.roomSetupHint, true);
+    const change = (key, value) => p.changeRoomSetup({ currentTarget: { dataset: { key } }, detail: { value } });
+    change("fairyEnabled", false);
+    change("recordPurpose", false);
+    await p.refresh();
+    assert.equal(p.data.room.fairyEnabled, true);
+    assert.equal(p.data.roomSetupRows[0].enabled, false);
+    await p.confirmRoomSetup();
+    assert.equal(p.data.showRoomSettings, false);
+    assert.equal(p.data.roomSetupHint, false);
+    assert.equal(p.data.room.fairyEnabled, false);
+    assert.equal(p.data.room.recordSettings.purpose, "test");
+    await p.refresh();
+    assert.equal(p.data.showRoomSettings, false);
+    p.create();
+    await settle(p);
+    assert.equal(p.data.showRoomSettings, true);
+    assert.equal(p.data.roomSetupHint, false);
+    change("fairyEnabled", false);
+    p.closeRoomSetup();
+    await p.refresh();
+    assert.equal(p.data.room.fairyEnabled, true);
+    assert.equal(p.data.showRoomSettings, false);
+  } finally { await a.close(); }
 });
 test("六个小程序页面控制器经真实HTTP完成一局并同房重开", async () => {
   const a = await server();

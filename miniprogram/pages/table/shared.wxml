@@ -669,10 +669,11 @@
           <block wx:if="{{room.phase==='lobby'}}"><text>房间 {{room.code}}</text><view class="lobby-copy-icon" aria-hidden="true" /></block>
           <block wx:else><text>房间</text><text class="game-room-number">{{room.code}}</text><image class="game-copy-icon" src="/assets/sheet-copy.svg" aria-hidden="true" /></block>
         </button>
-        <view wx:if="{{room.phase==='lobby'}}" class="lobby-header-actions {{room.me.isHost?'is-host':'is-guest'}}">
+        <view wx:if="{{room.phase==='lobby'}}" class="lobby-header-actions {{room.me.isHost?'is-host':'is-guest'}} {{showRoomSettings && room.me.isHost && !error && !reconnecting && network && !needsLogin ? 'has-setup-sheet' : ''}}">
           <button class="lobby-header-link room-invite-button" hover-class="room-invite-pressed" open-type="share" disabled="{{busy || loading || hasPendingRequest || reconnecting || !network}}" aria-label="{{'邀请好友加入房间'+room.code}}"><image class="lobby-header-icon" src="/assets/room-invite.svg" aria-hidden="true" /></button>
           <button class="lobby-header-link" hover-class="room-invite-pressed" bindtap="openRoomRules" aria-label="查看本局角色配置与计分说明" aria-haspopup="dialog"><image class="lobby-header-icon" src="/assets/room-config.svg" aria-hidden="true" /></button>
-          <button wx:if="{{room.me.isHost}}" class="lobby-header-link" hover-class="room-invite-pressed" bindtap="toggleRoomSettings" disabled="{{hasPendingRequest}}" aria-label="打开房间设置"><image class="lobby-header-icon" src="/assets/room-settings.svg" aria-hidden="true" /></button>
+          <button wx:if="{{room.me.isHost}}" class="lobby-header-link setup-gear" hover-class="room-invite-pressed" bindtap="toggleRoomSettings" disabled="{{hasPendingRequest}}" aria-label="打开房间设置"><image class="lobby-header-icon" src="/assets/room-settings.svg" aria-hidden="true" /></button>
+          <view wx:if="{{roomSetupHint && showRoomSettings && room.me.isHost && !error && !reconnecting && network && !needsLogin}}" class="room-setup-hint" role="status">稍后点这里修改设置</view>
         </view>
         <view wx:elif="{{room.me.seat!==null}}" class="room-identity-anchor">
           <button hover-class="none" class="room-identity {{identityHintVisible?'identity-entry-highlight':''}}" bindtap="reveal" loading="{{busy && busyAction==='identity'}}" disabled="{{!revealed && (busy || !network)}}" aria-label="{{room.me.seat+'号 · '+(revealed?'隐藏我的身份':'查看我的身份')}}"><view wx:if="{{!(busy && busyAction==='identity')}}" class="room-identity-icon" aria-hidden="true" /><text>{{revealed?'隐藏身份':'查看身份'}}</text></button>
@@ -698,6 +699,9 @@
       <view wx:if="{{room.phase!=='lobby' && room.me.seat===null}}" class="small muted" role="status">{{room.phase==='ended' || room.phase==='terminated'?'本局已结束，你正在旁观；房主重开后可手动入座。':'本局进行中，你正在旁观；下一局可手动入座。'}}</view>
     </view>
     <include src="../home/connection-state.wxml" />
+    <block wx:if="{{showRoomSettings && room.me.isHost && room.phase==='lobby' && !error && !reconnecting && network && !needsLogin}}">
+      <include src="./room-setup.wxml" />
+    </block>
     <view wx:if="{{showRoomRules && !error}}" class="dialog-backdrop room-rules-backdrop" catchtouchmove="blockScroll">
       <view class="error-dialog room-rules-sheet {{roomRulesMeasuring?'is-measuring':''}} {{roomRulesBodyHeight?'has-measured-body':''}}" role="dialog" aria-modal="true" aria-label="角色配置">
         <view class="room-rules-sheet-top"><view class="entry-sheet-handle" aria-hidden="true" /><view class="entry-sheet-heading"><view class="entry-sheet-title"><view class="room-sheet-symbol" aria-hidden="true"><image src="/assets/sheet-shield.svg" /></view><text>角色配置</text></view><button class="room-rules-close" hover-class="entry-option-pressed" bindtap="closeRoomRules" aria-label="关闭角色配置"><view class="room-sheet-close-icon" aria-hidden="true" /></button></view></view>

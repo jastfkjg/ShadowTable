@@ -5,7 +5,6 @@
     "pages/stats/stats",
     "pages/shared/shared",
     "pages/matches/matches",
-    "pages/scores/scores",
     "pages/match-detail/match-detail",
     "pages/table/table",
     "pages/web-login/web-login"
@@ -13,6 +12,7 @@
   "subPackages": [
     { "root": "pages/badges", "pages": ["badges", "ranks", "player"] },
     { "root": "pages/settings", "pages": ["settings"] },
+    { "root": "pages/scores", "pages": ["scores"] },
     { "root": "pages/board-details", "pages": ["board-details"] },
     { "root": "pages/feedback", "pages": ["feedback", "compose", "history"] },
     {

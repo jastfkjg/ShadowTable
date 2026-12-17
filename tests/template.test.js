@@ -922,6 +922,37 @@ test("业务错误居中弹窗只提供关闭，连接错误才提供重试", ()
   assert.equal(byHandler(recovery, "returnHome"), undefined);
 });
 
+test("建房面板每次都高亮齿轮，仅首次显示气泡，关闭面板后两者都消失", () => {
+  const { newRoom, publicView } = require("../server/engine");
+  const { rows } = require("../miniprogram/pages/table/room-setup");
+  for (const capacity of [5, 6, 7, 8]) {
+    const room = publicView(newRoom("123456", "host", "房主", "classic", capacity), "host");
+    const data = { ...base, room, showRoomSettings: true, roomSetupRows: rows(room) };
+    for (const roomSetupHint of [true, false]) {
+      const tree = renderTable({ ...data, roomSetupHint });
+      const settings = nodes(tree).find(n => n.attr?.ariaLabel === "本局设置");
+      assert.equal(settings.attr.role, "dialog");
+      const switches = nodes(settings).filter(n => n.tag === "wx-switch");
+      assert.deepEqual(switches.map(n => n.attr.checked), [capacity >= 8, true, false, false]);
+      assert.equal(switches[0].attr.disabled, capacity < 7);
+      assert.ok(byHandler(settings, "confirmRoomSetup"));
+      assert.ok(byHandler(settings, "closeRoomSetup"));
+      assert.ok(byHandler(settings, "toggleRoomSettings"));
+      const toolbar = nodes(tree).find(n => n.attr?.class?.includes("has-setup-sheet"));
+      assert.ok(byHandler(toolbar, "toggleRoomSettings"));
+      assert.equal(nodes(toolbar).some(n => n.attr?.class === "room-setup-hint"), roomSetupHint);
+      const closed = renderTable({ ...data, roomSetupHint, showRoomSettings: false });
+      assert.ok(byHandler(closed, "toggleRoomSettings"));
+      assert.doesNotMatch(JSON.stringify(closed), /has-setup-sheet|room-setup-hint/);
+    }
+    for (const patch of [{ room: { ...room, me: { isHost: false } } },
+      { room: { ...room, phase: "tools" } }, { reconnecting: true }, { error: "断开" }]) {
+      const tree = renderTable({ ...data, roomSetupHint: true, ...patch });
+      assert.equal(byHandler(tree, "confirmRoomSetup"), undefined);
+      assert.doesNotMatch(JSON.stringify(tree), /has-setup-sheet|room-setup-hint/);
+    }
+  }
+});
 test("房间设置仅房主可见，普通玩家仍可准备和复制房间号", () => {
   const room = {
     code: "123456",

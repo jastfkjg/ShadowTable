@@ -1038,6 +1038,92 @@ test('首页进入独立牌桌，切后台时建房成功不强行跳转；邀�
   const invited = page('table',api); invited.p.inviteCode='654321'; await invited.p.bootstrap();
   assert.equal(invited.p.data.invitation.code,'654321'); assert.equal(invited.p.data.invitationNeedsName,true); assert.deepEqual(invited.navigations,[]);
 });
+test('大厅建房只给本次房主入桌传递设置面板，首次提示跨房间保留，加入及重新进入不弹', async () => {
+  const storage = new Map(), appState = {}, shared = { storage, appState };
+  let room;
+  const api = { ...apiBase, request: async (url, method) => {
+    if (method === 'POST') return { code: room.code };
+    if (url === '/api/boards') return { boards: BOARDS };
+    if (url === '/api/me/rooms') return { rooms: [] };
+    if (url === '/api/rooms/' + room.code) return publicView(room, 'host');
+    throw Error(url);
+  } };
+  const enterFromHome = async path => {
+    const lobby = page('lobby', api, shared);
+    await lobby.p.mutate(path, {name:'房主'}, 'enter');
+    const table = page('table', api, shared).p;
+    const query = Object.fromEntries(new URL('https://test.invalid' + lobby.navigations[0]).searchParams);
+    await table.onLoad(query);
+    assert.equal(table.data.error, '');
+    return table;
+  };
+  room = newRoom('123456', 'host', '房主', 'classic', 7);
+  const joined = await enterFromHome('/api/rooms/123456/join');
+  assert.equal(joined.data.showRoomSettings, false);
+  const first = await enterFromHome('/api/rooms');
+  assert.equal(first.data.showRoomSettings, true);
+  assert.equal(first.data.roomSetupHint, true);
+  assert.equal(first.data.roomSetupRows[0].enabled, false);
+  assert.equal(first.data.roomSetupRows[0].disabled, false);
+  await first.confirmRoomSetup();
+  assert.equal(first.data.roomSetupHint, false);
+  const resume = page('table', api, shared).p;
+  await resume.onLoad({code:room.code,resume:'1'});
+  assert.equal(resume.data.showRoomSettings, false);
+  room = newRoom('234567', 'host', '房主', 'classic', 8);
+  const second = await enterFromHome('/api/rooms');
+  assert.equal(second.data.showRoomSettings, true);
+  assert.equal(second.data.roomSetupHint, false);
+  assert.equal(second.data.roomSetupRows[0].enabled, true);
+  room.host = 'new-host';
+  await second.refresh();
+  assert.equal(second.data.showRoomSettings, false);
+  room.host = 'host';
+  await second.refresh();
+  assert.equal(second.data.showRoomSettings, false);
+});
+
+test('新建房间合并密码校验，取消或错误保留草稿，重试成功后才进入更多设置', async () => {
+  const room = newRoom('234567','host','房主','classic',8);
+  const writes = [], dialogs = [];
+  const answers = [{confirm:false}, {confirm:true,password:'bad-password'}, {confirm:true,password:'test-password'}];
+  let failOnce = true;
+  const api = { ...apiBase, request: async (url, method, body, id) => {
+    if (method !== 'POST') return publicView(room, 'host');
+    writes.push({body,id});
+    if (body.settingsPassword !== 'test-password') throw Object.assign(Error('密码错误'), {status:400});
+    if (failOnce) { failOnce = false; throw Error('未确认'); }
+    command(room, 'host', body);
+    return {code:room.code};
+  } };
+  const {p,navigations,storage} = page('table', api, { wx: { showModal: async options => {
+    dialogs.push(options.variant);
+    return options.variant === 'room-password' ? answers.shift() : {confirm:true};
+  } } });
+  p.roomCode = p.createdRoomCode = room.code;
+  p.setData({loading:false,boards:BOARDS});
+  await p.refresh();
+  for (const key of ['badgeEnabled','scoreEnabled']) p.changeRoomSetup({currentTarget:{dataset:{key}},detail:{value:true}});
+  await p.toggleRoomSettings();
+  assert.equal(writes.length,0);
+  await p.toggleRoomSettings();
+  assert.equal(writes.length,1);
+  assert.equal(p.data.showRoomSettings,true);
+  assert.deepEqual(dialogs,['room-password','room-password','room-password-error']);
+  assert.equal(navigations.length,0);
+  await p.toggleRoomSettings();
+  assert.equal(p.data.hasPendingRequest,true);
+  assert.equal(navigations.length,0);
+  assert.doesNotMatch(JSON.stringify([p.data,...storage]),/test-password|bad-password/);
+  await p.retry();
+  assert.equal(writes.length,3);
+  assert.deepEqual(writes[1],writes[2]);
+  assert.equal(dialogs.length,4);
+  assert.equal(room.scoreEnabled,true);
+  assert.equal(room.badgeEnabled,true);
+  assert.equal(p.data.showRoomSettings,false);
+  assert.deepEqual(navigations,['/pages/settings/settings?code=234567']);
+});
 test('进入牌桌时保留面板直到返回首页，跳转失败时保留表单和提示', async () => {
   for (const success of [true, false]) {
     let navigation;
