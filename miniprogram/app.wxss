@@ -1886,6 +1886,7 @@ button.badge-wear-button.is-equipped { color: var(--accent); border-color: var(-
 .badge-manager-empty { padding: 32rpx 0; }
 .player-card-identity.is-long-name .player-card-name { flex-basis: calc(100% - 140rpx); }
 @import "pages/table/presentation.wxss";
+@import "pages/table/room-setup.wxss";
 @import "pages/table/player-action.wxss";
 @import "pages/table/quest-track.wxss";
 @import "pages/table/vote-result.wxss";

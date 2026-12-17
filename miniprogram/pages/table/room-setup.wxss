@@ -1,0 +1,130 @@
+/* Only the highlighted gear sits above the scrim. The remaining actions stay covered. */
+.lobby-header-actions.has-setup-sheet { position:relative; }
+.table-room .has-setup-sheet button.setup-gear {
+  position:relative;
+  z-index:1001;
+  overflow:visible;
+}
+.has-setup-sheet .setup-gear::before {
+  content:"";
+  position:absolute;
+  inset:4px;
+  border-radius:13px;
+  background:var(--accent);
+  box-shadow:0 0 0 4px rgba(229,198,139,.11);
+}
+.has-setup-sheet .setup-gear image { position:relative; filter:brightness(.19); }
+.room-setup-hint {
+  position:absolute;
+  z-index:1001;
+  top:calc(100% + 7px);
+  right:1px;
+  padding:8px 13px;
+  white-space:nowrap;
+  font-size:14px;
+  font-weight:500;
+  line-height:20px;
+  color:#ffe4ad;
+  background:#353128;
+  border:1px solid #bba16e;
+  border-radius:11px;
+  box-shadow:0 5px 16px rgba(1,6,9,.26);
+}
+.room-setup-hint::before {
+  content:"";
+  position:absolute;
+  top:-6px;
+  right:17px;
+  width:10px;
+  height:10px;
+  background:inherit;
+  border-top:inherit;
+  border-left:inherit;
+  transform:rotate(45deg);
+}
+.dialog-backdrop.room-setup-backdrop { background:rgba(0,7,12,.57); }
+.room-setup-backdrop .room-setup { max-height:calc(100vh - 212px); }
+.room-setup .entry-sheet-heading { padding:2px 10px 9px 20px; }
+.room-setup .entry-sheet-title { font-size:21px; font-weight:650; }
+.setup-summary {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  margin:0 20px 15px;
+  color:var(--muted);
+  font-size:14px;
+  line-height:22px;
+  white-space:nowrap;
+}
+.setup-summary image { width:15px; height:15px; flex-shrink:0; }
+.setup-summary text { min-width:0; margin-left:4px; padding-left:11px; border-left:1px solid var(--border); line-height:16px; white-space:normal; }
+.setup-rows { padding:0 15px; border-radius:16px; background:var(--control-bg); }
+.setup-row {
+  position:relative;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-height:66px;
+  padding:10px 0;
+  box-sizing:border-box;
+  font-size:16px;
+  font-weight:600;
+  line-height:1.42;
+}
+.setup-row + .setup-row::before {
+  content:"";
+  position:absolute;
+  left:37px;
+  right:0;
+  top:0;
+  height:1rpx;
+  background:rgba(177,191,198,.15);
+}
+.setup-copy { flex:1; min-width:0; }
+.setup-icon { display:flex; justify-content:center; align-items:center; flex-shrink:0; width:26px; }
+.setup-icon image { width:21px; height:21px; filter:grayscale(1) brightness(.93); }
+.setup-row.is-on .setup-icon image { filter:none; }
+.setup-row.is-fairy { min-height:73px; }
+.setup-row.is-fairy.is-on { color:#efd099; }
+.setup-row.is-fairy.is-on .setup-icon { background:#3b372c; border-radius:10px; width:34px; height:37px; margin:0 -4px; }
+.setup-row.is-fairy image { width:24px; height:24px; }
+.setup-detail { display:flex; align-items:center; gap:4px; margin-top:2px; color:var(--muted); font-size:13px; font-weight:400; line-height:1.5; }
+.setup-detail image { flex-shrink:0; width:13px; height:13px; }
+.setup-control { position:absolute; right:0; width:49px; height:29px; opacity:0; }
+.setup-track { flex-shrink:0; width:49px; height:29px; padding:3px; border-radius:18px; background:#566b7a; pointer-events:none; }
+.setup-track view { width:23px; height:23px; border-radius:50%; background:white; box-shadow:0 1px 3px rgba(9,17,28,.25); transition:transform 160ms ease; }
+.setup-row.is-on .setup-track { background:#d6b372; }
+.setup-row.is-on .setup-track view { transform:translateX(20px); }
+.setup-row.is-disabled .setup-track { opacity:.45; }
+.room-setup .room-rules-sheet-footer .secondary { flex:0 0 40%; font-size:15px; font-weight:600; }
+.room-setup .room-rules-sheet-footer .secondary image { width:19px; height:19px; filter:brightness(0) invert(84%) sepia(30%) saturate(535%) hue-rotate(345deg) brightness(94%) contrast(92%); }
+.room-setup .room-rules-sheet-footer .primary { font-size:17px; }
+@media(max-width:374px) {
+  .table-room .room-summary { gap:2px; }
+  .table-room button.lobby-room-code { font-size:16px; gap:4px; }
+  .room-setup .entry-sheet-heading { padding-left:16px; }
+  .setup-summary { margin-left:16px; margin-right:16px; }
+  .setup-rows { padding:0 10px; }
+  .setup-row { gap:7px; }
+  .setup-detail { font-size:12px; }
+  .room-setup .room-rules-sheet-footer .secondary { font-size:14px; gap:5px; padding:8px; }
+}
+@media(max-height:735px) {
+  .setup-row, .setup-row.is-fairy { min-height:61px; padding:7px 0; }
+  .room-setup .entry-sheet-heading { padding-top:0; padding-bottom:4px; }
+  .setup-summary { margin-bottom:10px; }
+  .room-setup .room-rules-sheet-footer { padding-top:10px; }
+}
+@media(max-height:650px) {
+  .room-setup-hint { top:5px; right:56px; padding:8px; font-size:12px; }
+  .room-setup-hint::before { top:12px; right:-6px; transform:rotate(135deg); }
+  .room-setup-backdrop .room-setup { max-height:calc(100vh - 164px); }
+  .setup-row, .setup-row.is-fairy { min-height:54px; padding:4px 0; }
+  .setup-summary { margin-bottom:7px; }
+}
+@media(orientation:landscape) and (max-height:500px) and (min-width:540px) {
+  .dialog-backdrop.room-setup-backdrop { padding-right:200px; }
+  .room-setup-backdrop .room-setup { max-width:420px; max-height:calc(100vh - 20px); }
+  .room-setup-hint { top:calc(100% + 7px); right:1px; }
+  .room-setup-hint::before { top:-6px; right:17px; transform:rotate(45deg); }
+}

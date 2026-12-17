@@ -28,6 +28,32 @@ async function user(app) {
 }
 function candidate(room) { return { code: room.code, createdAt: room.createdAt }; }
 
+test("快速体验判断所有有效成员关系，隐藏记录仍有房间，离开或过期后才为空", async () => {
+  let now = Date.now();
+  const app = await launch({ clock: () => now });
+  try {
+    const login = async () => (await app.request("/api/dev-login", null, {})).data.token;
+    const host = await login(), guest = await login();
+    const list = async token => (await app.request("/api/me/rooms", token)).data;
+    assert.equal((await list(host)).hasRooms, false);
+    const { code } = (await app.request("/api/rooms", host, { name: "房主" })).data;
+    assert.equal((await list(host)).hasRooms, true);
+    await app.request("/api/rooms/" + code + "/join", guest, { name: "朋友" });
+    for (const token of [host, guest]) {
+      assert.equal((await app.request("/api/me/rooms/" + code, token, { action: "hide" })).status, 200);
+      const hidden = await list(token);
+      assert.deepEqual(hidden.rooms, []);
+      assert.equal(hidden.hasRooms, true);
+    }
+    const stage = app.store.get(code).stage;
+    assert.equal((await app.request("/api/rooms/" + code + "/commands", guest, { type: "leave", stage })).status, 200);
+    assert.equal((await list(guest)).hasRooms, false);
+    assert.equal((await list(host)).hasRooms, true);
+    now += 7 * DAY;
+    assert.equal((await list(host)).hasRooms, false);
+  } finally { await app.close(); }
+});
+
 test("首次加入和重复加入不续期，实际换座、准备会续期，重复提交相同状态不续期", async () => {
   let now = Date.now();
   const app = await launch({ clock: () => now });

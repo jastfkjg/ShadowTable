@@ -512,14 +512,14 @@ test('徽章开关取消和验密失败时恢复关闭，重新输入可开启�
     request: async (url, method, data) => {
       if (method !== 'POST') return url === '/api/boards' ? { boards: BOARDS } : structuredClone(r);
       writes.push(data);
-      if (data.badgeEnabled && data.settingsPassword !== 'right') throw Object.assign(Error('房间设置密码错误'), { status: 400 });
+      if (data.badgeEnabled && data.settingsPassword !== 'right') throw Object.assign(Error('内部玩家密码错误'), { status: 400 });
       r.badgeSettings.enabled = data.badgeEnabled;
     },
   }, { showModal: options => {
     if (options.variant === 'room-password') return options.success(answers.shift());
     assert.equal(options.title, '开启失败');
     assert.equal(options.variant, 'room-password-error');
-    assert.equal(options.content, '房间设置密码错误');
+    assert.equal(options.content, '内部玩家密码错误');
     assert.equal(options.showCancel, false);
     errors++;
     options.success({ confirm: true });

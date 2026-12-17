@@ -1,0 +1,38 @@
+<view class="dialog-backdrop room-rules-backdrop room-setup-backdrop" catchtap="closeRoomSetup" catchtouchmove="blockScroll">
+  <view class="error-dialog room-rules-sheet room-setup {{roomRulesMeasuring?'is-measuring':''}}" role="dialog" aria-modal="true" aria-label="本局设置" catchtap="blockScroll">
+    <view class="room-rules-sheet-top">
+      <view class="entry-sheet-handle" aria-hidden="true" />
+      <view class="entry-sheet-heading">
+        <view class="entry-sheet-title">
+          <view class="room-sheet-symbol is-gold" aria-hidden="true"><image src="/assets/settings-host.svg" /></view>
+          <text>本局设置</text>
+        </view>
+        <button class="room-rules-close" bindtap="closeRoomSetup" hover-class="entry-option-pressed" disabled="{{busy || hasPendingRequest}}" aria-label="关闭并放弃修改"><view class="room-sheet-close-icon" aria-hidden="true" /></button>
+      </view>
+      <view class="setup-summary"><image src="/assets/seat-ready.svg" aria-hidden="true" />房间已创建<text>{{roomNavTitle}} · {{room.capacity}} 人局</text></view>
+    </view>
+    <scroll-view class="room-rules-body" style="{{roomRulesBodyHeight?'height:'+roomRulesBodyHeight+'px;':''}}" scroll-y enhanced show-scrollbar="{{false}}">
+      <view class="room-rules-sheet-fields">
+        <view class="setup-rows">
+          <label wx:for="{{roomSetupRows}}" wx:key="key" class="setup-row {{item.enabled?'is-on':''}} {{item.disabled?'is-disabled':''}} {{item.key==='fairyEnabled'?'is-fairy':''}}">
+            <view class="setup-icon"><image src="{{'/assets/'+item.icon+'.svg'}}" aria-hidden="true" /></view>
+            <view class="setup-copy">
+              <view>{{item.title}}</view>
+              <view class="setup-detail">
+                <image wx:if="{{item.protected && !item.enabled}}" src="/assets/table-lock.svg" aria-hidden="true" />
+                <text>{{busyAction===item.key?'正在验证…':item.detail}}</text>
+              </view>
+            </view>
+            <!-- Recreate the native switch from the verified draft after a password prompt. -->
+            <switch wx:if="{{!busy || !item.protected}}" class="setup-control" data-key="{{item.key}}" checked="{{item.enabled}}" bindchange="changeRoomSetup" disabled="{{item.disabled || busy || hasPendingRequest}}" aria-label="{{item.title+'，'+item.detail}}" />
+            <view class="setup-track" aria-hidden="true"><view /></view>
+          </label>
+        </view>
+      </view>
+    </scroll-view>
+    <view class="room-rules-sheet-footer">
+      <button class="secondary" bindtap="toggleRoomSettings" disabled="{{busy || hasPendingRequest}}" hover-class="entry-option-pressed"><image src="/assets/room-settings.svg" aria-hidden="true" />更多设置</button>
+      <button class="primary" bindtap="confirmRoomSetup" disabled="{{busy || hasPendingRequest}}" loading="{{busy && busyAction==='updateSettings'}}" hover-class="entry-option-pressed">确认设置</button>
+    </view>
+  </view>
+</view>

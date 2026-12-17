@@ -5293,11 +5293,11 @@ function roomListItems(rooms) {
       html += "</div>";
       if (room.recordSettings) html += '<div class="settings-section-title">对局用途</div><div class="settings-section"><label class="settings-row fairy-setting"><span><span>仅测试，不计战绩</span><span class="settings-caption">保留对局记录，不计入胜率、积分和趣味统计。' + (room.recordSettings.editable ? '发牌后固定' : '本局设置已固定') + '</span></span><input type="checkbox" aria-label="仅测试，不计战绩" data-change="settingsRecordPurpose"' + (s.recordPurpose === "test" ? ' checked' : '') + (settingsLocked() || !room.recordSettings.editable ? ' disabled' : '') + ' /></label></div>';
       if (room.badgeSettings) html += '<div class="settings-section-title">徽章</div><div class="settings-section"><label class="settings-row fairy-setting"><span><span>徽章获取</span><span class="settings-caption">' +
-        (s.badgeEnabled ? '本局计入徽章进度' : '本局不计入徽章进度') + ' · ' + (room.badgeSettings.editable ? (s.badgeEnabled ? '发牌后固定' : '仅限内部人员开启') : '本局设置已固定') +
+        (s.badgeEnabled ? '本局计入徽章进度' : '本局不计入徽章进度') + ' · ' + (room.badgeSettings.editable ? (s.badgeEnabled ? '发牌后固定' : '仅限内部玩家开启') : '本局设置已固定') +
         '</span></span><input type="checkbox" aria-label="徽章获取" data-change="settingsBadges"' + (s.badgeEnabled ? ' checked' : '') +
         (settingsLocked() || !room.badgeSettings.editable ? ' disabled' : '') + ' /></label></div>';
       if (room.scoreSettings) html += '<div class="settings-section-title">积分</div><div class="settings-section"><label class="settings-row fairy-setting"><span><span>本局计分</span><span class="settings-caption">' +
-        esc(room.scoreSettings.unavailableReason || (s.scoreEnabled ? '已开启' : room.scoreSettings.editable ? '仅限内部人员开启' : '已关闭')) + ' · ' + (room.scoreSettings.editable ? '发牌后固定' : '本局设置已固定') +
+        esc(room.scoreSettings.unavailableReason || (s.scoreEnabled ? '已开启' : room.scoreSettings.editable ? '仅限内部玩家开启' : '已关闭')) + ' · ' + (room.scoreSettings.editable ? '发牌后固定' : '本局设置已固定') +
         '</span></span><input type="checkbox" aria-label="本局计分" data-change="settingsScoring"' + (s.scoreEnabled ? ' checked' : '') +
         (settingsLocked() || !room.scoreSettings.editable ? ' disabled' : '') + ' /></label></div>';
       html += '<div class="settings-section-title">湖中仙女</div><div class="settings-section"><label class="settings-row fairy-setting"><span><span>启用湖中仙女</span><span class="settings-caption">' +

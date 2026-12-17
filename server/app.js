@@ -510,7 +510,7 @@ function createApp({
       }
       if (req.method === "GET" && path === "/api/me/rooms") {
         const rooms = store.personalRooms(uid).filter(r => r.available !== false && r.status !== "unavailable");
-        return send(200, { rooms, serverTime: store.clock() });
+        return send(200, { rooms, hasRooms: rooms.length > 0 || store.hasHiddenRoom(uid), serverTime: store.clock() });
       }
       const playerStats = path.match(/^\/api\/rooms\/(\d{6})\/players\/([a-f0-9]{64})\/(stats|badges)$/);
       if (req.method === "GET" && playerStats) {
@@ -518,6 +518,19 @@ function createApp({
         check(room, "房间不存在", 404);
         res.setHeader("Cache-Control", "no-store");
         return send(200, readRoomPlayerStats(store, room, uid, playerStats[2], playerStats[3]));
+      }
+      const setupCheck = path.match(/^\/api\/rooms\/(\d{6})\/verify-setting$/);
+      if (req.method === "POST" && setupCheck) {
+        const { stage, key, settingsPassword } = await body(req);
+        const room = store.accessibleRoom(setupCheck[1]);
+        check(room, "房间不存在", 404);
+        check(room.host === uid, "只有房主可以修改设置", 403);
+        check(room.phase === "lobby" && room.stage === stage, "房间状态已变化，请刷新后重试", 409);
+        check(key === "badgeEnabled" || key === "scoreEnabled", "设置项无效");
+        limit("room-password:" + uid, 12);
+        const proof = roomPassword.verify(store, settingsPassword, room, key);
+        res.setHeader("Cache-Control", "no-store");
+        return send(200, { proof });
       }
       const personal = path.match(/^\/api\/me\/rooms\/(\d{6})$/);
       const match = path.match(
@@ -576,7 +589,7 @@ function createApp({
         "接口不存在",
         404,
       );
-      const { settingsPassword, ...b } = await body(req, path === "/api/me/rooms/cleanup" ? 65536 : 8192),
+      const { settingsPassword, settingsProofs, ...b } = await body(req, path === "/api/me/rooms/cleanup" ? 65536 : 8192),
         id = req.headers["idempotency-key"];
       check(
         typeof id === "string" && /^[a-zA-Z0-9_-]{16,100}$/.test(id),
@@ -697,12 +710,17 @@ function createApp({
             command(room, uid, b);
             if (b.type === "avoidance" && b.allocations)
               check(avoidance.choiceSize(room.avoidanceChoices[uid]) <= avoidance.balance(store, uid), "回避卡余额不足");
-            if (b.type === "updateSettings" && (
-              room.badgeEnabled && !auditBefore.badgeEnabled ||
-              room.scoreEnabled && (!scoringEnabled(auditBefore) || room.board !== auditBefore.board || room.capacity !== auditBefore.capacity)
-            )) {
-              limit("room-password:" + uid, 12);
-              roomPassword.verify(store, settingsPassword);
+            if (b.type === "updateSettings") {
+              const required = [];
+              if (room.badgeEnabled && !auditBefore.badgeEnabled) required.push("badgeEnabled");
+              if (room.scoreEnabled && (!scoringEnabled(auditBefore) || room.board !== auditBefore.board || room.capacity !== auditBefore.capacity))
+                required.push("scoreEnabled");
+              if (required.length && settingsProofs === undefined) {
+                limit("room-password:" + uid, 12);
+                roomPassword.verify(store, settingsPassword);
+              } else {
+                for (const key of required) roomPassword.verifyProof(store, auditBefore, key, settingsProofs?.[key]);
+              }
             }
             if (b.type === "start") {
               avoidance.settle(store, room);

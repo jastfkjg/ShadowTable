@@ -62,7 +62,7 @@ test('小程序通用结束表单直接支持11／12人红蓝兰斯计分，按�
   }
 });
 
-function page(api, storage = new Map(), layout, lobby = false) {
+function page(api, storage = new Map(), layout, lobby = false, showModal) {
   api = { assetUrl: path => path, ...api };
   let definition;
   const scrolls = [];
@@ -73,7 +73,7 @@ function page(api, storage = new Map(), layout, lobby = false) {
     removeStorageSync: (k) => storage.delete(k),
     switchTab() {},
     navigateTo(options) { options.complete?.(); },
-    showModal: (o) => o.success({ confirm: true }),
+    showModal: showModal || ((o) => o.success({ confirm: true })),
   };
   if (layout) wx.createSelectorQuery = () => {
     const query = {
@@ -101,6 +101,12 @@ function page(api, storage = new Map(), layout, lobby = false) {
         if (name === '../../room-share') return require('../miniprogram/room-share');
         if (name === '../../public-history') return require('../miniprogram/public-history');
         if (name === './quest-reveal') return require('../miniprogram/pages/table/quest-reveal');
+        if (name === './room-setup') {
+          const module = { exports: {} };
+          vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/pages/table/room-setup'), 'utf8'),
+            { module, wx, require: name => name === '../../api' ? api : { show: options => wx.showModal(options) } });
+          return module.exports;
+        }
         if (name === '../../room-swipe') return require('../miniprogram/room-swipe');
         if (name === '../../room-list') return require('../miniprogram/room-list');
         if (name === '../../connection-feedback') return require('../miniprogram/connection-feedback');
@@ -141,7 +147,8 @@ async function server() {
   await new Promise((r) => a.server.listen(0, "127.0.0.1", r));
   const base = "http://127.0.0.1:" + a.server.address().port;
   return {
-    async actor(storage) {
+    setPassword(password) { require("../server/room-password").set(a.store, password); },
+    async actor(storage, showModal) {
       let token;
       const api = {
         login: async () => {},
@@ -166,7 +173,7 @@ async function server() {
         },
       };
       token = (await api.request("/api/dev-login", "POST", {})).token;
-      return page(api, storage);
+      return page(api, storage, undefined, false, showModal);
     },
     async close() {
       await new Promise((r) => a.server.close(r));
@@ -496,6 +503,87 @@ test("身份揭示后关闭立即清空秘密，后台恢复不重弹；旁观�
     await p.refresh();
     assert.equal(p.data.dealtIdentityDialog, false);
   }
+});
+test("新建房间的设置草稿只在确认后经 HTTP 更新，关闭后保留服务端配置", async () => {
+  const a = await server();
+  try {
+    const p = await a.actor();
+    p.setData({ name: "房主", capacity: 8, boardId: "classic", loading: false });
+    p.create();
+    await settle(p);
+    assert.equal(p.data.showRoomSettings, true);
+    assert.equal(p.data.roomSetupHint, true);
+    const change = (key, value) => p.changeRoomSetup({ currentTarget: { dataset: { key } }, detail: { value } });
+    change("fairyEnabled", false);
+    change("recordPurpose", false);
+    await p.refresh();
+    assert.equal(p.data.room.fairyEnabled, true);
+    assert.equal(p.data.roomSetupRows[0].enabled, false);
+    await p.confirmRoomSetup();
+    assert.equal(p.data.showRoomSettings, false);
+    assert.equal(p.data.roomSetupHint, false);
+    assert.equal(p.data.room.fairyEnabled, false);
+    assert.equal(p.data.room.recordSettings.purpose, "test");
+    await p.refresh();
+    assert.equal(p.data.showRoomSettings, false);
+    p.create();
+    await settle(p);
+    assert.equal(p.data.showRoomSettings, true);
+    assert.equal(p.data.roomSetupHint, false);
+    change("fairyEnabled", false);
+    p.closeRoomSetup();
+    await p.refresh();
+    assert.equal(p.data.room.fairyEnabled, true);
+    assert.equal(p.data.showRoomSettings, false);
+  } finally { await a.close(); }
+});
+test("建房开关经真实 HTTP 验证后才点亮，丢弃草稿不写入，密码变更后须重新验证", async () => {
+  const a = await server();
+  try {
+    const dialogs = [], storage = new Map();
+    let password = "wrong";
+    a.setPassword("first-secret");
+    const p = await a.actor(storage, async options => {
+      dialogs.push(options);
+      return { confirm: true, password };
+    });
+    p.setData({ name: "房主", capacity: 6, boardId: "classic", loading: false });
+    p.create();
+    await settle(p);
+    const toggle = (key, value = true) => p.changeRoomSetup({ currentTarget: { dataset: { key } }, detail: { value } });
+    const enabled = key => p.data.roomSetupRows.find(row => row.key === key).enabled;
+    await toggle("scoreEnabled");
+    assert.equal(dialogs.at(-1).content, "内部玩家密码错误，请重新输入");
+    assert.equal(enabled("scoreEnabled"), false);
+    password = "first-secret";
+    await toggle("scoreEnabled");
+    assert.equal(enabled("scoreEnabled"), true);
+    p.closeRoomSetup();
+    await p.refresh();
+    assert.equal(p.data.room.scoreSettings.enabled, false);
+    p.openRoomSetup();
+    await toggle("recordPurpose", false);
+    await toggle("badgeEnabled");
+    await p.refresh();
+    assert.equal(enabled("badgeEnabled"), true);
+    assert.equal(p.data.room.badgeSettings.enabled, false);
+    a.setPassword("second-secret");
+    await p.confirmRoomSetup();
+    assert.match(dialogs.at(-1).content, /验证已失效/);
+    assert.equal(enabled("badgeEnabled"), false);
+    assert.equal(enabled("recordPurpose"), false);
+    password = "second-secret";
+    await toggle("recordPurpose", true);
+    await toggle("badgeEnabled");
+    await toggle("scoreEnabled");
+    const before = dialogs.length;
+    await p.confirmRoomSetup();
+    assert.equal(dialogs.length, before);
+    assert.equal(p.data.showRoomSettings, false);
+    assert.equal(p.data.room.badgeSettings.enabled, true);
+    assert.equal(p.data.room.scoreSettings.enabled, true);
+    assert.doesNotMatch(JSON.stringify([p.data, ...storage]), /first-secret|second-secret|settingsProofs/);
+  } finally { await a.close(); }
 });
 test("六个小程序页面控制器经真实HTTP完成一局并同房重开", async () => {
   const a = await server();

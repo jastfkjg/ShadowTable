@@ -61,4 +61,5 @@
 .room-password-help-toggle image { width: 22px; height: 22px; }
 .room-password-help-toggle::after { border: 0; }
 .room-password-help { margin-top: 16px; }
-.room-password-input { margin: 16rpx 0; min-height: 88rpx; padding: 0 20rpx; border: 1px solid currentColor; border-radius: 12rpx; }
+.room-password-input { margin-top: 12px; min-height: 48px; padding: 0 14px; border: 1px solid var(--control-border,#8295a0); border-radius: 12px; background: var(--control-bg,#14232c); color: var(--text,#f2eee5); font-size: 16px; }
+.room-password-placeholder { color: var(--muted,#b1bfc6); }
