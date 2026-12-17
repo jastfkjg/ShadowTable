@@ -1357,7 +1357,7 @@ test('网页房主计分开关自动保存，板子与人数默认值及发牌�
 });
 test('网页徽章和计分验密失败时弹出错误消息，开关恢复关闭', async () => {
   const room = newRoom('123456', 'host', '房主');
-  const message = '房间设置密码错误，请重新输入';
+  const message = '内部玩家密码错误，请重新输入';
   const c = client(async (path, options) => options?.method === 'POST'
     ? { status: 400, json: async () => ({ error: message }) }
     : response(path === '/api/boards' ? { boards: BOARDS } : publicView(room, 'host')));

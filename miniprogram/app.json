@@ -14,6 +14,7 @@
     { "root": "pages/settings", "pages": ["settings"] },
     { "root": "pages/scores", "pages": ["scores"] },
     { "root": "pages/board-details", "pages": ["board-details"] },
+    { "root": "pages/quick-tour", "pages": ["tour"] },
     { "root": "pages/feedback", "pages": ["feedback", "compose", "history"] },
     {
       "root": "pages/leaderboard",

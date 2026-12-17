@@ -1,0 +1,209 @@
+<template name="identityCard">
+  <view class="qt-card">
+    <image class="qt-art" mode="aspectFill" src="/pages/quick-tour/assets/merlin.jpg" aria-hidden="true" />
+    <view class="qt-paper">
+      <view class="qt-role">梅林<text>好人阵营</text></view>
+      <view class="qt-rule">你看见的坏人</view>
+      <view class="qt-enemies">
+        <view wx:for="{{enemies}}" wx:key="seat" class="qt-line">
+          <image class="qt-avatar" src="{{item.avatar}}" aria-hidden="true" />{{item.seat}} 号 {{item.name}}
+        </view>
+      </view>
+      <view class="qt-goal">帮助好人完成三次任务，<view>同时藏好身份，别被刺客认出来。</view></view>
+    </view>
+  </view>
+</template>
+
+<template name="ticket">
+  <view class="qt-ticket qt-{{kind}}">
+    <image src="/assets/quest-tickets/{{kind}}.jpg" mode="aspectFill" aria-hidden="true" />
+    <text>{{kind==='success'?'成功':'失败'}}</text>
+  </view>
+</template>
+
+<template name="progress">
+  <view class="qt-results {{finished?'qt-finished':''}}">
+    <block wx:for="{{results}}" wx:key="index">
+      <view wx:if="{{index}}" class="qt-bar" />
+      <view wx:if="{{finished || !index}}" class="qt-mark {{item?'qt-hit':'qt-miss'}}"
+        aria-label="第 {{index+1}} 次任务{{item?'成功':'失败'}}">{{item?'✓':'×'}}</view>
+      <view wx:else class="qt-mark">{{index+1}}</view>
+    </block>
+  </view>
+</template>
+
+<template name="reviewRow">
+  <view class="qt-review-row">
+    <image src="{{icon}}" aria-hidden="true" />
+    <view><view class="qt-bold">{{title}}</view><view class="qt-muted">{{copy}}</view></view>
+  </view>
+</template>
+
+<view class="qt-page">
+  <app-nav title="快速体验" back="{{true}}" backText="退出" backLabel="退出快速体验" bindback="exit" />
+  <view class="qt-main" aria-hidden="{{!!overlay}}">
+    <view class="qt-track">
+      <block wx:for="{{parts}}" wx:key="*this">
+        <view wx:if="{{index}}" class="qt-bar {{index<step.part?'qt-reached':''}}" />
+        <view class="qt-stop {{index+1===step.part?'qt-now':index+1<step.part?'qt-done':''}}">
+          <text class="qt-number">{{index+1<step.part?'✓':index+1}}</text>{{item}}
+        </view>
+      </block>
+    </view>
+
+    <view wx:if="{{scene==='deal'}}" class="qt-body">
+      <view class="qt-spread qt-seat-line"><text class="qt-bold">经典基础 · 6 人局</text><text class="qt-tiny">5 位模拟玩家</text></view>
+      <view class="qt-seats">
+        <view wx:for="{{players}}" wx:key="seat" class="qt-seat {{item.mine?'qt-mine':''}}">
+          <text class="qt-seat-no">{{item.seat}}号</text>
+          <image class="qt-avatar" src="{{item.avatar}}" aria-hidden="true" />{{item.name}}
+        </view>
+      </view>
+      <view class="qt-deal">
+        <button class="qt-fan" data-scene="deal" bindtap="advance" aria-label="翻开身份牌" hover-class="qt-pressed">
+          <image wx:for="{{[1,2,3]}}" wx:key="*this" src="/assets/identity-card-back.jpg" mode="aspectFill" aria-hidden="true" />
+        </button>
+        <view class="qt-bold">3 号，你的身份牌到了</view>
+      </view>
+    </view>
+    <view wx:elif="{{scene==='identity'}}" class="qt-body qt-identity">
+      <template is="identityCard" data="{{enemies}}" />
+    </view>
+    <view wx:elif="{{scene==='vote' || scene==='mission'}}" class="qt-body">
+      <view class="qt-spread qt-meta">
+        <text>第 1 次任务 · {{scene==='vote'?'组队投票':'秘密出牌'}}</text>
+        <button class="qt-eye" bindtap="peek" hover-class="qt-pressed"><image src="/assets/process-eye.svg" aria-hidden="true" />查看身份</button>
+      </view>
+      <block wx:if="{{scene==='vote'}}">
+        <view class="qt-head">
+          <view class="qt-title">你同意这支队伍吗？</view>
+          <view class="qt-muted">全员投票，至少 4 票赞成才能出发。</view>
+        </view>
+        <view class="qt-panel qt-proposal">
+          <view class="qt-rule">本次提名</view>
+          <view class="qt-team">
+            <block wx:for="{{nominees}}" wx:key="seat">
+              <text wx:if="{{index}}" class="qt-plus">＋</text>
+              <view class="qt-nominee {{item.mine?'qt-mine':''}}">
+                <image class="qt-avatar" src="{{item.avatar}}" aria-hidden="true" />{{item.seat}} 号 · {{item.name}}
+              </view>
+            </block>
+          </view>
+        </view>
+        <view class="qt-choice">
+          <view class="qt-hint"><image src="/assets/roles/merlin.png" aria-hidden="true" />还记得刚才看见的坏人吗？</view>
+          <view class="qt-ballots">
+            <button wx:for="{{['yes','no']}}" wx:key="*this" data-choice="{{item}}" bindtap="choose" aria-pressed="{{choice===item}}"
+              class="qt-ballot qt-{{item}} {{choice===item?'qt-selected':''}}" hover-class="qt-pressed">
+              <image src="/assets/process-{{index?'down':'up'}}.svg" aria-hidden="true" />{{index?'反对':'赞成'}}
+              <text wx:if="{{choice===item}}" class="qt-check" aria-hidden="true">✓</text>
+            </button>
+          </view>
+        </view>
+      </block>
+      <block wx:else>
+        <view class="qt-head"><view class="qt-title">轮到你出牌了</view><view class="qt-muted">只有任务队员需要出牌。</view></view>
+        <view class="qt-panel qt-squad">
+          <text class="qt-muted">任务队伍</text>
+          <view wx:for="{{round.team}}" wx:key="seat" class="qt-line {{item.mine?'qt-gold':''}}">
+            <image class="qt-avatar" src="{{item.avatar}}" aria-hidden="true" />{{item.seat}} 号{{item.mine?' · 你':''}}
+          </view>
+        </view>
+        <view class="qt-mission">
+          <template is="ticket" data="{{kind:'success'}}" />
+          <view class="qt-muted">你属于好人阵营，只能出成功牌。</view>
+        </view>
+      </block>
+    </view>
+    <view wx:elif="{{scene==='tally'}}" class="qt-body qt-middle">
+      <view class="qt-head">
+        <view class="qt-title {{round.passed?'qt-good':''}}">{{round.passed?'提名通过':'平票，提名未通过'}}</view>
+        <view class="qt-muted">{{round.passed?'赞成票过半，你和 5 号一起出任务。':'赞成票没过半，需要重新组队。'}}</view>
+      </view>
+      <view class="qt-panel qt-tally">
+        <view class="qt-spread">
+          <view class="qt-count qt-good"><image src="/assets/process-up.svg" aria-hidden="true" />赞成<text>{{round.supporters.length}}</text></view>
+          <view class="qt-count qt-bad"><text>{{round.opponents.length}}</text>反对<image src="/assets/process-down.svg" aria-hidden="true" /></view>
+        </view>
+        <view class="qt-split" aria-hidden="true"><view style="flex:{{round.supporters.length}}" /><view style="flex:{{round.opponents.length}}" /></view>
+        <view wx:for="{{round.votes}}" wx:key="label" wx:for-item="group" class="qt-votes">
+          <text class="{{index?'qt-bad':'qt-good'}}">{{group.label}}</text>
+          <view wx:for="{{group.people}}" wx:key="seat" class="qt-voter {{item.mine?'qt-mine':''}}">
+            <image class="qt-avatar" src="{{item.avatar}}" aria-hidden="true" />{{item.mine?'你':item.seat+'号'}}
+          </view>
+        </view>
+      </view>
+      <view class="qt-forward">
+        <view class="qt-fast" aria-hidden="true" />
+        <view><view class="qt-bold">{{round.passed?'接下来，队员秘密出牌':'快进到下一次组队'}}</view>
+          {{round.passed?'你投了赞成票。现在轮到你和 5 号各出一张任务牌。':'换成 1 号和你组队后，投票通过了。接下来由你们两人出任务。'}}</view>
+      </view>
+    </view>
+    <view wx:elif="{{scene==='result'}}" class="qt-body qt-middle">
+      <view class="qt-head">
+        <view class="qt-title {{round.passed?'qt-bad':'qt-good'}}">{{round.passed?'第一次任务失败':'第一次任务成功'}}</view>
+        <view class="qt-muted">两张任务牌已打乱顺序。</view>
+      </view>
+      <view class="qt-reveal">
+        <view class="qt-duo">
+          <block wx:for="{{round.tickets}}" wx:key="index"><template is="ticket" data="{{kind:item}}" /></block>
+        </view>
+        <view class="qt-totals"><text class="qt-good">{{round.passed?1:2}} 张成功</text><view /><text class="qt-bad">{{round.passed?1:0}} 张失败</text></view>
+      </view>
+      <view class="qt-panel qt-score">
+        <view class="qt-spread"><text class="qt-bold">任务进度</text><text class="qt-gold">{{round.passed?'已失败 1 次':'已成功 1 次'}}</text></view>
+        <template is="progress" data="{{results:round.results,finished:false}}" />
+        <view class="qt-tiny">完成 3 次任务，再保护好梅林就能获胜。</view>
+      </view>
+    </view>
+    <view wx:elif="{{scene==='ending'}}" class="qt-body">
+      <view class="qt-trophy">
+        <view class="qt-award">
+          <image src="/assets/badges/merlin_evade.png" mode="aspectFit" aria-hidden="true" />
+          <text aria-hidden="true" class="qt-star" wx:for="{{[1,2,3,4]}}" wx:key="*this">✦</text>
+        </view>
+        <view class="qt-title">好人胜利</view>
+        <view class="qt-muted">5 号刺客错选了 1 号，你躲过了刺杀！</view>
+      </view>
+      <view class="qt-panel qt-outcome">
+        <view class="qt-spread"><text class="qt-bold">任务回顾</text><text class="qt-tiny">已快进至终局</text></view>
+        <template is="progress" data="{{results:round.results,finished:true}}" />
+        <view class="qt-key"><image src="/assets/roles/assassin.png" aria-hidden="true" />{{round.passed?'第一轮，刺客混进了队伍':'你用一票拦下了刺客'}}</view>
+        <view class="qt-muted">{{round.passed?'你投了赞成，5 号刺客混进队伍。首轮失利后，好人赢下了决胜局。':'你的反对票让表决打成 3 比 3。换下 5 号刺客后，第一次任务成功了。'}}</view>
+        <button class="qt-review-link" bindtap="review" hover-class="qt-pressed"><image src="/assets/record-replay.svg" aria-hidden="true" />查看本局复盘<view class="qt-chevron" /></button>
+      </view>
+    </view>
+
+    <view class="qt-footer">
+      <view wx:if="{{scene==='ending'}}" class="qt-actions">
+        <button class="qt-again" bindtap="restart" hover-class="qt-pressed">再试一次</button>
+        <button class="qt-primary" bindtap="createTable" hover-class="qt-pressed">创建我的第一桌</button>
+      </view>
+      <button wx:else class="qt-primary" data-scene="{{scene}}" bindtap="advance" disabled="{{scene==='vote' && !choice}}" hover-class="qt-pressed">
+        <image wx:if="{{scene==='deal'}}" src="/assets/process-eye.svg" aria-hidden="true" />
+        <view wx:if="{{scene==='result'}}" class="qt-fast" aria-hidden="true" />
+        {{step.action}}<view wx:if="{{scene==='tally'}}" class="qt-chevron" />
+      </button>
+      <view class="qt-tiny">{{step.hint}}</view>
+    </view>
+  </view>
+
+  <block wx:if="{{overlay}}">
+    <view class="qt-mask" bindtap="closeOverlay" aria-hidden="true" />
+    <view wx:if="{{overlay==='identity'}}" class="qt-overlay" role="dialog" aria-label="查看身份">
+      <template is="identityCard" data="{{enemies}}" />
+      <button class="qt-primary" bindtap="closeOverlay" hover-class="qt-pressed">收起身份牌</button>
+    </view>
+    <view wx:else class="qt-review" role="dialog" aria-label="本局复盘">
+      <view class="qt-handle" />
+      <view class="qt-spread"><text class="qt-bold">本局复盘</text><button class="qt-close" bindtap="closeOverlay" aria-label="关闭复盘" hover-class="qt-pressed">×</button></view>
+      <template is="reviewRow" data="{{icon:'/assets/roles/merlin.png',title:'3 号是你 · 梅林',copy:'你最初看到的两个坏人是 2 号阿哲和 5 号北辰。'}}" />
+      <template is="reviewRow" data="{{icon:'/assets/process-vote.svg',title:'你的第一票 · '+(round.passed?'赞成':'反对'),copy:round.passed?'4 票赞成、2 票反对。你和 5 号出发，队里出现了 1 张失败牌。':'3 票赞成、3 票反对。提名没通过，换成你和 1 号后，两张都是成功牌。'}}" />
+      <template is="reviewRow" data="{{icon:'/assets/record-shield-good.svg',title:'任务结果 · 3 次成功，2 次失败',copy:round.review}}" />
+      <template is="reviewRow" data="{{icon:'/assets/roles/assassin.png',title:'最后一刀 · 刺杀未中',copy:'5 号北辰选择了 1 号小鹿。你躲过了刺杀，好人获胜。'}}" />
+      <view class="qt-review-note qt-muted">以上为模拟对局。正式对局的复盘可以逐轮查看投票与任务详情。</view>
+      <button class="qt-primary" bindtap="closeOverlay" hover-class="qt-pressed">返回结局</button>
+    </view>
+  </block>
+</view>
+<app-dialog id="app-dialog" />

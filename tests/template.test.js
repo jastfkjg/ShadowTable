@@ -864,9 +864,23 @@ test("牌桌空态与有效列表一致，计数缺失或过期不会和卡片�
   const empty = { ...base, memberRooms: [], ...roomList.present([], "all", now), availableRoomCount: 2 };
   const state = nodes(render(empty)).find(node => node.attr?.class === "home-empty-state");
   assert.ok(state);
-  assert.match(JSON.stringify(state), /还没有牌桌.*我来组局.*创建房间.*朋友组局.*加入房间/);
+  assert.match(JSON.stringify(state), /还没有牌桌.*创建或加入房间后，牌桌会显示在这里/);
   assert.match(JSON.stringify(byHandler(state, "openHelp")?.children), /第一次玩？看入门指南/);
   assert.doesNotMatch(JSON.stringify(render({ ...empty, loading: true })), /还没有牌桌|没有符合条件的牌桌/);
+});
+test("快速体验只在确认无房间后显示在入门指南下面，筛选、历史和同步都不会误显示", () => {
+  const empty = { ...base, memberRooms: [], visibleMemberRooms: [], tourAvailable: true };
+  const tree = render(empty);
+  const state = nodes(tree).find(node => node.attr?.class === "home-empty-state");
+  const actions = nodes(state).filter(n => n.tag === "wx-button");
+  assert.deepEqual(Array.from(actions, n => n.attr.bindtap), ["openHelp", "openQuickTour"]);
+  assert.match(JSON.stringify(actions[1]), /merlin\.png.*快速体验.*单人 · 约 30 秒/);
+  for (const patch of [
+    { tourAvailable: false }, { loading: true }, { roomsRefreshing: true }, { reconnecting: true },
+    { network: false }, { needsLogin: true }, { hasPendingRequest: true }, { pendingTableCode: "123456" },
+    { memberRooms: [{ status: "ended" }], historyExpanded: false },
+    { memberRooms: [{ status: "lobby" }], roomListFilter: "playing" },
+  ]) assert.equal(byHandler(render({ ...empty, ...patch }), "openQuickTour"), undefined);
 });
 test("我的牌桌统一更多入口，只有房主菜单显示解散，非房主仍可移除记录", () => {
   const rooms = [{ code: "123456", isHost: true, available: true }, { code: "234567", isHost: false, available: true }];
@@ -935,6 +949,8 @@ test("建房面板每次都高亮齿轮，仅首次显示气泡，关闭面板�
       const switches = nodes(settings).filter(n => n.tag === "wx-switch");
       assert.deepEqual(switches.map(n => n.attr.checked), [capacity >= 8, true, false, false]);
       assert.equal(switches[0].attr.disabled, capacity < 7);
+      assert.deepEqual(switches.slice(2).map(n => n.attr.ariaLabel), ["徽章进度，需输入内部玩家密码", "本局计分，需输入内部玩家密码"]);
+      assert.equal(nodes(settings).filter(n => n.attr?.src === "/assets/table-lock.svg").length, 2);
       assert.ok(byHandler(settings, "confirmRoomSetup"));
       assert.ok(byHandler(settings, "closeRoomSetup"));
       assert.ok(byHandler(settings, "toggleRoomSettings"));

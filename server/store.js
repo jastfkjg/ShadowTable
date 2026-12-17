@@ -284,6 +284,13 @@ class Store {
     const last = activity ?? this.db.prepare("SELECT activity FROM room_lifecycle WHERE code=?").get(room.code)?.activity ?? room.updatedAt ?? room.createdAt ?? this.clock();
     return last <= roomActivityCutoff(this.clock());
   }
+  // Removing a list entry does not remove the player's membership. save()
+  // invalidates departed members and clears unavailable_since for current ones.
+  hasHiddenRoom(uid) {
+    return !!this.db.prepare(`SELECT 1 FROM room_entries JOIN room_lifecycle USING(code)
+      WHERE uid=? AND hidden=1 AND unavailable_since=0 AND activity>? LIMIT 1`)
+      .get(uid, roomActivityCutoff(this.clock()));
+  }
   personalRooms(uid) {
     return this.db.prepare(`SELECT room_entries.*, room_lifecycle.activity FROM room_entries
       LEFT JOIN room_lifecycle ON room_lifecycle.code=room_entries.code

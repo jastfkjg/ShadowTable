@@ -1083,46 +1083,109 @@ test('大厅建房只给本次房主入桌传递设置面板，首次提示跨�
   assert.equal(second.data.showRoomSettings, false);
 });
 
-test('新建房间合并密码校验，取消或错误保留草稿，重试成功后才进入更多设置', async () => {
+test('建房时逐项点击就验证，取消或错误保留草稿，更多设置和重试都不再弹密码', async () => {
   const room = newRoom('234567','host','房主','classic',8);
-  const writes = [], dialogs = [];
-  const answers = [{confirm:false}, {confirm:true,password:'bad-password'}, {confirm:true,password:'test-password'}];
+  const writes = [], dialogs = [], checks = [];
+  const correct = {confirm:true,password:'test-password'};
+  const answers = [{confirm:false}, {confirm:true,password:'bad-password'}, correct, correct, correct];
   let failOnce = true;
   const api = { ...apiBase, request: async (url, method, body, id) => {
     if (method !== 'POST') return publicView(room, 'host');
+    if (url === '/api/rooms/234567/verify-setting') {
+      checks.push(body.key);
+      assert.equal(body.stage, room.stage);
+      if (body.settingsPassword !== correct.password) throw Object.assign(Error('内部玩家密码错误'), {status:400});
+      return {proof: 'proof-' + body.key};
+    }
     writes.push({body,id});
-    if (body.settingsPassword !== 'test-password') throw Object.assign(Error('密码错误'), {status:400});
     if (failOnce) { failOnce = false; throw Error('未确认'); }
     command(room, 'host', body);
     return {code:room.code};
   } };
   const {p,navigations,storage} = page('table', api, { wx: { showModal: async options => {
-    dialogs.push(options.variant);
+    dialogs.push(options.title);
     return options.variant === 'room-password' ? answers.shift() : {confirm:true};
   } } });
   p.roomCode = p.createdRoomCode = room.code;
   p.setData({loading:false,boards:BOARDS});
   await p.refresh();
-  for (const key of ['badgeEnabled','scoreEnabled']) p.changeRoomSetup({currentTarget:{dataset:{key}},detail:{value:true}});
-  await p.toggleRoomSettings();
-  assert.equal(writes.length,0);
-  await p.toggleRoomSettings();
-  assert.equal(writes.length,1);
-  assert.equal(p.data.showRoomSettings,true);
-  assert.deepEqual(dialogs,['room-password','room-password','room-password-error']);
-  assert.equal(navigations.length,0);
+  const change = (key, value = true) => p.changeRoomSetup({currentTarget:{dataset:{key}},detail:{value}});
+  const row = key => p.data.roomSetupRows.find(o => o.key === key);
+  await change('fairyEnabled', false);
+  const canceled = change('badgeEnabled');
+  assert.deepEqual(dialogs, ['开启徽章进度']);
+  assert.equal(row('badgeEnabled').enabled, false);
+  await canceled;
+  assert.equal(row('badgeEnabled').enabled, false);
+  assert.equal(checks.length, 0);
+  await change('badgeEnabled');
+  assert.equal(row('badgeEnabled').enabled, false);
+  assert.equal(row('fairyEnabled').enabled, false);
+  assert.deepEqual(dialogs, ['开启徽章进度','开启徽章进度','开启失败']);
+  await change('badgeEnabled');
+  assert.equal(row('badgeEnabled').enabled, true);
+  assert.equal(row('badgeEnabled').detail, '累计徽章进度');
+  await change('badgeEnabled', false);
+  assert.equal(row('badgeEnabled').detail, '需输入内部玩家密码');
+  assert.equal(p.setupProofs.badgeEnabled, undefined);
+  assert.equal(dialogs.length, 4);
+  await change('badgeEnabled');
+  await change('scoreEnabled');
+  assert.equal(row('scoreEnabled').detail, '结算时计算积分');
+  await change('recordPurpose', false);
+  assert.equal(row('scoreEnabled').detail, '不计战绩，本局不结算积分');
+  await change('recordPurpose', true);
+  assert.equal(row('scoreEnabled').detail, '结算时计算积分');
+  assert.equal(dialogs.at(-1), '开启本局计分');
+  assert.deepEqual(checks, ['badgeEnabled','badgeEnabled','badgeEnabled','scoreEnabled']);
+  assert.equal(writes.length, 0);
   await p.toggleRoomSettings();
   assert.equal(p.data.hasPendingRequest,true);
   assert.equal(navigations.length,0);
-  assert.doesNotMatch(JSON.stringify([p.data,...storage]),/test-password|bad-password/);
+  assert.doesNotMatch(JSON.stringify([p.data,...storage]),/test-password|bad-password|proof-/);
+  assert.equal('settingsPassword' in writes[0].body,false);
+  assert.equal(writes[0].body.settingsProofs.badgeEnabled,'proof-badgeEnabled');
+  assert.equal(writes[0].body.settingsProofs.scoreEnabled,'proof-scoreEnabled');
   await p.retry();
-  assert.equal(writes.length,3);
-  assert.deepEqual(writes[1],writes[2]);
-  assert.equal(dialogs.length,4);
+  assert.equal(writes.length,2);
+  assert.deepEqual(writes[0],writes[1]);
+  assert.equal(dialogs.length,6);
   assert.equal(room.scoreEnabled,true);
   assert.equal(room.badgeEnabled,true);
   assert.equal(p.data.showRoomSettings,false);
+  assert.equal(p.setupProofs,null);
   assert.deepEqual(navigations,['/pages/settings/settings?code=234567']);
+});
+test('建房开关等待验证时保持关闭，不重复提交，后台或换阶段后丢弃迟到结果', async () => {
+  for (const event of ['verified', 'hide', 'stage']) {
+    const room = newRoom('234567','host','房主','classic',6);
+    let resolveCheck, started, prompts = 0;
+    const checking = new Promise(resolve => { started = resolve; });
+    const {p} = page('table', {...apiBase,request:async (url, method) => {
+      if (method !== 'POST') return publicView(room,'host');
+      started();
+      return new Promise(resolve => { resolveCheck = resolve; });
+    }}, {wx:{showModal: async () => { prompts++; return {confirm:true,password:'secret'}; }}});
+    p.roomCode = p.createdRoomCode = room.code;
+    await p.refresh();
+    const change = () => p.changeRoomSetup({currentTarget:{dataset:{key:'scoreEnabled'}},detail:{value:true}});
+    const pending = change();
+    await checking;
+    await change();
+    await p.confirmRoomSetup();
+    assert.equal(prompts,1);
+    assert.equal(p.data.roomSetupRows.at(-1).enabled,false);
+    if (event === 'hide') { p.onHide(); p.foreground = true; }
+    if (event === 'stage') { room.stage = 'next'; await p.refresh(); }
+    resolveCheck({proof:'verified'});
+    await pending;
+    assert.equal(p.data.busy,false);
+    assert.equal(p.data.showRoomSettings,event !== 'stage');
+    assert.equal(!!p.data.roomSetupRows.at(-1)?.enabled,event === 'verified');
+    p.closeRoomSetup();
+    assert.equal(p.setupProofs,null);
+    p.onUnload();
+  }
 });
 test('进入牌桌时保留面板直到返回首页，跳转失败时保留表单和提示', async () => {
   for (const success of [true, false]) {
@@ -1695,7 +1758,7 @@ test('深色界面的按钮显式控制按压态，展开按钮禁用原生浅�
   for(const file of templates) {
     const source=fs.readFileSync(path.join(root,file),'utf8');
     for(const [tag] of source.matchAll(/<button\b(?:[^>"']|"[^"]*"|'[^']*')*>/g)) {
-      assert.match(tag,/hover-class="(?:none|me-pressed|stats-pressed|stats-role-pressed|rank-pressed|rank-row-pressed|badge-pressed|transfer-option-hover|ledger-pressed|room-invite-pressed|room-swipe-pressed|entry-option-pressed|app-dialog-pressed|fb-pressed|host-tool-pressed|party-pressed)"/,file+': '+tag);
+      assert.match(tag,/hover-class="(?:none|me-pressed|stats-pressed|stats-role-pressed|rank-pressed|rank-row-pressed|badge-pressed|transfer-option-hover|ledger-pressed|room-invite-pressed|room-swipe-pressed|entry-option-pressed|app-dialog-pressed|fb-pressed|host-tool-pressed|party-pressed|qt-pressed)"/,file+': '+tag);
       if(tag.includes('aria-expanded=')) {
         disclosures++;
         assert.match(tag,/hover-class="none"/);
@@ -1704,6 +1767,7 @@ test('深色界面的按钮显式控制按压态，展开按钮禁用原生浅�
     }
   }
   assert.ok(disclosures>=10);
+  assert.match(fs.readFileSync(path.join(root,'pages/quick-tour/tour.wxss'),'utf8'),/\.qt-pressed\s*\{\s*opacity:\s*\.75;/);
   const tableStyles=fs.readFileSync(path.join(root,'pages/table/presentation.wxss'),'utf8');
   assert.match(tableStyles,/button\.host-tool-pressed:not\(\[disabled\]\)[^{]*\{\s*background:\s*#3f473f/);
   const feedbackStyles=fs.readFileSync(path.join(root,'pages/feedback/layout.wxss'),'utf8');

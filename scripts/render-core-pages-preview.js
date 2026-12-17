@@ -180,7 +180,7 @@ const homeScenes = {
   "home-connection-timeout": { reconnecting: true, serverConnected: false, roomsSyncLabel: "23:03", memberRooms: [rooms[0]], visibleMemberRooms: [rooms[0]] },
   "home-connection-pending": { loading: true, reconnecting: true, hasPendingRequest: true, serverConnected: false, roomsSyncLabel: "23:03", memberRooms: [rooms[0]], visibleMemberRooms: [rooms[0]] },
   "home-connection-cooldown": { reconnecting: true, serverConnected: false, memberRooms: [rooms[0]], visibleMemberRooms: [rooms[0]] },
-  home: {}, "home-empty": { memberRooms: [], visibleMemberRooms: [] }, "home-loading": { loading: true, memberRooms: [], visibleMemberRooms: [] },
+  home: {}, "home-empty": { memberRooms: [], visibleMemberRooms: [], tourAvailable: true }, "home-loading": { loading: true, memberRooms: [], visibleMemberRooms: [] },
   "home-offline": { network: false, serverConnected: false }, "home-swipe": { roomSwipeCode: rooms[0].code, roomSwipeOffset: -roomSwipe.width(rooms[0]) },
   "home-swipe-single": { roomSwipeCode: rooms[2].code, roomSwipeOffset: -roomSwipe.width(rooms[2]) },
   "home-menu": { roomMenu: rooms[0] }, "home-join": { entrySheet: true, entryMode: "join", name: "子龙", nicknameSetup: false },

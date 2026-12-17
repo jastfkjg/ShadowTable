@@ -87,7 +87,7 @@
           <image src="/assets/record-medal.svg" class="settings-icon {{badgeEnabled && room.badgeSettings.editable?'':'is-muted'}}" aria-hidden="true" />
           <view class="settings-content">
             <view>徽章进度</view>
-            <view class="settings-caption">{{badgeEnabled?'累计徽章进度':room.badgeSettings.editable?'开启需房间设置密码':'不累计徽章进度'}}</view>
+            <view class="settings-caption">{{badgeEnabled?'累计徽章进度':room.badgeSettings.editable?'需输入内部玩家密码':'不累计徽章进度'}}</view>
           </view>
           <switch class="settings-native" checked="{{badgeEnabled}}" bindchange="toggleBadges" disabled="{{busy || refreshing || pendingSave || pendingTransfer || pendingKick || !room.badgeSettings.editable}}" aria-label="徽章进度" />
           <template is="settingsTrack" data="{{on:badgeEnabled,locked:!room.badgeSettings.editable}}" />
@@ -96,7 +96,7 @@
           <image src="/assets/record-coin.svg" class="settings-icon {{scoreEnabled && room.scoreSettings.editable?'':'is-muted'}}" aria-hidden="true" />
           <view class="settings-content">
             <view>本局计分</view>
-            <view class="settings-caption">{{room.scoreSettings.unavailableReason || (recordPurpose==='test'?'不计战绩，本局不结算积分':scoreEnabled?'结算时计算积分':room.scoreSettings.editable?'开启需房间设置密码':'本局不计算积分')}}</view>
+            <view class="settings-caption">{{room.scoreSettings.unavailableReason || (recordPurpose==='test'?'不计战绩，本局不结算积分':scoreEnabled?'结算时计算积分':room.scoreSettings.editable?'需输入内部玩家密码':'本局不计算积分')}}</view>
           </view>
           <switch class="settings-native" checked="{{scoreEnabled}}" bindchange="toggleScoring" disabled="{{busy || refreshing || pendingSave || pendingTransfer || pendingKick || !room.scoreSettings.editable || !!room.scoreSettings.unavailableReason}}" aria-label="本局计分" />
           <template is="settingsTrack" data="{{on:scoreEnabled,locked:!room.scoreSettings.editable || !!room.scoreSettings.unavailableReason}}" />

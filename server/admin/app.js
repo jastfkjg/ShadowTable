@@ -12,7 +12,7 @@ const labels = {
   rematch: "同房重开",
   delete: "删除房间",
   login: "管理员登录",
-  "set-room-password": "修改房间设置密码",
+  "set-room-password": "修改内部玩家密码",
   "correct-result": "更正对局结果",
   "adjust-player-score": "调整玩家积分",
   "grant-avoidance": "发放回避卡",
@@ -71,7 +71,7 @@ $("room-password-form").addEventListener("submit", async event => {
   try {
     await api("room-password", { password: input.value });
     input.value = "";
-    status.textContent = "房间设置密码已保存";
+    status.textContent = "内部玩家密码已保存";
   } catch (error) {
     status.textContent = error.message;
   } finally {

@@ -1317,6 +1317,45 @@ test("回复和采纳互相独立，首次采纳发放永久羽笔，重复采�
   assert.equal((await a.api("/api/me/badges", undefined, loginAgain)).badges.filter(b => b.id === "feedback_contributor").length, 1);
 });
 
+test("建房验证限当前房主与阶段，凭证仅适用于指定开关，不进入房间、回执或审计", async t => {
+  const a = await setup(t);
+  const { code, token } = await a.room(), path = '/api/rooms/' + code;
+  const auth = a.auth(token);
+  const { stage } = await a.api(path, undefined, auth);
+  await a.login();
+  await a.api('/api/admin/room-password', { password: 'setup-secret' });
+  const verify = (key, extra = {}, headers = auth) => a.api(path + '/verify-setting',
+    { stage, key, settingsPassword: 'setup-secret', ...extra }, headers);
+  await assert.rejects(verify('badgeEnabled', {}, a.auth(await a.player('other'))), {status:403});
+  await assert.rejects(verify('badgeEnabled', {stage:'stale'}), {status:409});
+  await assert.rejects(verify('fairyEnabled'), {status:400});
+  await assert.rejects(verify('scoreEnabled', {settingsPassword:'wrong'}), /内部玩家密码错误/);
+  const {proof:badgeEnabled} = await verify('badgeEnabled');
+  const {proof:scoreEnabled} = await verify('scoreEnabled');
+  assert.notEqual(badgeEnabled, scoreEnabled);
+  const update = (settingsProofs, id = randomUUID()) => a.api(path + '/commands', {
+    type: 'updateSettings', stage, board: 'classic', capacity: 6, visible: false,
+    badgeEnabled: true, scoreEnabled: true, settingsProofs,
+  }, {...auth, 'Idempotency-Key': id});
+  await assert.rejects(update({badgeEnabled}), /验证已失效/);
+  await assert.rejects(update({badgeEnabled,scoreEnabled:badgeEnabled}), /验证已失效/);
+  const unchanged = await a.api(path, undefined, auth);
+  assert.equal(unchanged.stage, stage);
+  assert.equal(unchanged.badgeSettings.enabled, false);
+  assert.equal(unchanged.scoreSettings.enabled, false);
+  const id = randomUUID();
+  await update({badgeEnabled, scoreEnabled}, id);
+  await update({badgeEnabled, scoreEnabled}, id);
+  const saved = await a.api(path, undefined, auth);
+  assert.equal(saved.badgeSettings.enabled, true);
+  assert.equal(saved.scoreSettings.enabled, true);
+  for (const data of [saved, a.app.store.get(code),
+    a.app.store.db.prepare('SELECT * FROM admin_audit').all(),
+    a.app.store.db.prepare('SELECT * FROM receipts').all()]) {
+    assert.doesNotMatch(JSON.stringify(data), new RegExp([badgeEnabled,scoreEnabled,'setup-secret','settingsProofs'].join('|')));
+  }
+});
+
 test("两个开关各自验证当前后台密码，失败回滚设置，幂等重试不重复开启", async t => {
   const a = await setup(t);
   const { code, token } = await a.room(), path = '/api/rooms/' + code;

@@ -178,7 +178,7 @@ Page({
       const original = this.original;
       this.setData({ [field]: false, busy: true, error: "" });
       const answer = await dialog.show({ variant: "room-password",
-        title: kind === "score" ? "开启本局计分" : "开启徽章获取",
+        title: kind === "score" ? "开启本局计分" : "开启徽章进度",
         confirmText: "开启" });
       if (!this.alive) return;
       this.setData({ busy: false });

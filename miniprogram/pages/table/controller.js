@@ -248,6 +248,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     homeSubtitleFailed: false,
     loading: true,
     roomsRefreshing: false,
+    tourAvailable: false,
     roomsSyncLabel: "",
     ...connectionFeedback.initial,
     connectionDeferred: true,
@@ -461,6 +462,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
   onUnload() {
     this.clearEntryKeyboardWait();
     this.alive = false;
+    this.setupProofs = null;
     this.foreground = false;
     clearTimeout(this.questRevealTimer);
     clearTimeout(this.fairyTransferTimer);
@@ -666,6 +668,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     if (name) return this.join();
   },
   async refreshLobby({ preserveName = false } = {}) {
+    if (this.data.tourAvailable) this.setData({ tourAvailable: false });
     const sequence = this.lobbyRefreshSequence = (this.lobbyRefreshSequence || 0) + 1;
     const nameInputRevision = this.nameInputRevision || 0;
     try {
@@ -729,7 +732,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
   },
   async loadRooms() {
     const sequence = this.roomsReadSequence = (this.roomsReadSequence || 0) + 1;
-    const { rooms, serverTime } = await api.request("/api/me/rooms");
+    const { rooms, hasRooms, serverTime } = await api.request("/api/me/rooms");
     if (this.alive && sequence === this.roomsReadSequence) {
       this.connectionRecovered();
       const items = roomListItems(roomList.availableRooms(rooms));
@@ -737,7 +740,9 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       const synced = new Date(this.roomsServerTime);
       const roomsSyncLabel = `${String(synced.getHours()).padStart(2, "0")}:${String(synced.getMinutes()).padStart(2, "0")}`;
       this.dismissRoomSwipe();
-      this.updateChangedData({ memberRooms: items, roomsSyncLabel, activeRooms: items.filter(r => r.status === "playing" && roomList.isCurrent(r, this.roomsServerTime)),
+      this.updateChangedData({ memberRooms: items, roomsSyncLabel,
+        tourAvailable: this.data.isLobby && hasRooms === false && !items.length,
+        activeRooms: items.filter(r => r.status === "playing" && roomList.isCurrent(r, this.roomsServerTime)),
         ...roomList.present(items, this.data.roomListFilter, this.roomsServerTime), serverConnected: true, network: true });
       this.syncConnectionFeedback();
     }
@@ -1225,6 +1230,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     this.refreshSequence = (this.refreshSequence || 0) + 1;
     this.mask();
     this.roomCode = null;
+    this.setupProofs = null;
     wx.removeStorageSync("roomCode");
     this.setData({
       room: null,
@@ -1778,6 +1784,18 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
   openHelp() {
     wx.navigateTo({ url: "/pages/help/help" });
   },
+  openQuickTour() {
+    const d = this.data;
+    if (!this.foreground || this.openingTour || !d.isLobby || !d.tourAvailable || d.memberRooms.length ||
+        d.loading || d.roomsRefreshing || d.reconnecting || !d.network || d.needsLogin ||
+        d.busy || d.entrySheet || d.pendingTableCode || d.hasPendingRequest || this.pending) return;
+    this.openingTour = true;
+    wx.navigateTo({
+      url: "/pages/quick-tour/tour",
+      fail: () => wx.showToast({ title: "未能打开快速体验，请重试", icon: "none" }),
+      complete: () => { this.openingTour = false; },
+    });
+  },
   openRoomRules() {
     this.sheetLayoutRevisions = this.sheetLayoutRevisions || {};
     const revision = this.sheetLayoutRevisions.rules = (this.sheetLayoutRevisions.rules || 0) + 1;
@@ -1904,6 +1922,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
         wx.setStorageSync("nickname", pending.data.name || this.data.name);
         const created = pending.after === "enter" && pending.path === "/api/rooms";
         if (this.data.isLobby) {
+          if (this.data.tourAvailable) this.setData({ tourAvailable: false });
           this.nameEdited = false;
           await this.enterTable(result.code, created);
           await this.loadRooms();
@@ -1944,7 +1963,9 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       if (pending.data.type === "updateSettings" && !this.pending) {
         this.connectionRecovered();
         this.setData({ hasPendingRequest: false });
-        if (e.status === 400 && typeof pending.data.settingsPassword === "string" && this.foreground) {
+        if (e.status === 400 && pending.data.settingsProofs) {
+          this.resetSetupVerification();
+          if (!this.foreground) return;
           await dialog.show({ variant: "room-password-error", title: "开启失败", content: e.message, showCancel: false });
           return;
         }

@@ -64,7 +64,7 @@ test('查看活动徽章后的迟到按钮不会修改下一项弹窗动作', as
 
 test('开启说明单独显示，关闭后保留密码，查看说明不会提交或取消', async () => {
   const { host, tap } = component();
-  const first = host.show({ variant: 'room-password', title: '开启徽章获取' });
+  const first = host.show({ variant: 'room-password', title: '开启徽章进度' });
   assert.equal(host.data.passwordHelpOpen, false);
   host.passwordInput({ detail: { value: 'test-password' } });
   host.openPasswordHelp();
@@ -84,7 +84,7 @@ test('开启说明单独显示，关闭后保留密码，查看说明不会提�
 
 test('验密失败后可查看开启说明，关闭说明返回原错误提示', async () => {
   const { host, tap } = component();
-  const message = '房间设置密码错误，请重新输入';
+  const message = '内部玩家密码错误，请重新输入';
   const result = host.show({ variant: 'room-password-error', title: '开启失败', content: message, showCancel: false });
   host.openPasswordHelp();
   assert.equal(host.data.passwordHelpOpen, true);

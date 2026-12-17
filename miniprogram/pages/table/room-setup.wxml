@@ -19,11 +19,12 @@
             <view class="setup-copy">
               <view>{{item.title}}</view>
               <view class="setup-detail">
-                <image wx:if="{{item.protected}}" src="/assets/table-lock.svg" aria-hidden="true" />
-                <text>{{item.detail}}</text>
+                <image wx:if="{{item.protected && !item.enabled}}" src="/assets/table-lock.svg" aria-hidden="true" />
+                <text>{{busyAction===item.key?'正在验证…':item.detail}}</text>
               </view>
             </view>
-            <switch class="setup-control" data-key="{{item.key}}" checked="{{item.enabled}}" bindchange="changeRoomSetup" disabled="{{item.disabled || busy || hasPendingRequest}}" aria-label="{{item.title+'，'+item.detail}}" />
+            <!-- Recreate the native switch from the verified draft after a password prompt. -->
+            <switch wx:if="{{!busy || !item.protected}}" class="setup-control" data-key="{{item.key}}" checked="{{item.enabled}}" bindchange="changeRoomSetup" disabled="{{item.disabled || busy || hasPendingRequest}}" aria-label="{{item.title+'，'+item.detail}}" />
             <view class="setup-track" aria-hidden="true"><view /></view>
           </label>
         </view>
