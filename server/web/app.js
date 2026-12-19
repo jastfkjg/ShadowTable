@@ -146,7 +146,7 @@
     if (!faction) return "";
     if (faction.indexOf("好人") !== -1) return "good";
     if (faction.indexOf("坏人") !== -1) return "evil";
-    if (faction.indexOf("盗贼") !== -1) return "third";
+    if (faction.includes("盗贼") || faction.includes("第三方")) return "third";
     return "";
   }
   function esc(v) {
@@ -2547,7 +2547,7 @@ function roomListItems(rooms) {
     return html + '</div></section>';
   }
   function viewMatchDetails(record) {
-    const winner = rolePortraits.factionNames[record.winner];
+    const winner = record.winner === "third" && record.board === "camlann" ? "行者" : rolePortraits.factionNames[record.winner];
     let html = '<div class="match-details"><div class="match-result"><span>' + (winner ? winner + '获胜' : '胜方未登记') + '</span><span class="match-source muted">' + ({manual:'房主登记',system:'系统判定'}[record.source] || '未判定') + '</span></div>';
     for (const [label, value] of [['不计入原因',record.excludedReason],['结束原因',record.scoreEndReason]]) if (value) html += '<div class="match-detail-row"><span>' + label + '</span><span>' + esc(value) + '</span></div>';
     html += viewScoreBreakdown(record.score, true) + viewFunStory(record.fun, record.role || '') + viewHonors(honorPresentation.present(record.honorResult, undefined, honorAvatarFailures), true);
@@ -3170,7 +3170,7 @@ function roomListItems(rooms) {
       rememberDealtIdentity();
       setState({ dealtIdentitySecret: {
         role: secret.role, faction: secret.faction, factionTone: factionTone(secret.faction),
-        cardArt: state.room.board === "queens" ? secret.cardArt : null,
+        cardArt: ["queens","camlann"].includes(state.room.board) ? secret.cardArt : null,
         information: secret.information, skillStatus: secret.skillStatus,
         avoidance: secret.factionCard || secret.avoidance,
       } });
@@ -3366,14 +3366,14 @@ function roomListItems(rooms) {
         hunterModes: !!response.action.hunterModes,
         hunterMode: "",
         hunterChoices: hunterChoices,
-        stagedChoice: finalTarget || ["teamVote", "quest", "skillPrepare", "skillTurn", "paladinTurn", "hunterTurn", "fairy"].includes(room.phase),
+        stagedChoice: finalTarget || ["crown", "teamVote", "quest", "skillPrepare", "skillTurn", "paladinTurn", "hunterTurn", "fairy"].includes(room.phase),
         draftChoice: "",
         draftLabel: "",
         swapOptions: swapOptions,
         swapSeats: [],
         swapPlayers: (room.players || [])
           .filter(function (p) {
-            return swapSeatsSet.has(p.seat);
+            return response.action.choices?.includes("mercy") || swapSeatsSet.has(p.seat);
           })
           .map(function (p) {
             return { seat: p.seat, name: p.name, selected: false };
@@ -3502,6 +3502,10 @@ function roomListItems(rooms) {
     if (!value || value.startsWith("mode:") ||
       !(state.actionChoices.some(c => c.value === value) ||
         (state.skillAction && state.swapOptions.includes(value)))) return;
+    if (value === "mercy") {
+      if (state.swapSeats.length === 3) return cmd("submit", { value, seats: [...state.swapSeats] });
+      return;
+    }
     const voteSkill = state.voteSkills[state.voteSkillIndex]?.value;
     cmd("submit", { value: state.skillTargetMode === "final" ? Number(value.split(":")[1]) : value, ...(voteSkill ? { voteSkill } : {}) });
   }
@@ -3534,7 +3538,7 @@ function roomListItems(rooms) {
         ? state.swapSeats.filter(function (s) {
             return s !== seatNum;
           })
-        : state.swapSeats.length < 2
+        : state.swapSeats.length < (state.draftChoice === "mercy" ? 3 : 2)
           ? state.swapSeats.concat([seatNum])
           : state.swapSeats;
     const pair = selected.slice().sort((a, b) => a - b).join(":");
@@ -3697,7 +3701,7 @@ function roomListItems(rooms) {
           fairy: "仅仙女持有者选择目标，私密查验并传递仙女。",
         }[kind] || "",
       toolSeats: toolSeats,
-      toolThreshold: 1,
+      toolThreshold: room.board === "camlann" && room.round === 4 ? 2 : 1,
       toolPlayers: room.players
         .filter(function (p) {
           return kind === "assassination" || p.alive !== false;
@@ -4477,11 +4481,12 @@ function roomListItems(rooms) {
       html += btn("action-choice " + cls, "submitChoice", label, { value: c.value }, state.busy || !state.network);
     }
     html += "</div>";
-    if (state.swapOptions.length) {
+    const mercy = state.draftChoice === "mercy";
+    if (state.swapOptions.length || mercy) {
+      const limit = mercy ? 3 : 2;
       html +=
-        '<div class="small muted">选择两个座位 · 已选 ' +
-        state.swapSeats.length +
-        " / 2；再次点击可取消</div>" +
+        '<div class="small muted">' + (mercy ? "仁慈 · 选择三个座位" : "选择两个座位") +
+        " · 已选 " + state.swapSeats.length + " / " + limit + "，再次点击可取消</div>" +
         '<div class="tool-seat-grid swap-seat-grid">';
       for (var j = 0; j < state.swapPlayers.length; j++) {
         var p = state.swapPlayers[j];
@@ -4491,7 +4496,7 @@ function roomListItems(rooms) {
           '" data-action="toggleSwapSeat" data-seat="' +
           p.seat +
           '"' +
-          (state.busy || !state.network || (state.swapSeats.length === 2 && !p.selected)
+          (state.busy || !state.network || (state.swapSeats.length === limit && !p.selected)
             ? " disabled"
             : "") +
           '><span>' +
@@ -4503,7 +4508,7 @@ function roomListItems(rooms) {
       }
       html +=
         "</div>" +
-        btn("primary", "confirmSwap", "确认换号", null, state.busy || !state.network || state.swapSeats.length !== 2);
+        (mercy ? "" : btn("primary", "confirmSwap", "确认换号", null, state.busy || !state.network || state.swapSeats.length !== 2));
     }
     if (r.phase === "teamVote" && state.voteSkills.length) {
       html += '<label>本次投票技能<select class="input" data-input="voteSkill"' +
@@ -4518,7 +4523,7 @@ function roomListItems(rooms) {
           ? "已选：" + esc(state.draftLabel) + "，确认提交后不可更改"
           : "请先选择，再确认提交") +
         "</div>" +
-        btn("primary", "confirmChoice", "确认提交", null, state.busy || !state.network || !state.draftChoice);
+        btn("primary", "confirmChoice", "确认提交", null, state.busy || !state.network || !state.draftChoice || (mercy && state.swapSeats.length !== 3));
     }
     if (state.actionTargets.length) {
       html += '<div class="action-target-scroll">';
@@ -4810,7 +4815,7 @@ function roomListItems(rooms) {
       (review.previousFaction ? '<div class="review-conversion"><span>转换前后</span><span class="review-before">' + esc(review.previousFaction) +
         '</span><span>→</span><span class="faction-' + esc(tone) + '">' + esc(identity.faction) + '</span></div>' : '') +
       (status?.detail ? '<div class="identity-info-note compact-review-detail">' + esc(status.detail) + '</div>' : '') +
-      viewQueenInspection(identity) + viewIdentityInformation(identity, state.seats, false, true, 'review', info) +
+      viewWayfarer(identity) + viewQueenInspection(identity) + viewIdentityInformation(identity, state.seats, false, true, 'review', info) +
       (review.skills.length ? viewReviewLog(review.skillHeading, review.skills, empty) : '') + history + '</div>';
   }
   function viewQueenNight(night) {
@@ -4832,6 +4837,16 @@ function roomListItems(rooms) {
       '<div class="queen-night-header"><span>全员夜晚行动 · ' + esc(night.event) + '</span><span class="queen-night-time">' + night.seconds + ' 秒</span></div>' +
       '<h2 class="queen-night-title">' + esc(night.title) + '</h2><div class="queen-night-hint">' + esc(night.hint) + '</div>' + controls +
       (state.error || state.hasPendingRequest || !state.network ? btn('queen-night-pass', 'retry', '重新连接', null, state.busy) : '') + '</div></div></section>';
+  }
+  function viewWayfarer(identity) {
+    const skill = identity.wayfarer;
+    if (!skill) return "";
+    const locked = state.busy || !!pending || !state.network;
+    return '<div class="plan-vote"><div class="label">秘密代投 · 选择座号和任务牌</div>' +
+      skill.marks.map(seat => '<div class="plan-vote-row"><span>' + esc(seat) + ' 号</span>' +
+        ["success", "fail"].map(value => btn(skill.plan?.target === seat && skill.plan.value === value ? "primary" : "secondary",
+          "planWayfarer", value === "success" ? "成功" : "失败", { seat, value }, locked)).join("") + '</div>').join("") +
+      (skill.plan ? btn("text-button", "planWayfarer", "撤回预选", { value: "clear" }, locked) : "") + "</div>";
   }
   function viewQueenInspection(identity) {
     const skill = identity.queenSkill;
@@ -4894,7 +4909,7 @@ function roomListItems(rooms) {
 
     var operationFirst = !["tools", "ended", "lobby"].includes(r.phase);
     var resultHtml = "";
-    if (state.latestResult && ["tools", "ended"].includes(r.phase)) {
+    if (state.latestResult && (["tools", "ended"].includes(r.phase) || (r.board === "camlann" && r.phase === "assassination"))) {
       var latest = state.latestResult;
       const historyButton = btn("history-toggle", "showLatestRecord", "查看记录 ›");
       resultHtml += '<div class="latest-result' + (latest.voteGroups ? ' latest-vote-result' : '') + '" role="status" aria-label="最近操作结果">';
@@ -5761,6 +5776,11 @@ function roomListItems(rooms) {
     confirmChoice: confirmChoice,
     submitTarget: function (el) {
       submitTarget(Number(el.dataset.seat));
+    },
+    planWayfarer: function (el) {
+      if (!state.revealed || state.busy || pending || !foreground || !state.network || state.secret?.stage !== state.room?.stage) return;
+      const plan = roomSheets.wayfarerCommand(state.secret, Number(el.dataset.seat), el.dataset.value);
+      if (plan) return confirmCommand(plan.title, plan.detail, "planWayfarer", plan.data);
     },
     toggleSwapSeat: function (el) {
       toggleSwapSeat(Number(el.dataset.seat));

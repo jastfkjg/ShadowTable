@@ -1,0 +1,82 @@
+/* Paint beyond the full card. Never measure or inset a ring around its text. */
+.page, .qt-action {
+  --practice-ring: 0 0 0 4px var(--bg), 0 0 0 5.5px var(--accent), 0 0 0 9px rgba(229,198,139,.08);
+}
+.practice-focus { box-shadow: var(--practice-ring); }
+.practice-guide {
+  display: flex;
+  position: relative;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 33px 12px 12px;
+  margin: 24px 0 16px;
+  border: 1px solid #978563;
+  border-radius: 16px;
+  background: #273943;
+  color: #e0e8e9;
+  font-size: 13px;
+  text-align: left;
+  line-height: 1.55;
+}
+.practice-guide::before {
+  content: "";
+  position: absolute;
+  left: var(--pointer, 50%);
+  top: -7px;
+  width: 12px;
+  height: 12px;
+  background: inherit;
+  border: solid #978563;
+  border-width: 1px 0 0 1px;
+  transform: translateX(-50%) rotate(45deg);
+}
+.practice-guide.above { margin: 0 0 21px; }
+.practice-guide.above::before { top: auto; bottom: -7px; transform: translateX(-50%) rotate(225deg); }
+.practice-guide image { width: 44px; height: 44px; flex: none; }
+.practice-copy { flex: 1; min-width: 0; }
+.practice-title { color: #f6d597; font-weight: 600; font-size: 15px; margin-bottom: 3px; }
+.practice-guide.compact { padding: 8px 32px 8px 10px; gap: 8px; }
+.practice-guide.compact image { width: 30px; height: 30px; }
+.practice-guide button.practice-close {
+  position: absolute; right: 0; top: 0;
+  padding: 0; margin: 0; width: 35px; min-height: 34px; line-height: 1.4;
+  border: 0; background: none; color: var(--muted); font-size: 20px; font-weight: 400;
+}
+.practice-guide.has-action {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 13px 10px;
+  padding: 13px;
+}
+.practice-guide.has-action image { width: 100%; height: 38px; }
+.practice-guide.has-action .practice-copy { padding-right: 12px; line-height: 1.5; }
+.practice-guide.has-action .practice-title { margin: 0 12px 4px 0; line-height: 1.4; }
+button.practice-next {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 46px;
+  margin: 0;
+  padding: 10px 14px;
+  gap: 9px;
+  border-radius: 12px;
+  font-size: 16px;
+  line-height: 22px;
+}
+.practice-arrow { position: relative; width: 18px; height: 18px; }
+.practice-arrow::before, .practice-arrow::after {
+  content: ""; position: absolute; background: currentColor;
+  left: 2px; top: 8px; width: 14px; height: 2px; border-radius: 1px;
+}
+.practice-arrow::after, .practice-arrow.fast-forward::before {
+  left: 5px; top: 4px; width: 8px; height: 8px;
+  background: none; border: solid currentColor; border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+.practice-arrow.fast-forward::before { left: 0; }
+.practice-arrow.fast-forward::after { left: 7px; }
+@media (max-width: 365px) {
+  .practice-guide.has-action { grid-template-columns: 32px minmax(0, 1fr); gap: 12px 9px; padding: 12px; }
+  .practice-guide.has-action image { height: 34px; }
+  .practice-guide.has-action .practice-copy { font-size: 12px; padding-right: 6px; }
+}

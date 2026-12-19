@@ -2,6 +2,47 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const vm = require("node:vm");
 const fs = require("node:fs");
+test("大厅和帮助复用公开目录，按板子加载详情，过期后条件读取，失败能重试", async () => {
+  let now = 0;
+  const calls = [], mod = { exports: {} };
+  vm.runInNewContext(fs.readFileSync(require.resolve("../miniprogram/api"), "utf8"), {
+    module: mod, Date: { now: () => now },
+    require: name => name === "./config" ? { baseUrl: "https://example.test" } : { begin() {}, finish() {} },
+    wx: { request(opts) { calls.push(opts); }, getStorageSync() { throw Error("公开资料不访问会话"); } },
+  });
+  const api = mod.exports, url = "/api/boards";
+  const list = api.request(url), help = api.publicRequest(url);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "https://example.test/api/boards?view=summary");
+  assert.equal(calls[0].header.Authorization, undefined);
+  const legacy = { boards: [{ id: "classic", detail: { name: "基础" } }, { id: "queens" }] };
+  calls[0].success({ statusCode: 200, header: { ETag: 'W/"v1"' }, data: legacy });
+  const first = await list;
+  assert.equal(first.boards[0].detail, undefined);
+  first.boards[0].id = "changed";
+  assert.equal((await help).boards[0].id, "classic");
+  assert.equal((await api.request(url)).boards[0].id, "classic");
+  assert.equal(calls.length, 1);
+  const read = () => api.publicRequest(url, { board: "classic" });
+  const failed = read();
+  assert.equal(calls[1].url, "https://example.test/api/boards?board=classic");
+  assert.equal(calls[1].header["If-None-Match"], undefined);
+  calls[1].fail({ errMsg: "timeout" });
+  await assert.rejects(failed, /超时/);
+  const retry = read();
+  calls[2].success({ statusCode: 200, data: legacy });
+  assert.equal((await retry).boards.length, 1);
+  assert.equal((await read()).boards[0].detail.name, "基础");
+  now = 300001;
+  const refresh = api.request(url);
+  assert.equal(calls[3].header["If-None-Match"], 'W/"v1"');
+  calls[3].success({ statusCode: 304 });
+  assert.equal((await refresh).boards[0].id, "classic");
+  now += 300001;
+  const next = api.request(url);
+  calls[4].success({ statusCode: 200, data: { boards: [{ id: "updated" }] } });
+  assert.equal((await next).boards[0].id, "updated");
+});
 test("小程序条件读取只复用同会话公开视图，304返回副本且私密/写请求不复用", async () => {
   let token="one", calls=0; const headers=[], module={exports:{}};
   vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/api'),'utf8'),{module,require:name=>name==='./page-connection'?require('../miniprogram/page-connection'):({baseUrl:'http://test'}),wx:{

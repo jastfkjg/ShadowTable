@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE = 'registry.cn-hangzhou.aliyuncs.com/example/shadowtable@sha256:' + 'a' * 64
@@ -24,7 +25,7 @@ class DeploymentTest(unittest.TestCase):
         self.old.mkdir()
         (self.home / 'current').symlink_to(self.old)
         (self.old / 'compose.yaml').write_text('')
-        for name in ['deploy.sh', 'compose.sh', 'validate_config.py', 'validate_image.py']:
+        for name in ['deploy.sh', 'compose.sh', 'validate_config.py', 'validate_image.py', 'prune_images.py']:
             (self.release / name).write_text((ROOT / 'deploy/cloud' / name).read_text().replace('/opt/shadowtable', str(self.home)))
         (self.old / 'compose.sh').write_text((self.release / 'compose.sh').read_text())
         (self.release / 'preflight.sh').write_text('exit 0\n')
@@ -47,6 +48,8 @@ if 'tar' in args:
     print('backup')
     if mode == 'backup': sys.exit(1)
 if 'up' in args and new and mode == 'startup': sys.exit(1)
+if args[:2] == ['image', 'ls'] and mode == 'cleanup': sys.exit(1)
+if args[:2] == ['ps', '--all']: print('app')
 ''',
             'curl': '''#!/usr/bin/env python3
 import os, sys
@@ -79,6 +82,7 @@ print(Path(sys.argv[-1]).resolve())
         return result, calls
 
     def test_success_backs_up_before_start_and_promotes(self):
+        (self.old / 'image.env').write_text('SHADOWTABLE_IMAGE=' + IMAGE)
         result, calls = self.run_deploy()
         self.assertEqual(result.returncode, 0, result.stderr)
         stop = next(i for i, c in enumerate(calls) if 'stop' in c)
@@ -90,9 +94,54 @@ print(Path(sys.argv[-1]).resolve())
         self.assertEqual((self.home / 'previous').resolve(), self.old)
         self.assertEqual(len(list((self.home / 'backups').glob('*.tgz'))), 1)
         self.assertFalse(any('caddy' in c or 'proxy' in c for c in calls))
+        self.assertGreater(next(i for i, c in enumerate(calls) if c[:2] == ['image', 'ls']), up)
+
+    def test_cleanup_failure_never_rolls_back_healthy_release(self):
+        (self.old / 'image.env').write_text('SHADOWTABLE_IMAGE=' + IMAGE)
+        result, calls = self.run_deploy('cleanup')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('cleanup incomplete', result.stderr)
+        self.assertEqual((self.home / 'current').resolve(), self.release)
+        self.assertEqual(sum('stop' in c for c in calls), 1)
+
+    def test_prune_keeps_rollback_three_newest_stopped_tagged_and_foreign(self):
+        sys.path.insert(0, str(ROOT / 'deploy/cloud'))
+        self.addCleanup(sys.path.pop, 0)
+        import prune_images
+        ids = ['sha256:' + str(i) * 64 for i in range(10)]
+        repo = IMAGE.split('@')[0]
+        refs = [repo + '@' + ident for ident in ids]
+        (self.old / 'image.env').write_text('SHADOWTABLE_IMAGE=' + refs[0])
+        (self.home / 'previous').symlink_to(self.old)
+        (self.home / 'current').unlink()
+        (self.home / 'current').symlink_to(self.release)
+        (self.release / 'image.env').write_text('SHADOWTABLE_IMAGE=' + refs[1])
+        for i in range(2, 10):
+            directory = self.home / 'releases' / str(i)
+            directory.mkdir()
+            (directory / 'image.env').write_text('SHADOWTABLE_IMAGE=' + refs[i])
+
+        def stub(*args):
+            if args[:2] == ('image', 'ls'):
+                self.assertEqual(args[-1], repo)
+                return ids
+            if args[:2] == ('image', 'inspect'):
+                return ['{} 2026-12-0{}T00:00:00Z {} {}'.format(
+                    ids[i], i, json.dumps([refs[i]] if i != 5 else ['other@' + ids[i]]),
+                    json.dumps(['keep'] if i == 4 else [])) for i in range(10)]
+            if args[0] == 'ps':
+                self.assertIn('--all', args)
+                return ['running', 'stopped']
+            if args[:2] == ('container', 'inspect'):
+                return [ids[1], ids[3]]
+            self.fail(args)
+
+        with patch.object(prune_images, 'docker', stub):
+            self.assertEqual(set(prune_images.candidates(self.home)), {ids[2], ids[6]})
 
     def assert_rollback(self, mode):
         result, calls = self.run_deploy(mode)
+        self.assertFalse(any(c[:1] == ['image'] for c in calls))
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual((self.home / 'current').resolve(), self.old)
         self.assertTrue(any('up' in c and any('/old/' in a for a in c) for c in calls))

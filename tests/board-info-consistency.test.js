@@ -17,7 +17,7 @@ const configurations = BOARDS.filter((b) => b.available).flatMap((board) =>
 );
 
 test("全部已开放配置正文具有当前任务表、初始视野与湖仙规则，没有重复段落", () => {
-  assert.equal(configurations.length, 20);
+  assert.equal(configurations.length, 21);
   for (const { board, capacity } of configurations) {
     const key = `${board.id}/${capacity}`;
     const detail = details[board.id].byCapacity[capacity];
@@ -128,7 +128,9 @@ test("全配置梅林视野与实际发牌一致，扩展板说明列出的可�
     const room = started(board.id, capacity);
     const merlin = room.players.find((p) => room.roles[p.uid] === "merlin");
     const allowed =
-      board.id === "shadow-assist"
+      board.id === "camlann"
+        ? ["mordred", "assassin", "wayfarer"]
+        : board.id === "shadow-assist"
         ? ["morgana", "assassin", "oberon", "redTraitor"]
         : board.id === "chaos"
           ? ["morgana", "redWarlock", "oberon", "redThief"]
@@ -154,7 +156,7 @@ test("全配置梅林视野与实际发牌一致，扩展板说明列出的可�
     );
     if (
       board.id.startsWith("knights") ||
-      ["shadow-assist", "chaos", "lancelot", "queens"].includes(board.id)
+      ["shadow-assist", "chaos", "lancelot", "queens", "camlann"].includes(board.id)
     ) {
       const description = details[board.id].byCapacity[capacity].sections.find(
         (s) => s.title === "初始视野",

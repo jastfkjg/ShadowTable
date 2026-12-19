@@ -47,7 +47,7 @@ Page({
     if (this._loading) return;
     this._loading = true;
     try {
-      const { boards } = await api.publicRequest("/api/boards");
+      const { boards } = await api.publicRequest("/api/boards", { board: this.boardId });
       if (!this.alive) return;
       const source = (boards || []).find((board) => board.id === this.boardId);
       if (!source) throw new Error("未找到该板子");

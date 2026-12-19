@@ -32,6 +32,30 @@ const {
   privateView,
 } = require("./engine");
 const hash = (s) => createHash("sha256").update(s).digest("hex");
+// The catalogue is public and fixed for the lifetime of this release. Older
+// mini-programs and the web client still expect all rules on the bare URL.
+function catalogue(boards) {
+  const json = JSON.stringify({ boards });
+  return { json, etag: 'W/"' + hash(json) + '"' };
+}
+const detailedBoards = BOARDS.map(b => ({ ...b, detail: BOARD_INFO[b.id] || null }));
+const boardList = catalogue(BOARDS);
+const allBoards = catalogue(detailedBoards);
+const boardDetails = new Map(detailedBoards.map(b => [b.id, catalogue([b])]));
+
+function sendBoards(req, res, params, send) {
+  const entry = params.has("board") ? boardDetails.get(params.get("board"))
+    : params.get("view") === "summary" ? boardList : allBoards;
+  if (!entry) return send(404, { error: "未找到该板子" });
+  res.setHeader("Cache-Control", "public, max-age=300");
+  res.setHeader("ETag", entry.etag);
+  const tags = (req.headers["if-none-match"] || "").split(",");
+  if (tags.some(tag => tag.trim() === "*" || tag.trim().replace(/^W\//, "") === entry.etag.slice(2))) {
+    res.writeHead(304);
+    return res.end();
+  }
+  return send(200, entry.json, true);
+}
 const check = (ok, message, status = 400) => {
   if (!ok) throw new RuleError(message, status);
 };
@@ -247,9 +271,7 @@ function createApp({
       if (req.method === "GET" && path === "/health")
         return send(200, { ok: true });
       if (req.method === "GET" && path === "/api/boards")
-        return send(200, {
-          boards: BOARDS.map((b) => ({ ...b, detail: BOARD_INFO[b.id] || null })),
-        });
+        return sendBoards(req, res, requestUrl.searchParams, send);
       if (
         req.method === "POST" &&
         ["/api/login", "/api/dev-login", "/api/guest-login"].includes(path)

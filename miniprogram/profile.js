@@ -31,13 +31,13 @@ function presentStats(stats) {
     .sort((a, b) => (factionOrder[a.faction] ?? 9) - (factionOrder[b.faction] ?? 9) || b.total - a.total);
   return { ...rate(stats), fun: presentFun(stats.fun), score: stats.score || { total: 0, month: 0, games: 0, average: null }, byFaction: stats.byFaction.filter(row => row.total > 0)
     .sort((a, b) => (factionOrder[a.faction] ?? 9) - (factionOrder[b.faction] ?? 9))
-    .map(row => ({ ...rate(row), shortLabel: factionNames[row.faction] || row.label,
+    .map(row => ({ ...rate(row), shortLabel: row.faction === "third" && row.label === "第三方阵营" ? "第三方" : factionNames[row.faction] || row.label,
       roles: byRole.filter(role => role.faction === row.faction), expanded: false })),
     byRole, roleCount: new Set(byRole.map(row => row.role)).size, byBoard: stats.byBoard.map(rate),
     recent: stats.recent.map(r => ({ ...r,
       dateLabel: new Date(r.endedAt).toLocaleString("zh-CN", { hour12: false }),
       outcomeLabel: r.outcome === "win" ? "胜" : r.outcome === "loss" ? "负" : "不计入",
-      factionLabel: factionNames[r.faction],
+      factionLabel: r.role === "行者" ? "第三方" : factionNames[r.faction],
       sourceLabel: r.source === "manual" ? "房主登记" : r.source === "system" ? "系统判定" : "未判定",
     })) };
 }
@@ -80,8 +80,8 @@ function presentMatches(records) {
       scoreLabel: record.score?.status === "scored" ? (record.score.total >= 0 ? "+" : "") + record.score.total + " 分" : "未计分",
       dateLabel: validDate ? date.toLocaleString("zh-CN", { hour12: false }) : "日期未知",
       outcomeLabel: record.outcome === "win" ? "胜利" : record.outcome === "loss" ? "失利" : "不计入战绩",
-      factionLabel: factionNames[record.faction] || "未知",
-      winnerLabel: factionNames[record.winner] || "未登记",
+      factionLabel: record.role === "行者" ? "第三方" : factionNames[record.faction] || "未知",
+      winnerLabel: record.winner === "third" && record.board === "camlann" ? "行者" : factionNames[record.winner] || "未登记",
       sourceLabel: record.source === "manual" ? "房主登记" : record.source === "system" ? "系统判定" : "未判定",
       members: record.members.map(member => ({ ...member, isSelf: member.seat === record.seat })),
     };

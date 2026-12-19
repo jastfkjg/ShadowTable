@@ -130,8 +130,8 @@ test("编辑页重连只探测连接，不重复保存、清理或丢弃本地�
       h.calls[0].fail({ errMsg: "request:fail timeout" });await assert.rejects(writing);await settle();
       assert.equal(h.last().connectionRetrySeconds, 0);await h.advance(30000);assert.equal(h.calls.length, 1);
       const retry = h.connection.retry(h.page);await settle();
-      assert.equal(h.calls[1].method, "GET");assert.match(h.calls[1].url, /\/api\/boards$/);
-      h.calls[1].success({ statusCode: 200, data: { boards: [] } });await retry;
+      assert.equal(h.calls[1].method, "GET");assert.match(h.calls[1].url, /\/health$/);
+      h.calls[1].success({ statusCode: 200, data: { ok: true } });await retry;
       assert.equal(h.page.pending, pending);assert.equal(h.page.data.dirty, true);
       assert.equal(h.calls.filter(call => call.method === "POST").length, 1);
     } finally { h.release(); }

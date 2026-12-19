@@ -971,13 +971,13 @@ test("先选人数：自动匹配可用板子，切板不改变人数", async ()
   }
 });
 
-test("9人可选经典基础或原逆仆，经典入口按四忠臣配置创建房间", async () => {
+test("9人可选逆仆、经典基础或剑栏之战，经典入口按四忠臣配置创建房间", async () => {
   const a = await server();
   try {
     const p = await a.actor();
     await p.bootstrap();
     p.selectCapacity(9);
-    assert.deepEqual(Array.from(p.data.availableBoards, board => board.id), ["classic", "classic-court"]);
+    assert.deepEqual(Array.from(p.data.availableBoards, board => board.id), ["classic", "classic-court", "camlann"]);
     assert.equal(p.data.boardName, "阿瓦隆 · 9人逆仆");
     p.pickBoard({ currentTarget: { dataset: { index: 1 } } });
     assert.equal(p.data.capacity, 9);
@@ -1722,6 +1722,44 @@ test("仙女结果返回前切后台不显示，返回后默认遮盖，确认�
   assert.equal(sent[0][1].revision, 2);
   assert.equal(p.data.fairyResult, null);
   assert.equal(p.data.fairyResultRevealed, false);
+});
+
+test("双王行动支持仁慈重新选人，行者只有展开身份时能操作标记", async () => {
+  const action = { choices: ["majesty", "mercy"] };
+  const p = page({ request: async () => ({ stage: "s1", action }) });
+  const players = Array.from({ length: 9 }, (_, i) => ({ seat: i + 1, name: "玩家" + (i + 1) }));
+  p.data.room = { stage: "s1", board: "camlann", phase: "crown", needsSubmission: true, players, me: { seat: 1, submitted: false } };
+  p.roomCode = "123456";
+  const writes = [], confirmations = [];
+  p.cmd = (...args) => writes.push(args);
+  p.confirmCommand = (...args) => confirmations.push(args);
+  await p.openAction();
+  assert.equal(p.data.swapPlayers.length, 9);
+  await p.submitChoice({ currentTarget: { dataset: { value: "mercy" } } });
+  const choose = seat => p.toggleSwapSeat({ currentTarget: { dataset: { seat } } });
+  [2, 7].forEach(choose);
+  p.confirmChoice();
+  assert.equal(writes.length, 0);
+  [9, 5, 2, 3].forEach(choose);
+  p.confirmChoice();
+  assert.deepEqual(structuredClone(writes), [["submit", { value: "mercy", seats: [7, 9, 3] }]]);
+  p.closeAction();
+  Object.assign(p.data.room, { phase: "tools", stage: "s2", needsSubmission: false });
+  p.data.secret = { stage: "s2", wayfarer: { marks: [4, 9], plan: null } };
+  const plan = (seat, value) => p.planWayfarer({ currentTarget: { dataset: { seat, value } } });
+  plan(4, "fail");
+  p.data.revealed = true;
+  plan(1, "success");
+  plan(9, "fail");
+  assert.equal(confirmations.length, 1);
+  assert.deepEqual(structuredClone(confirmations[0].slice(2)), ["planWayfarer", { target: 9, value: "fail" }]);
+  p.data.secret.wayfarer.plan = { target: 9, value: "fail" };
+  plan(null, "clear");
+  assert.deepEqual(structuredClone(confirmations[1].slice(2)), ["planWayfarer", { target: null }]);
+  p.data.room.stage = "s3";
+  plan(4, "success");
+  assert.equal(confirmations.length, 2);
+  p.onHide();
 });
 
 test("投票与任务先选择再提交，草稿可修改且关闭或切后台清除", async () => {

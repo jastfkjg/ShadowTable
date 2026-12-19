@@ -15,7 +15,18 @@
 .table-room button.lobby-room-code { gap: 8px; min-height: 44px; padding: 0; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
 .table-room .lobby-copy-icon { width: 15px; height: 17px; margin-right: 5px; }
 .table-room button.lobby-header-link, .table-room button.lobby-header-link[disabled]:not([type]) { flex: 0 0 48px; width: 48px; min-width: 48px; height: 48px; min-height: 48px; margin: 0; padding: 0; justify-content: center; border-radius: 12px; color: var(--muted); }
-.table-room button.lobby-header-link.room-invite-button, .table-room button.lobby-header-link.room-invite-button[disabled]:not([type]) { color: var(--accent); }
+.table-room button.room-invite-button { position: relative; }
+.room-invite-button .lobby-header-icon { position: relative; filter: saturate(.25) hue-rotate(165deg) brightness(.93); }
+.room-invite-button.invite-available::before, .room-invite-button.invite-highlight::before {
+  content: ""; position: absolute; inset: 5px; box-sizing: border-box; border-radius: 12px;
+  border: 1px solid #796648; background: #37332b;
+  transition: background-color .18s, border-color .18s, box-shadow .18s;
+}
+.room-invite-button.invite-available .lobby-header-icon { filter: brightness(1.06); transition: filter .18s; }
+.room-invite-button.invite-highlight::before {
+  border-color: var(--accent); background: var(--accent); box-shadow: 0 0 0 3px rgba(229,198,139,.1);
+}
+.room-invite-button.invite-highlight .lobby-header-icon { filter: hue-rotate(165deg) brightness(.18); }
 .table-room .lobby-header-icon { display: block; flex-shrink: 0; width: 24px; height: 24px; }
 /* Room utilities share one row; identity remains in its original summary row. */
 .table-room .lobby-header-actions { display: flex; flex-shrink: 0; align-items: center; gap: 4px; margin-left: auto; }

@@ -3,13 +3,39 @@ const connection = require("./page-connection");
 let retryAt = 0, cacheEpoch = 0;
 const roomCache = new Map();
 const copy = value => JSON.parse(JSON.stringify(value));
+// Only the public catalogue is shared across pages and account changes.
+const boardCache = new Map(), boardRequests = new Map();
+function readBoards(board) {
+  const url = "/api/boards?" + (board ? "board=" + encodeURIComponent(board) : "view=summary");
+  const cached = boardCache.get(url);
+  if (cached && Date.now() < cached.until) return Promise.resolve(copy(cached.data));
+  if (!boardRequests.has(url)) {
+    const entry = { ...cached };
+    const reading = performRequest(url, "GET", undefined, undefined, true, "text", entry)
+      .then(result => {
+        if (!Array.isArray(result?.boards)) throw new Error("板子资料加载失败");
+        // A pre-upgrade server ignores query parameters and returns all rules.
+        const boards = board ? result.boards.filter(b => b.id === board)
+          : result.boards.map(({ detail, ...summary }) => summary);
+        entry.data = { boards };
+        entry.until = Date.now() + 300000;
+        boardCache.set(url, entry);
+        if (boardCache.size > 16) boardCache.delete(boardCache.keys().next().value);
+        return entry.data;
+      }).finally(() => boardRequests.delete(url));
+    boardRequests.set(url, reading);
+  }
+  return boardRequests.get(url).then(copy);
+}
 function request(path, method = "GET", data, requestId, publicRead = false) {
   const observation = connection.begin(path, method);
-  return performRequest(path, method, data, requestId, publicRead).then(value => {
+  const reading = path === "/api/boards" && method === "GET"
+    ? readBoards(data?.board) : performRequest(path, method, data, requestId, publicRead);
+  return reading.then(value => {
     connection.finish(observation);return value;
   }, error => { connection.finish(observation, error);throw error; });
 }
-function performRequest(path, method = "GET", data, requestId, publicRead, responseType = "text") {
+function performRequest(path, method = "GET", data, requestId, publicRead, responseType = "text", boardEntry) {
   if (Date.now() < retryAt)
     return Promise.reject(
       Object.assign(new Error("请求冷却中，请稍后重试"), {
@@ -20,7 +46,7 @@ function performRequest(path, method = "GET", data, requestId, publicRead, respo
   const token = publicRead ? "" : wx.getStorageSync("session") || "";
   const cacheKey = token + path, cacheable = method === "GET" && /^\/api\/rooms\/\d{6}(?:\?instance=\d+)?$/.test(path);
   if (method !== "GET") { roomCache.clear(); cacheEpoch++; }
-  const cached = cacheable && roomCache.get(cacheKey), epoch = cacheEpoch;
+  const cached = boardEntry?.etag ? boardEntry : cacheable && roomCache.get(cacheKey), epoch = cacheEpoch;
   return new Promise((resolve, reject) =>
     wx.request({
       url: config.baseUrl + path,
@@ -38,6 +64,7 @@ function performRequest(path, method = "GET", data, requestId, publicRead, respo
         if (res.statusCode === 304 && cached) { resolve(copy(cached.data)); return; }
         if (res.statusCode >= 200 && res.statusCode < 300) {
           const headers = res.header || {}, key = Object.keys(headers).find(k => k.toLowerCase() === "etag");
+          if (boardEntry) boardEntry.etag = headers[key];
           if (cacheable && headers[key] && epoch === cacheEpoch && token === (wx.getStorageSync("session") || "")) {
             roomCache.set(cacheKey, { etag: headers[key], data: copy(res.data) });
             if (roomCache.size > 4) roomCache.delete(roomCache.keys().next().value);
@@ -143,9 +170,9 @@ function uploadAvatar(filePath, code, id, onProgress) {
   });
 }
 // Public rules must also work in Moments single-page mode, without shared storage.
-function publicRequest(path) {
+function publicRequest(path, params) {
   if (!["/api/boards", "/api/scoring/rules"].includes(path)) return Promise.reject(new Error("不支持的公开内容"));
-  return request(path, "GET", undefined, undefined, true);
+  return request(path, "GET", params, undefined, true);
 }
 // Gallery failures are shown per image, independently of page-wide network feedback.
 function feedbackImage(id, index) {

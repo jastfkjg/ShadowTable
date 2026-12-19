@@ -21,7 +21,8 @@ function statsData(stats, now = Date.now()) {
   const date = new Date(now + 8 * 3600000);
   return { ...record(stats), scoreMonth: stats.score?.month ?? stats.score?.total ?? 0,
     scorePeriod: date.getUTCFullYear() + "." + String(date.getUTCMonth() + 1).padStart(2, "0"),
-    factions: (stats.byFaction || []).filter(row => row.total > 0).map(row => ({ faction: row.faction, ...record(row) })),
+    factions: (stats.byFaction || []).filter(row => row.total > 0).map(row => ({
+      faction: row.faction, ...(row.faction === "third" && row.label === "第三方阵营" ? { label: row.label } : {}), ...record(row) })),
     roles: (stats.byRole || []).filter(row => row.total > 0).map(row => ({ role: clean(row.role), faction: row.faction, ...record(row) }))
       .sort((a, b) => b.total - a.total || b.wins - a.wins || a.role.localeCompare(b.role)).slice(0, 4) };
 }
@@ -38,7 +39,7 @@ function matchData(store, uid, id) {
   const final = game.funFacts?.terminal;
   if (final && ["assassination", "early_assassination", "final_action"].includes(final.reason) && typeof final.hit === "boolean")
     events.push({ round: null, label: final.hit ? "最终刺杀命中梅林" : "最终刺杀未命中梅林" });
-  return { boardName: clean(match.boardName), capacity: match.capacity, endedAt: match.endedAt,
+  return { ...(match.board === "camlann" ? { board: match.board } : {}), boardName: clean(match.boardName), capacity: match.capacity, endedAt: match.endedAt,
     role: clean(match.role), faction: match.faction, seat: match.seat, outcome: match.outcome, winner: match.winner,
     score: match.score?.status === "scored" ? match.score.total : null,
     events, questSuccess: events.filter(row => row.label === "任务成功").length,

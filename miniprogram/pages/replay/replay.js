@@ -1,12 +1,66 @@
 const api = require("../../api");
 const { backToMe } = require("../../profile");
+const { switchHomeTab } = require("../../tab-navigation");
 const { presentReplay, trajectory } = require("./presentation");
 Page({
   data: { loading: true, error: "", replay: null, view: "global", initialPlayers: [], finalPlayers: [],
+    practice: false, completionOpen: false,
     rosterPreviewPlayers: [], initialPlayersExpanded: false, rounds: [], taskPips: [],
     selfTrajectory: null, playerDetail: null, playersExpanded: false, activeRoundId: "" },
-  onLoad(options = {}) { this.alive = true; this.id = options.id || ""; return this.load(); },
+  onLoad(options = {}) {
+    this.alive = true;
+    this.id = options.id || "";
+    if (!this.id && options.practice === "1") {
+      // The local lesson has no match ID. Only accept data from its opener.
+      wx.hideShareMenu?.();
+      const channel = this.getOpenerEventChannel?.();
+      if (!channel?.once) return this.setData({ loading: false, error: "请从快速体验的结局页打开复盘" });
+      channel.once("practiceReplay", replay => {
+        if (!this.alive) return;
+        this.rawReplay = replay;
+        const passed = replay.events[0].approved;
+        this.setData({ ...presentReplay(replay), loading: false, error: "", practice: true, practiceCoach: {
+          title: passed ? "还记得第一轮吗？" : "你的一票拦下了刺客",
+          text: passed ? "点任务 1，看看是谁出了失败牌。" : "点任务 1，回看换队前后的两次投票。",
+        } });
+      });
+      return;
+    }
+    return this.load();
+  },
   onUnload() { this.alive = false; this.rawReplay = null; },
+  dismissCoach() { this.setData({ practiceCoach: null }); },
+  openCompletion() {
+    if (!this.data.practice || !this.data.replay || this.data.playerDetail) return;
+    this.setData({ completionOpen: true });
+  },
+  closeCompletion() {
+    if (!this.leavingPractice) this.setData({ completionOpen: false });
+  },
+  chooseCompletion(e) {
+    const action = e.currentTarget.dataset.action;
+    if (!this.data.practice || !this.data.completionOpen || this.leavingPractice ||
+        !["create", "lobby", "restart"].includes(action)) return;
+    this.leavingPractice = true;
+    const fail = () => {
+      this.leavingPractice = false;
+      wx.showToast({ title: "跳转失败，请重试", icon: "none" });
+    };
+    if (action === "restart") {
+      // Reset the existing tour on return, without adding another page to the stack.
+      const channel = this.getOpenerEventChannel();
+      channel.emit("restartPractice", true);
+      wx.navigateBack({ delta: 1, fail: () => {
+        channel.emit("restartPractice", false);
+        fail();
+      } });
+      return;
+    }
+    switchHomeTab(0, {
+      entry: action === "create" ? { mode: "create", board: "classic", capacity: 6 } : undefined,
+      fail,
+    });
+  },
   async load() {
     if (this.fetching) return;
     if (!this.id) { this.setData({ loading: false, error: "对局记录不存在或已移除" }); return; }
@@ -41,6 +95,7 @@ Page({
     const id = e.currentTarget.dataset.id;
     if (!this.data.replay) return;
     const patch = { activeRoundId: id };
+    if (this.data.practiceCoach) patch.practiceCoach = null;
     if (id === "replay-initial") patch.initialPlayersExpanded = true;
     else if (id !== "replay-final") {
       if (!this.data.rounds.some(r => r.id === id)) return;
@@ -59,5 +114,9 @@ Page({
       wx.pageScrollTo({ scrollTop: Math.max(0, viewport.scrollTop + section.top - (header?.height || 0) - gap), duration: 0 });
     });
   },
-  back() { if (this.data.playerDetail) return this.closePlayer(); return backToMe(); },
+  back() {
+    if (this.data.completionOpen) return this.closeCompletion();
+    if (this.data.playerDetail) return this.closePlayer();
+    return backToMe();
+  },
 });

@@ -5,10 +5,10 @@ const effects = { eliminated: "目标出局", disarmed: "目标失去刀", guard
   duel_failed: "决斗失败", already_out: "目标已出局", already_used: "目标已失去刀", invalid_role: "目标不受此刀影响" };
 const seats = list => list?.length ? list.map(n => n + "号").join("、") : "无";
 const person = p => p ? p.seat + "号 " + (p.role || "身份未记录") : "未记录";
-const side = faction => factions[faction] || "未知";
+const side = (faction, role) => faction === "third" && role === "行者" ? "第三方" : factions[faction] || "未知";
 const player = (p, selfSeat) => ({ ...p, isSelf: p.seat === selfSeat,
   rolePortrait: p.role ? portrait(p.role, p.faction).portrait : "",
-  roleLabel: p.role || "未记录", factionLabel: side(p.faction) });
+  roleLabel: p.role || "未记录", factionLabel: side(p.faction, p.role) });
 const actorFields = p => ({ actorSeat: p?.seat || null, actorLabel: p?.role || "身份未记录" });
 const statistic = (id, value, label, tone = "neutral", unit = "张") => ({ id, value, label, tone, unit });
 const questCards = {
@@ -69,6 +69,7 @@ function event(raw, initialPlayers, board) {
         detail: (face?.label || "未记录") + (card.defaulted ? "（系统补票）" : ""),
         tone: face?.tone || "neutral", relatedSeats: [card.actor?.seat].filter(Boolean) };
     });
+    if (board === "camlann") footer = "剑栏之战仅公开任务总票数，个人出牌保密。";
     relatedSeats = raw.team || [];
   } else if (raw.kind === "conversion") {
     title = "阵营转换"; badge = raw.converted ? "转换" : "不转换"; tone = raw.converted ? "accent" : "neutral";
@@ -96,11 +97,13 @@ function event(raw, initialPlayers, board) {
     if (!rows.length) summary = raw.summary ? "本轮无人使用技能" : "本轮没有技能行动记录";
   } else if (raw.kind === "fairy") {
     title = "湖仙查验";
+    const inspected = board === "camlann" && raw.target?.role === "细作" ? "查验结果：好人（细作）"
+      : "当时阵营：" + side(raw.target?.faction, raw.target?.role);
     rows = [{ id: 0, headline: person(raw.actor), ...actorFields(raw.actor), action: "查验",
       tone: raw.actor?.faction || "unknown",
       detail: "查验 " + person(raw.target), targetLabel: person(raw.target),
-      result: "当时阵营：" + side(raw.target?.faction) + (raw.target ? "；湖仙传递给" + raw.target.seat + "号" : ""),
-      resultLabel: "当时阵营：" + side(raw.target?.faction), resultTone: raw.target?.faction || "unknown",
+      result: inspected + (raw.target ? "；湖仙传递给" + raw.target.seat + "号" : ""),
+      resultLabel: inspected, resultTone: raw.target?.faction || "unknown",
       relatedSeats: [raw.actor?.seat, raw.target?.seat].filter(Boolean) }];
     if (raw.target) footer = "湖仙传递给 " + raw.target.seat + "号";
   } else if (raw.kind === "vision") {
@@ -148,7 +151,7 @@ function trajectory(raw, seat) {
   if (!initial && !final) return null;
   const roleArt = p => p?.role ? portrait(p.role, p.faction).portrait : "";
   const stage = round => Number.isInteger(round) && round > 0 ? "第" + round + "轮" : "过程";
-  const initialDetail = initial?.role ? side(initial.faction) + "阵营" : "初始身份未记录";
+  const initialDetail = initial?.role ? side(initial.faction, initial.role) + "阵营" : "初始身份未记录";
   const steps = [{ id: "initial", label: "开局 · 初始身份", stageLabel: "开局", actionLabel: "初始身份",
     text: person(initial), detail: initialDetail, contextLabel: initialDetail,
     rolePortrait: roleArt(initial), tone: initial?.faction || "unknown" }];
@@ -175,8 +178,8 @@ function trajectory(raw, seat) {
   }
   const statusLabel = final ? final.alive ? "在场" : "已出局" : "";
   steps.push({ id: "final", label: "对局结束 · 最终身份", stageLabel: "终局", actionLabel: "最终身份", text: person(final),
-    detail: final ? side(final.faction) + "阵营 · " + statusLabel : "最终身份未记录",
-    contextLabel: final ? side(final.faction) + "阵营" : "最终身份未记录", rolePortrait: roleArt(final),
+    detail: final ? side(final.faction, final.role) + "阵营 · " + statusLabel : "最终身份未记录",
+    contextLabel: final ? side(final.faction, final.role) + "阵营" : "最终身份未记录", rolePortrait: roleArt(final),
     statusLabel, alive: !!final?.alive, tone: final?.faction || "unknown" });
   return { seat, name: initial?.name || final?.name || "", isSelf: seat === raw.self.seat,
     finalPlayer: final ? player(final, raw.self.seat) : null, steps };
@@ -284,17 +287,18 @@ function presentReplay(raw, view = "global", expanded = []) {
     targetLabel: raw.final.targetSeat === 0 ? "0号空刀" : raw.final.target ? person(raw.final.target) : "目标未记录" };
   final.resultLabel = raw.final.targetSeat === 0 ? raw.final.emptyWin === true ? "空刀，场上没有梅林" : raw.final.emptyWin === false ? "空刀，场上仍有梅林" : "最终空刀"
     : raw.final.hit === true ? "刺中梅林" : raw.final.hit === false ? "未刺中梅林" : "";
-  const heroActor = final.hasKnife ? final.actor : null;
+  const heroActor = final.hasKnife ? final.actor : raw.board === "camlann" && raw.winner === "third"
+    ? initialPlayers.find(p => p.role === "行者") : null;
   const visiblePlayers = view === "mine" ? initialPlayers.filter(p => p.isSelf) : initialPlayers;
   const featuredSeats = [final.target?.seat, selfSeat, heroActor?.seat];
   const candidates = [...featuredSeats.map(seat => visiblePlayers.find(p => p.seat === seat)), ...visiblePlayers];
   const rosterPreviewPlayers = [...new Set(candidates)].filter(p => p?.rolePortrait).slice(0, 3);
   const date = new Date(raw.endedAt), pad = n => String(n).padStart(2, "0");
   return { replay: { ...raw, final, dateLabel: Number.isNaN(date.getTime()) ? "结束时间未记录" : `${date.getMonth()+1}月${date.getDate()}日 ${pad(date.getHours())}:${pad(date.getMinutes())}`,
-    winnerLabel: raw.winner ? side(raw.winner) + "获胜" : "胜方未登记", winnerTone: raw.winner || "neutral",
+    winnerLabel: raw.winner === "third" && raw.board === "camlann" ? "行者获胜" : raw.winner ? side(raw.winner) + "获胜" : "胜方未登记", winnerTone: raw.winner || "neutral",
     heroPortrait: heroActor?.rolePortrait || "", heroReason: heroReason(final),
     outcomeLabel: raw.self.outcome === "win" ? "胜利" : raw.self.outcome === "loss" ? "失利" : "不计战绩",
-    selfFactionLabel: side(raw.self.faction), initialSelf: initialPlayers.find(p => p.isSelf),
+    selfFactionLabel: side(raw.self.faction, raw.self.role), initialSelf: initialPlayers.find(p => p.isSelf),
     scoreLabel: score.status === "scored" ? (score.total >= 0 ? "+" : "") + score.total : "未计分",
     scoreSourceLabel: score.status === "scored" && breakdown.length ? (breakdown.length === 1 ? breakdown[0].label || "" : breakdown.length + "项计分明细") : "",
     score: { ...score, breakdown },

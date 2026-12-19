@@ -264,7 +264,10 @@ test('网页各板子详情自适应技能和规则模式，搜索不受牌组�
     let html = c.viewBoardDetails();
     assert.match(html,/角色配置|角色速查/);
     assert.match(html,new RegExp(capacity+' 人'));
-    if (source.id === 'queens') {
+    if (source.id === 'camlann') {
+      c.INPUTS.boardDetailSearch({value:'代投'});
+      assert.match(c.viewBoardDetails(), />行者</);
+    } else if (source.id === 'queens') {
       c.INPUTS.boardDetailSearch({value:'桂妮薇儿'});
       assert.match(c.viewBoardDetails(), /蓝王后/);
       assert.match(c.viewBoardDetails(), /红王后/);
@@ -3042,6 +3045,40 @@ test("网页房主从通过的投票打开任务并修改队员，旧阶段的�
   await c.ACTIONS.launchTool();
   assert.equal(c.state.toolType, "");
   assert.match(c.state.error, /阶段已变化/);
+});
+
+test("网页双王行动按三人提交仁慈，代投只在行者展开身份后可见", async () => {
+  const writes = [];
+  const action = { kind: "choice", choices: ["majesty", "mercy"] };
+  const c = client(async (url, init) => {
+    if (init.method === "POST") { writes.push(JSON.parse(init.body)); return response({}); }
+    return response({ stage: "s1", action });
+  });
+  try {
+    const players = Array.from({ length: 9 }, (_, i) => ({ seat: i + 1, name: "玩家" + (i + 1) }));
+    c.state.room = dealtWebRoom({ board: "camlann", stage: "s1", phase: "crown", capacity: 9, players, needsSubmission: true });
+    c.setRefresh(async () => {});
+    c.setConfirm(async () => true);
+    await c.ACTIONS.openAction();
+    c.ACTIONS.submitChoice({ dataset: { value: "mercy" } });
+    assert.match(c.viewActionDialog(), /选择三个座位/);
+    assert.doesNotMatch(c.viewActionDialog(), /确认换号/);
+    for (const seat of [2, 3, 4, 5]) c.ACTIONS.toggleSwapSeat({ dataset: { seat } });
+    await c.ACTIONS.confirmChoice();
+    for (let i = 0; i < 20 && c.state.busy; i++) await Promise.resolve();
+    assert.equal(writes[0].value, "mercy");
+    assert.deepEqual(writes[0].seats, [2, 3, 4]);
+    Object.assign(c.state.room, { phase: "tools", stage: "s2", needsSubmission: false });
+    c.state.secret = { stage: "s2", role: "行者", faction: "第三方阵营", wayfarer: { marks: [2, 3], plan: null } };
+    assert.doesNotMatch(c.viewRoom(), /秘密代投/);
+    c.state.revealed = true;
+    assert.match(c.viewRoom(), /秘密代投/);
+    await c.ACTIONS.planWayfarer({ dataset: { seat: "3", value: "success" } });
+    for (let i = 0; i < 20 && c.state.busy; i++) await Promise.resolve();
+    assert.equal(writes[1].type, "planWayfarer");
+    assert.equal(writes[1].target, 3);
+    assert.equal(writes[1].value, "success");
+  } finally { c.stop(); }
 });
 
 test("网页投票可保留技能或随选票确认用技，关闭后清空草稿", async () => {

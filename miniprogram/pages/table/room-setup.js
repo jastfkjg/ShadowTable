@@ -98,12 +98,13 @@ const methods = {
       }
     });
   },
-  resetRoomSetup() {
+  resetRoomSetup(highlightInvite = false) {
     this.setupProofs = null;
+    if (highlightInvite && this.data.showRoomSettings) this.highlightInvite();
     this.setData({ showRoomSettings: false, roomSetupHint: false, roomSetupRows: [] });
   },
   closeRoomSetup() {
-    if (!this.data.busy && !this.pending) this.resetRoomSetup();
+    if (!this.data.busy && !this.pending) this.resetRoomSetup(true);
   },
   resetSetupVerification() {
     if (!this.data.showRoomSettings) return;
@@ -133,8 +134,8 @@ const methods = {
     const { room, roomSetupRows } = this.data;
     const changed = roomSetupRows.filter(o => !o.disabled && o.enabled !== o.original);
     if (!changed.length) {
-      this.resetRoomSetup();
-      if (more) this.openFullSettings();
+      this.resetRoomSetup(!more);
+      if (more) this.openFullSettings(true);
       return;
     }
     const settings = { board: room.board, capacity: room.capacity, visible: room.showSkillDetails === true };

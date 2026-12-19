@@ -5,7 +5,45 @@
 // schema：{ summary, sections: [{ title, kind: "lines"|"blocks"|"roles", items }] }
 //   lines/blocks 的 items 为字符串；roles 的 items 为 { name, meta, text }。
 const { abilities } = require("./lances-and-queens");
+const { abilities: camlann } = require("./camlann");
 module.exports = {
+  camlann: {
+    summary: "9 人，5 蓝 3 红 1 行者。双王同时行动，行者可标记同车玩家并秘密改票。",
+    sections: [
+      { title: "身份构成", kind: "lines", items: [] },
+      { title: "初始视野", kind: "lines", items: [
+        "梅林看见莫德雷德、刺客、行者三个座号，无法区分身份。细作不在其中。",
+        "蓝方和行者看到两位王的座号，不标明谁是亚瑟。所有红方知道亚瑟、莫德雷德各自的座号。",
+        "莫德雷德另知刺客和细作各是谁。细作另知一名随机蓝方的座号（不含亚瑟），不会得知具体身份。刺客没有额外视野。",
+      ] },
+      { title: "角色技能", kind: "roles", items: [
+        { name: "亚瑟", meta: "蓝方", type: "开局查验", text: camlann.arthur },
+        { name: "梅林", meta: "蓝方", type: "初始视野", text: camlann.merlin },
+        { name: "忠臣", meta: "蓝方", type: "无技能", text: camlann.servant },
+        { name: "莫德雷德", meta: "红方", type: "伪装", text: camlann.mordred },
+        { name: "细作", meta: "红方", type: "潜伏", text: camlann.informant },
+        { name: "刺客", meta: "红方", type: "压制与刺杀", text: camlann.assassin },
+        { name: "行者", meta: "第三方", type: "标记与代投", text: camlann.wayfarer },
+      ] },
+      { title: "双王行动", kind: "lines", items: [
+        "发牌后两王同时操作。莫德雷德选择无技能，亚瑟二选一。两人提交后进入讨论，亚瑟可在「我的身份」查看结果。",
+        "威严按环形座次取最近距离，首尾相邻。莫德雷德、刺客和行者均算非蓝方。例如 5 号查到距离 2，则 3 号和 7 号至少有一位非蓝方。",
+        "仁慈选三个不同的座号，得知其中的红方人数。只统计莫德雷德和刺客。细作在两种查验中都视作蓝方。",
+      ] },
+      { title: "出牌限制", kind: "lines", items: [
+        "所有阵营均可出成功或失败。仅当刺客与行者同车时，行者必须出失败。",
+      ] },
+      { title: "标记与代投", kind: "lines", items: [
+        "行者上车亲自投失败后，除亚瑟、莫德雷德和自己外的同车人都被标记，标记可累积。任务本身不必失败。",
+        "行者在车下可从「我的身份」预选已标记玩家及成功或失败，收齐任务票前可以修改或撤回。目标没上车或行者也上车时保留预选。第五车禁用。",
+        "每局限一次。目标照常出牌，以行者的票替换其原票。若刺客也在车上，代投失效，仍消耗次数。结算只公布票数，复盘不公开个人出牌。",
+      ] },
+      { title: "目标与胜负", kind: "lines", items: [
+        "行者优先独赢。第四车行者在车上，且前四车依次为红、蓝、红、蓝，或第五车完成时行者在车上，均立即结束对局。",
+        "其他情况下，三红车直接判红方胜。三蓝车后进入刺杀，刺客命中梅林则红方胜，未命中则蓝方胜。",
+      ] },
+    ],
+  },
   queens: {
     summary: "刺客开局选人，兰斯与蓝王后在组队投票时行动。",
     sections: [
@@ -577,7 +615,7 @@ function formationDescription(board, capacity) {
   return `${capacity} 人：${board.roleConfigurations[capacity]
     .map(
       (side) =>
-        `${side.count} ${{ good: "好", evil: "坏", third: "盗贼" }[side.faction]}（${side.roles.replaceAll("，", "、")}）`,
+        `${side.count} ${{ good: "好", evil: "坏", third: board.id === "camlann" ? "第三方" : "盗贼" }[side.faction]}（${side.roles.replaceAll("，", "、")}）`,
     )
     .join("、")}`;
 }
@@ -759,8 +797,12 @@ for (const board of BOARDS.filter((b) => b.available)) {
       }
       const knights = board.id.startsWith("knights");
       detail.sections = detail.sections.map((section) => {
-        if (section.title === "湖中仙女")
-          return fairySection(capacity, knights);
+        if (section.title === "湖中仙女") {
+          const fairy = fairySection(capacity, knights);
+          if (board.id === "camlann") fairy.items[fairy.items.length - 1] =
+            "查验结果仅本人可见。细作显示为好人，行者显示为第三方，其余人显示真实阵营。";
+          return fairy;
+        }
         if (section.title === "身份构成")
           return {
             ...section,

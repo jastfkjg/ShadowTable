@@ -62,9 +62,8 @@ function settle(room, faction) {
   const player = s.players[owner.uid];
   player.fairyRevision =
     (player.fairyRevision || (player.fairyInfo ? 1 : 0)) + 1;
-  const side = { good: "好人", evil: "坏人", third: "盗贼阵营" }[
-    faction(room, target.uid)
-  ];
+  const detected = room.camlann && room.roles[target.uid] === "informant" ? "good" : faction(room, target.uid);
+  const side = { good: "好人", evil: "坏人", third: room.camlann ? "第三方" : "盗贼阵营" }[detected];
   player.fairyInfo = `${targetSeat}号查验结果：${side}（第${room.round}轮）`;
   s.fairyVisited.push(s.fairy);
   s.fairy = targetSeat;

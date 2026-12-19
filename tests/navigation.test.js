@@ -1039,7 +1039,7 @@ test('首页进入独立牌桌，切后台时建房成功不强行跳转；邀�
   assert.equal(invited.p.data.invitation.code,'654321'); assert.equal(invited.p.data.invitationNeedsName,true); assert.deepEqual(invited.navigations,[]);
 });
 test('大厅建房只给本次房主入桌传递设置面板，首次提示跨房间保留，加入及重新进入不弹', async () => {
-  const storage = new Map(), appState = {}, shared = { storage, appState };
+  const storage = new Map(), appState = {}, timers = feedbackClock(), shared = { storage, appState, timers };
   let room;
   const api = { ...apiBase, request: async (url, method) => {
     if (method === 'POST') return { code: room.code };
@@ -1060,27 +1060,93 @@ test('大厅建房只给本次房主入桌传递设置面板，首次提示跨�
   room = newRoom('123456', 'host', '房主', 'classic', 7);
   const joined = await enterFromHome('/api/rooms/123456/join');
   assert.equal(joined.data.showRoomSettings, false);
+  assert.equal(joined.data.inviteHighlight, false);
   const first = await enterFromHome('/api/rooms');
   assert.equal(first.data.showRoomSettings, true);
   assert.equal(first.data.roomSetupHint, true);
   assert.equal(first.data.roomSetupRows[0].enabled, false);
   assert.equal(first.data.roomSetupRows[0].disabled, false);
+  assert.equal(first.data.inviteHighlight, false);
   await first.confirmRoomSetup();
   assert.equal(first.data.roomSetupHint, false);
+  assert.equal(first.data.inviteHighlight, true);
+  const highlight = timers.jobs.get(first.inviteHighlightTimer);
+  assert.equal(highlight.delay, 2000);
+  await first.refresh();
+  assert.equal(timers.jobs.get(first.inviteHighlightTimer), highlight);
+  highlight.callback();
+  assert.equal(first.data.inviteHighlight, false);
   const resume = page('table', api, shared).p;
   await resume.onLoad({code:room.code,resume:'1'});
   assert.equal(resume.data.showRoomSettings, false);
+  assert.equal(resume.data.inviteHighlight, false);
   room = newRoom('234567', 'host', '房主', 'classic', 8);
   const second = await enterFromHome('/api/rooms');
   assert.equal(second.data.showRoomSettings, true);
   assert.equal(second.data.roomSetupHint, false);
   assert.equal(second.data.roomSetupRows[0].enabled, true);
+  second.closeRoomSetup();
+  assert.equal(second.data.inviteHighlight, true);
+  second.onHide();
+  assert.equal(second.data.inviteHighlight, false);
+  const third = await enterFromHome('/api/rooms');
   room.host = 'new-host';
-  await second.refresh();
-  assert.equal(second.data.showRoomSettings, false);
+  await third.refresh();
+  assert.equal(third.data.showRoomSettings, false);
+  assert.equal(third.data.inviteHighlight, false);
   room.host = 'host';
-  await second.refresh();
-  assert.equal(second.data.showRoomSettings, false);
+  await third.refresh();
+  assert.equal(third.data.showRoomSettings, false);
+});
+
+test('建房保存设置后高亮邀请，满员立即结束，重新空座不重播', async () => {
+  const room = newRoom('234567', 'host', '房主', 'classic', 7);
+  const timers = feedbackClock();
+  const {p} = page('table', {...apiBase, request: async (url, method, body) => {
+    if (method !== 'POST') return publicView(room, 'host');
+    command(room, 'host', body);
+    return {code:room.code};
+  }}, {timers});
+  p.roomCode = p.createdRoomCode = room.code;
+  p.setData({loading:false, boards:BOARDS});
+  await p.refresh();
+  await p.changeRoomSetup({currentTarget:{dataset:{key:'fairyEnabled'}},detail:{value:true}});
+  await p.confirmRoomSetup();
+  assert.equal(p.data.room.fairyEnabled, true);
+  assert.equal(p.data.inviteHighlight, true);
+  const timer = p.inviteHighlightTimer;
+  for (let i=1; i<room.capacity; i++) enter(room, 'p'+i, '玩家'+i);
+  await p.refresh();
+  assert.equal(p.data.seatOccupiedCount, room.capacity);
+  assert.equal(p.data.inviteHighlight, false);
+  assert.equal(timers.jobs.has(timer), false);
+  room.players.pop();
+  await p.refresh();
+  assert.equal(p.data.seatOccupiedCount, room.capacity-1);
+  assert.equal(p.data.inviteHighlight, false);
+});
+
+test('从建房面板进入更多设置仅在返回时高亮一次，满员时跳过', async () => {
+  for (const full of [false, true]) {
+    const room = newRoom('234567', 'host', '房主', 'classic', 6);
+    const timers = feedbackClock();
+    const {p} = page('table', {...apiBase, request:async () => publicView(room,'host')}, {timers});
+    p.roomCode = p.createdRoomCode = room.code;
+    await p.refresh();
+    await p.toggleRoomSettings();
+    assert.equal(p.data.inviteHighlight, false);
+    p.onHide();
+    if (full) for (let i=1; i<room.capacity; i++) enter(room, 'p'+i, '玩家'+i);
+    p.onShow();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(p.data.inviteHighlight, !full);
+    await p.toggleRoomSettings();
+    p.onHide();
+    p.onShow();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(p.data.inviteHighlight, false);
+    p.onUnload();
+  }
 });
 
 test('建房时逐项点击就验证，取消或错误保留草稿，更多设置和重试都不再弹密码', async () => {
@@ -2196,8 +2262,9 @@ test('大厅刷新保留空状态与表单，不插入页面加载文字，重�
 });
 test('切回对局时相同列表与表单不提交视图更新，实际变化仍正常显示', async () => {
   let currentProfile = profile, rooms = [];
-  const { p } = page('lobby', { ...apiBase, request: async url => url.endsWith('/profile') ? currentProfile : { rooms } });
+  const { p } = page('lobby', { ...apiBase, request: async url => url.endsWith('/profile') ? currentProfile : { rooms, hasRooms: true } });
   await p.refreshLobby(); p.data.loading = false;
+  assert.equal(p.data.tourAvailable, true);
   const patches = [], previousRooms = p.data.memberRooms, setData = p.setData;
   p.setData = function(patch) { patches.push(patch); setData.call(this, patch); };
   p.onShow(); await new Promise(setImmediate);
@@ -2207,6 +2274,7 @@ test('切回对局时相同列表与表单不提交视图更新，实际变化�
   rooms = [{ code: '123456', status: 'lobby', seat: 2, capacity: 6, players: 2 }];
   p.onShow(); await new Promise(setImmediate);
   assert.equal(p.data.name, '晚风');
+  assert.equal(p.data.tourAvailable, false);
   assert.equal(p.data.memberRooms[0].code, '123456');
   assert.equal(p.data.memberRooms[0].seat, 2);
   assert.ok(patches.some(patch => 'memberRooms' in patch));

@@ -34,6 +34,16 @@ Use case: background-extraction. Edit this exact supplied approved portrait boar
 Use case: background-extraction. Edit this exact supplied approved portrait board into a production TRANSPARENT sprite atlas. Remove ONLY the dark navy background and ALL Chinese caption text, making those pixels fully transparent. Preserve all FOUR portraits exactly: same crayon texture, faces, equipment, colors, silhouettes, poses and details. Do NOT redesign or redraw. Top row blue knight / red knight, bottom row blue court spy / red court spy. Keep exactly TWO columns and TWO rows, each portrait centered in its own equally sized cell with generous transparent margins. Retain entire feathers, pennants, helmets and shoulders. True alpha transparency, no simulated checkerboard, no background, no text, no labels, no shadows behind the portraits. Preserve natural textured edges, no dark navy boxes or halos. This is extraction of the approved artwork, not a new creative concept.
 ```
 
+## 剑栏之战确认稿
+
+| 角色 | 选稿 | 资源名 |
+| --- | --- | --- |
+| 亚瑟 | 02 | arthur |
+| 细作 | 01 | informant |
+| 行者 | 01 | wayfarer |
+
+每个角色沿用同一编号的蜡笔头像和两幅不同的开局卡。头像在 `miniprogram/assets/roles/`，为 112×112 透明 PNG。开局卡在 `server/web/assets/role-cards/`，按资源名加 `-a.jpg` 或 `-b.jpg` 保存为 560×560 图片。发牌后为每名玩家固定本局插画，重连或重复查看时保持一致。
+
 ## 逆仆立绘
 
 采用用户选定的折旗侍从。使用内置 ImageGen 为确认稿移除深色背景，透明原图为 `docs/sources/role-portrait-reverse.png`。9 人和 11 人局的逆仆共用这张独立立绘，结算阵营改变时仍按角色名称取图。

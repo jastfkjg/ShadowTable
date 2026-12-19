@@ -126,7 +126,7 @@ function retryable(error) { return error && error.retryable !== false && (!error
 function begin(path, method = "GET") {
   const page = currentPage();if (!page) return null;
   const state = ensure(page), option = state.option;
-  if (!option || !state.foreground || !(method === "AUTH" || option.paths.test(path) || state.probing && path === "/api/boards")) return null;
+  if (!option || !state.foreground || !(method === "AUTH" || option.paths.test(path) || state.probing && path === "/health")) return null;
   const data = option.owner.data;
   if (!state.requests.size && !state.settling) {
     state.group++;state.failedGroup = -1;state.startedAt = Date.now();state.retryAt = 0;
@@ -207,7 +207,7 @@ async function retry(page, automatic = false) {
     if (["profile", "settings", "data-management"].includes(name) &&
         (data.dirty || data.editingNickname || data.pendingSave || data.pendingTransfer || data.pendingKick || data.pending)) {
       state.probing = true;
-      const api = require("./api");await api.login();await api.request("/api/boards");
+      const api = require("./api");await api.login();await api.request("/health");
     } else if (name === "help") {
       await Promise.all([owner.loadBoards(), owner.loadScoreRules()]);
     } else await owner[method]?.();

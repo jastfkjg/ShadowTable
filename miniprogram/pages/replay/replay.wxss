@@ -1,3 +1,11 @@
+@import "../../practice-guide.wxss";
+@import "./practice-finish.wxss";
+.replay-quest-summary.practice-summary { padding: 14px; background: var(--surface); border-radius: 18px; }
+.practice-summary .replay-task-pips { grid-template-columns: repeat(5,minmax(0,1fr)); }
+.practice-summary button.replay-pip { padding: 7px 3px; align-items: center; }
+.practice-summary .replay-arrow { display: none; }
+.practice-summary .replay-pip-result { gap: 3px; font-size: 13px; }
+@media (max-width: 359px) { .practice-summary .replay-pip-mark { display: none; } }
 .replay-page { --replay-divider: rgba(177,191,198,.13); max-width:600px; padding:12px 16px calc(32px + env(safe-area-inset-bottom)); font-size:14px; }
 .replay-page .inline-error button { min-height:44px; }
 .replay-page .good, .replay-sheet .good { color:var(--good); }.replay-page .evil, .replay-sheet .evil { color:var(--evil); }
@@ -36,11 +44,13 @@
 .replay-notice { display:flex; align-items:flex-start; gap:7px; padding:0 3px; margin:15px 0; color:var(--muted); font-size:12px; line-height:1.8; }.replay-notice image { flex-shrink:0; width:15px; height:15px; margin-top:3px; }.replay-notice text { min-width:0; }
 .replay-quest-summary { margin-top:20px; }
 .replay-task-pips { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-top:10px; }
+/* Override the fixed width of WeChat v2 buttons in both replay grids. */
+.replay-task-pips button.replay-pip { width:100%; max-width:100%; box-sizing:border-box; }
 button.replay-pip { display:flex; flex-direction:column; align-items:stretch; justify-content:center; gap:5px; min-width:0; min-height:57px; margin:0; padding:8px 10px; border:1px solid transparent; border-radius:10px; text-align:left; }
 button.replay-pip.good { background:#20342f; border-color:rgba(155,211,178,.13); }
 button.replay-pip.evil { background:#352e30; border-color:rgba(223,168,159,.18); }
 .replay-pip-heading { display:flex; align-items:center; justify-content:space-between; gap:3px; color:#c0caca; font-size:11px; font-weight:400; line-height:15px; }
-.replay-pip-heading .replay-arrow { width:5px; height:5px; }
+.replay-pip-heading .replay-arrow { width:5px; height:5px; margin-right:2px; }
 .replay-pip-result { display:flex; align-items:center; gap:6px; font-size:15px; font-weight:600; line-height:19px; }
 .replay-pip-mark { position:relative; flex:0 0 13px; height:13px; }
 .good .replay-pip-mark::before { content:""; position:absolute; left:1px; top:3px; width:10px; height:5px; border-left:1.7px solid currentColor; border-bottom:1.7px solid currentColor; transform:rotate(-45deg); }

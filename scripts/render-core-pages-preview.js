@@ -62,9 +62,9 @@ function html(node) {
 const projection = 'body{margin:0}button,input{font:inherit}button{position:relative;overflow:hidden;border:0;width:100%}span{display:inline}img{object-fit:contain}a{text-decoration:none;color:inherit}input{box-sizing:border-box}[hidden]{display:none!important}.preview-nav{position:relative;flex-shrink:0}.preview-clock{position:absolute;z-index:101;top:14px;left:28px;font-size:14px;font-weight:600}.preview-capsule{position:absolute;z-index:101;right:16px;top:50px;height:32px;width:87px;border:1px solid #65747b;border-radius:18px;display:flex;align-items:center;justify-content:space-evenly;font-size:14px;background:#0c171d}.preview-capsule i{height:17px;width:1px;background:#65747b}.preview-capsule b{font-size:24px;font-weight:500}.preview-homebar{position:fixed;z-index:500;bottom:8px;left:50%;transform:translateX(-50%);height:4px;width:132px;border-radius:4px;background:#c5cbd0;pointer-events:none}';
 // Mirror native capsule-aware title sizing in this responsive HTML projection.
 const navProjection = '.preview-nav .app-nav-title.is-constrained{max-width:min(48vw,calc(100vw - 226px))!important;transform:none!important}@media(max-width:359px){.preview-nav .app-nav-title.is-constrained{max-width:min(48vw,calc(100vw - 202px))!important;transform:translateX(-12px)!important}}';
-// Simulate the v2 button width that a plain HTML button misses on the host panel.
-const hostButtonProjection = '.host-panel button:not([size="mini"]){width:184px}';
-const common = hostButtonProjection + css("app.wxss") + css("components/app-nav/app-nav.wxss") + css("components/app-dialog/app-dialog.wxss") + css("components/connection-state/connection-state.wxss");
+// Native v2 buttons have a fixed default width, even inside a grid.
+const nativeButtonProjection = '.host-panel button:not([size="mini"]),.replay-task-pips button:not([size="mini"]){width:184px}';
+const common = nativeButtonProjection + css("app.wxss") + css("components/app-nav/app-nav.wxss") + css("components/app-dialog/app-dialog.wxss") + css("components/connection-state/connection-state.wxss");
 fs.mkdirSync(output, { recursive: true });
 const scenes = [];
 function write(name, file, data, styles, extra = "") {

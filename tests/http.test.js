@@ -35,6 +35,60 @@ async function users(app, n = 6) {
     result.push((await app.req("/api/dev-login", null, {})).data.token);
   return result;
 }
+test("剑栏之战九人从建房到第五车独赢，预选跨请求生效且重试不会重复代投", async () => {
+  const a = await launch();
+  try {
+    const tokens = await users(a, 9);
+    const host = tokens[0];
+    const send = async (url, token, body, id) => {
+      const { status, data } = await a.req(url, token, body, id);
+      assert.equal(status, 200, data.error || url);
+      return data;
+    };
+    const { code } = await send("/api/rooms", host, { name: "玩家1", board: "camlann", capacity: 9 });
+    const path = "/api/rooms/" + code;
+    const view = token => send(path, token);
+    const identity = token => send(path + "/private", token);
+    const command = async (token, type, extra = {}) =>
+      send(path + "/commands", token, { type, stage: (await view(token)).stage, ...extra });
+    for (let i = 1; i < tokens.length; i++) await send(path + "/join", tokens[i], { name: "玩家" + (i + 1) });
+    for (const token of tokens) await command(token, "ready", { ready: true });
+    await command(host, "start", { flexible: true });
+    const actors = {};
+    for (const token of tokens) {
+      const secret = await identity(token);
+      actors[secret.role] = { token, seat: (await view(token)).me.seat };
+    }
+    const { 亚瑟, 梅林, 刺客, 细作, 莫德雷德, 行者 } = actors;
+    await command(莫德雷德.token, "submit", { value: "none" });
+    await command(亚瑟.token, "submit", { value: "mercy", seats: [细作.seat, 刺客.seat, 行者.seat] });
+    assert.match((await identity(亚瑟.token)).skillStatus.detail, /有 1 名红方/);
+    const quest = async (crew, fail, threshold = 1) => {
+      await command(host, "beginActivity", { kind: "quest", team: crew.map(p => p.seat), threshold });
+      for (const p of crew) await command(p.token, "submit", { value: p === fail ? "fail" : "success" });
+    };
+    await quest([亚瑟, 行者, 梅林], 行者);
+    const walker = await identity(行者.token);
+    assert.deepEqual(walker.wayfarer.marks, [梅林.seat]);
+    const id = randomUUID();
+    const plan = { type: "planWayfarer", stage: walker.stage, target: 梅林.seat, value: "fail" };
+    await send(path + "/commands", 行者.token, plan, id);
+    assert.equal((await identity(行者.token)).wayfarer.plan.target, 梅林.seat);
+    const crew = [亚瑟, 莫德雷德, 梅林, 细作];
+    await quest(crew);
+    assert.equal((await view(host)).quests[1].success, false);
+    await send(path + "/commands", 行者.token, plan, id);
+    assert.equal((await identity(行者.token)).wayfarer, undefined);
+    await quest(crew);
+    await quest([...crew, 刺客], null, 2);
+    await quest([...crew, 行者], 行者);
+    const final = await view(行者.token);
+    assert.equal(final.winnerLabel, "行者获胜");
+    assert.deepEqual(final.quests.map(q => q.success), [false, false, true, true, false]);
+    assert.ok(final.replayId);
+  } finally { await a.close(); }
+});
+
 test("房间邀请仅返回公开预览，校验房间实例，加入满座旁观且不自动准备", async () => {
   const a = await launch();
   try {

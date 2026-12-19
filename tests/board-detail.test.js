@@ -8,6 +8,7 @@ async function launch(opts = {}) {
   const base = "http://127.0.0.1:" + app.server.address().port;
   return {
     ...app,
+    base,
     async close() {
       await new Promise((r) => app.server.close(r));
       app.store.close();
@@ -18,6 +19,34 @@ async function launch(opts = {}) {
     },
   };
 }
+test("公开板子目录、按需详情和兼容响应分别校验版本，不缓存错误", async () => {
+  const app = await launch();
+  try {
+    const url = app.base + "/api/boards";
+    const full = await fetch(url), all = await full.json();
+    const summary = await fetch(url + "?view=summary");
+    const text = await summary.text(), list = JSON.parse(text);
+    assert.equal(summary.headers.get("cache-control"), "public, max-age=300");
+    const etag = summary.headers.get("etag");
+    assert.ok(etag);
+    assert.notEqual(etag, full.headers.get("etag"));
+    assert.deepEqual(list.boards, all.boards.map(({ detail, ...row }) => row));
+    assert.ok(Buffer.byteLength(text) < Buffer.byteLength(JSON.stringify(all)) / 10);
+    const headers = { "If-None-Match": etag };
+    const same = await fetch(url + "?view=summary", { headers });
+    assert.equal(same.status, 304);
+    assert.equal(await same.text(), "");
+    for (const board of all.boards) {
+      const response = await fetch(url + "?board=" + board.id, { headers });
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { boards: [board] });
+      assert.notEqual(response.headers.get("etag"), etag);
+    }
+    const missing = await fetch(url + "?board=__proto__");
+    assert.equal(missing.status, 404);
+    assert.equal(missing.headers.get("cache-control"), "no-store");
+  } finally { await app.close(); }
+});
 const KINDS = new Set(["lines", "blocks", "roles"]);
 function isValidSection(section) {
   return (
