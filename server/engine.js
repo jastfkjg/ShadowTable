@@ -3,6 +3,7 @@ const { randomInt, randomUUID, createHash } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const { factionNames, factionLabels } = require("../miniprogram/role-portraits");
 const variants = require("./variants");
+const camlann = require("./camlann");
 const knights = require("./knights");
 const fairy = require("./fairy");
 const queens = require("./queens");
@@ -47,6 +48,13 @@ const BOARDS = [
     available: true,
     counts: [9, 10, 12],
     description: "9人无逆仆；10人增加奥伯伦，12人双奥伯伦",
+  },
+  {
+    id: "camlann",
+    name: "阿瓦隆 · 剑栏之战",
+    available: true,
+    counts: [9],
+    description: "双王同现，细作潜伏，行者可秘密代投并独赢",
   },
   {
     id: "classic-11",
@@ -140,6 +148,7 @@ const ROLES = {
   redTraitor: ["红内奸", "evil"],
 };
 const PHASES = {
+  crown: "双王行动",
   openingStrike: "开局刺杀",
   tools: "等待房主发起操作",
   lobby: "入座与准备",
@@ -279,7 +288,7 @@ function end(room, winner, reason, source = "system", facts = null) {
 function winnerOptions(room) {
   // Use the public board composition, never the players' secret current sides.
   return ["good", "evil", ...(roleDeck(room.board, room.capacity).some(role => ROLES[role][1] === "third") ? ["third"] : [])]
-    .map(value => ({ value, label: { good: "好人胜", evil: "坏人胜", third: "盗贼阵营胜" }[value] }));
+    .map(value => ({ value, label: { good: "好人胜", evil: "坏人胜", third: room.board === "camlann" ? "行者胜" : "盗贼阵营胜" }[value] }));
 }
 function manualResult(room, input) {
   const winner = input.winner ?? null;
@@ -304,7 +313,7 @@ function archiveResult(room) {
     funFacts: room.fun ? {
       ...room.fun, attacksComplete: true,
       badgeTimeline: badgeTimeline(room),
-      questsComplete: !room.flexible && room.fun.events.filter(event => event.kind === "quest").length === room.quests.length,
+      questsComplete: (!room.flexible || (!!room.camlann && room.result.source === "system")) && room.fun.events.filter(event => event.kind === "quest").length === room.quests.length,
       ...(room.lancelot ? {
         lancelotConversions: Object.fromEntries(Object.entries(room.lancelot.players)
           .map(([uid, state]) => [uid, state.identityRevision])),
@@ -427,7 +436,7 @@ function roleConfiguration(roles) {
         faction === "good"
           ? "好人阵营"
           : faction === "third"
-            ? "盗贼阵营"
+            ? (roles.includes("wayfarer") ? "第三方阵营" : "盗贼阵营")
             : "坏人阵营",
       roles: ids
         .map((id) => {
@@ -464,6 +473,7 @@ function clearGame(room) {
     "lancelot",
     "queenNight",
     "queens",
+    "camlann",
     "fairy",
     "submissions",
     "leader",
@@ -555,6 +565,12 @@ function start(room, flexible = false) {
   };
   if (room.board === "queens" && !legacyQueens) lancesAndQueens.init(room, ROLES);
   fairy.init(room);
+  if (room.board === "camlann") {
+    camlann.init(room);
+    room.flexible = true;
+    stage(room, "crown");
+    return;
+  }
   if (isKnights(room.board) || room.board === "chaos" || room.lancelot || room.queens) room.flexible = true;
   stage(room, room.queens ? "openingStrike" : room.flexible ? "tools" : "identity");
 }
@@ -566,6 +582,7 @@ function faction(room, uid) {
   return scoring.settlementFaction({ seat: room.players.find(player => player.uid === uid)?.seat, roleId: room.roles[uid], faction: ROLES[room.roles[uid]][1] }, room);
 }
 function questChoices(room, uid) {
+  if (room.camlann) return camlann.questChoices(room, uid);
   const role = room.roles[uid];
   if (room.board === "chaos") {
     if (["blueWarlock", "redWarlock"].includes(role))
@@ -621,6 +638,8 @@ function actionSpec(room, uid) {
     return null;
   const targets = room.players.map((p) => ({ seat: p.seat, name: p.name }));
   switch (room.phase) {
+    case "crown":
+      return camlann.openingAction(room.roles[uid]);
     case "openingStrike":
       return room.roles[uid] === "assassin"
         ? { kind: "target", label: "选择开局刺杀目标", targets: targets.filter(t => t.seat !== p.seat) }
@@ -713,7 +732,8 @@ function privateIdentity(room, uid) {
         return `${p.seat}号（${ROLES[initialRole][0]}）`;
       })
       .join("、") || "无可见同伴";
-  if (assisted(room)) {
+  if (room.camlann) information = camlann.vision(room, role);
+  else if (assisted(room)) {
     const visible = (allowed) => seats((r) => allowed.includes(r));
     if (role === "merlin")
       information = `你看见的坏人座位：${visible(room.board === "chaos" ? ["morgana", "redWarlock", "oberon", "redThief"] : ["morgana", "assassin", "oberon", "redTraitor"]) || "无"}号（不区分身份）。`;
@@ -803,6 +823,7 @@ function privateIdentity(room, uid) {
   const fairyResult = fairy.result(room, uid);
   if (fairyResult?.fairyInfo) information += ` ${fairyResult.fairyInfo}`;
   if (room.knights) information += require("./knight-role-help").identityHelp(role, room.capacity);
+  if (room.camlann) information += "\n\n角色能力\n一句话：" + camlann.abilities[role];
   if (room.queens && lancesAndQueens.abilities[role])
     information += "\n\n角色能力\n一句话：" + lancesAndQueens.abilities[role];
   const queenSkill = room.board === "queens" && room.lancelot ? queens.privateSkill(room, role) : null;
@@ -817,6 +838,7 @@ function privateIdentity(room, uid) {
     identityRevision: identityRevision(room, uid),
     skillStatus: room.queens ? lancesAndQueens.skillStatus(room, role) : room.knights ? knights.skillStatus(room, uid) : null,
     skillHistory: room.queens && role === "blueQueen" ? lancesAndQueens.skillHistory(room) : room.knights ? knights.skillHistory(room, uid) : [],
+    ...(room.camlann ? camlann.privateSkill(room, role) : {}),
     passiveVision: !!room.knights && role === "prophet",
     fairyResult: fairyResult?.fairyInfo
       ? {
@@ -826,7 +848,7 @@ function privateIdentity(room, uid) {
         }
       : null,
     role: name,
-    faction: factionLabels[side],
+    faction: role === "wayfarer" ? "第三方阵营" : factionLabels[side],
     information,
     outcome: room.result?.winner
       ? room.result.winner === side
@@ -927,7 +949,11 @@ function hasActiveOperation(room) {
     "offlineFinal",
   ].includes(room.phase);
 }
+function lockedCamlann(room) {
+  return !!room.camlann && ["crown", "assassination"].includes(room.phase);
+}
 function canUseTools(room) {
+  if (lockedCamlann(room)) return false;
   return !!room.roles && !["lobby", "ended", "terminated"].includes(room.phase);
 }
 function advanceKnightRound(room) {
@@ -972,6 +998,8 @@ function expireQueenNight(room, now = Date.now()) {
 function beginActivity(room, input) {
   requireRule(canUseTools(room), "请先发放身份，结束后需重新开局");
   const kind = input.kind;
+  if (room.camlann)
+    requireRule(["vote", "quest", "fairy"].includes(kind), "剑栏之战在三蓝车后自动进入刺杀");
   requireRule(
     !SPECIAL_PHASES.includes(room.phase),
     "技能或查验进行中，请先结算或明确作废",
@@ -1211,8 +1239,23 @@ function settleActivity(room, defaulted = []) {
           )
         : {}),
     };
+    const outcome = room.camlann && camlann.settleQuest(room, result, defaulted);
     room.history.push(result);
     fun.recordQuest(room, result, faction, defaulted);
+    if (room.camlann) {
+      room.activity = null;
+      room.team = [];
+      if (outcome === "fifth" || outcome === "alternating")
+        return end(room, "third", outcome === "fifth" ? "第五车完成，行者在车上，独自获胜。" : "前四车红、蓝、红、蓝，行者在第四车上，独自获胜。", "system", { reason: "wayfarer_" + outcome });
+      if (outcome === "red")
+        return end(room, "evil", "三次任务失败，红方获胜。", "system", { reason: "quest_fail" });
+      if (outcome === "knife") {
+        room.activity = { kind: "assassination", number: ++room.toolSequence, threshold: null, startedAt: Date.now() };
+        return stage(room, "assassination");
+      }
+      room.round++;
+      room.leader = room.leader % room.capacity + 1;
+    }
     if (room.board === "queens" && room.lancelot && result.success) {
       room.activity = null;
       room.team = [];
@@ -1256,6 +1299,12 @@ function settleActivity(room, defaulted = []) {
             : !knights.living(room).some((p) => room.roles[p.uid] === "merlin")
           : room.roles[target.uid] === "merlin",
       });
+      if (room.camlann) {
+        room.activity = null;
+        const hit = room.roles[target.uid] === "merlin";
+        return end(room, hit ? "evil" : "good", hit ? "刺杀命中梅林，红方获胜。" : "刺杀未命中梅林，蓝方获胜。",
+          "system", { reason: "assassination", target: target.seat });
+      }
       // An assist-mode knife proves a final shot, but does not prove three green quests.
       if (room.fun) room.fun.lastFinal = { reason: "final_action", target: target?.seat ?? 0, actor: assassin.seat };
     }
@@ -1266,6 +1315,7 @@ function settleActivity(room, defaulted = []) {
 }
 // These policies depend only on the public phase, never on a secret role or choice.
 function closeWaitingPolicy(room) {
+  if (lockedCamlann(room)) return null;
   if (
     !room.flexible ||
     !room.activity ||
@@ -1289,6 +1339,7 @@ function closeWaitingPolicy(room) {
       label: "跳过未提交玩家并结算",
       title: "提前结算本次任务？",
       description:
+        room.camlann ? "未提交者按蓝方成功、红方及行者失败补票。补票不产生新标记，已预设的代投正常结算。" :
         "未交牌玩家将按当前阵营补票：\n好人默认成功，坏人默认失败。",
     };
   if (["skillPrepare", "skillTurn", "paladinTurn", "hunterTurn"].includes(room.phase))
@@ -1442,7 +1493,7 @@ function publicView(room, uid) {
     operationProgress: operationProgress(room, uid),
     closeWaiting: room.host === uid ? closeWaitingPolicy(room) : null,
     operationStatus:
-      action || hasActiveOperation(room)
+      action || hasActiveOperation(room) || room.phase === "crown"
         ? {
             title: action
               ? awaiting
@@ -1450,7 +1501,9 @@ function publicView(room, uid) {
                 : "已提交，等待其他玩家"
               : "本次你无需操作",
             detail:
-              ["paladinTurn", "hunterTurn"].includes(room.phase)
+              room.phase === "crown" ? "等待亚瑟与莫德雷德同时完成开局行动。"
+                : room.camlann && room.phase === "assassination" ? "三次任务成功，刺客选择梅林，其他玩家确认后揭晓胜负。"
+                : ["paladinTurn", "hunterTurn"].includes(room.phase)
                 ? "进入追加技能确认，上一阶段提交已完成。所有玩家均需再次操作；没有可用行动时请选择确认，收齐后继续结算。"
                 : room.phase === "offlineFinal"
                 ? "等待线下处理完成，由房主记录。"
@@ -1554,7 +1607,7 @@ function publicView(room, uid) {
         )),
     ),
     result: room.result || null,
-    winnerLabel: room.result?.winner ? (room.result.winner === "third" ? "盗贼阵营" : factionNames[room.result.winner]) + "获胜" : "",
+    winnerLabel: room.result?.winner ? (room.result.winner === "third" ? (room.camlann ? "行者" : "盗贼阵营") : factionNames[room.result.winner]) + "获胜" : "",
     proposalSubmitted: !!room.proposalSubmitted,
     needsSubmission: p.seat !== null && (room.flexible
       ? !!actionSpec(room, uid)
@@ -1566,7 +1619,7 @@ function publicView(room, uid) {
           "reverseStrike",
         ].includes(room.phase)),
     canAdvance:
-      room.host === uid &&
+      room.host === uid && !lockedCamlann(room) &&
       (room.flexible
         ? hasActiveOperation(room) && room.phase !== "offlineFinal"
         : !["lobby", "ended", "terminated", "offlineFinal"].includes(
@@ -1575,7 +1628,7 @@ function publicView(room, uid) {
   };
 }
 const playActions = new Set([
-  "submit", "propose", "confirmQueenNight", "advance", "beginActivity",
+  "submit", "planWayfarer", "propose", "confirmQueenNight", "advance", "beginActivity",
   "settleTool", "closeWaiting", "cancelActivity", "offline", "closeOffline",
 ]);
 function isGameAction(type, room, previousTeam) {
@@ -1629,6 +1682,9 @@ function applyCommand(room, uid, input) {
   if (input.type === "avoidance") requireRule(room.phase === "lobby", "身份已发放，无法修改本局用卡", 409);
   requireRule(input.stage === room.stage, "阶段已变化，请刷新后重新操作", 409);
   const { type } = input;
+  if (type === "planWayfarer") return camlann.planVote(room, uid, input);
+  if (lockedCamlann(room) && ["beginActivity", "advance", "settleTool", "closeWaiting", "cancelActivity", "finishTools"].includes(type))
+    throw new RuleError("请等待" + PHASES[room.phase] + "完成", 409);
   if (type === "confirmQueenNight") return queens.confirm(room, uid, input.value, faction);
   if (room.phase === "openingStrike" && ["beginActivity", "advance", "settleTool", "closeWaiting", "cancelActivity", "finishTools"].includes(type))
     throw new RuleError("请等待刺客完成开局刺杀", 409);
@@ -2105,6 +2161,10 @@ function applyCommand(room, uid, input) {
     );
     if (input.voteSkill !== undefined)
       requireRule(spec.voteSkills?.some(option => option.value === input.voteSkill), "本次投票技能或目标不合法");
+    if (room.phase === "crown") {
+      if (camlann.submitOpening(room, uid, input)) stage(room, "tools");
+      return;
+    }
     if (room.phase === "openingStrike") {
       room.queens.openingTarget = input.value;
       stage(room, "tools");

@@ -1,6 +1,9 @@
 "use strict";
 // Variant metadata and anonymous quest aggregation. No player information here.
 const roles = {
+  arthur: ["亚瑟", "good"],
+  informant: ["细作", "evil"],
+  wayfarer: ["行者", "third"],
   blueWarlock: ["蓝术士", "good"],
   redWarlock: ["红术士", "evil"],
   gawain: ["高文", "good"],
@@ -28,6 +31,10 @@ const roles = {
   witch: ["女巫", "evil"],
 };
 const decks = {
+  camlann: [
+    "arthur", "merlin", "servant", "servant", "servant",
+    "mordred", "informant", "assassin", "wayfarer",
+  ],
   queens: [
     "merlin", "percival", "blueLancelot", "blueQueen", "servant", "servant",
     "redQueen", "morgana", "assassin", "redLancelot",

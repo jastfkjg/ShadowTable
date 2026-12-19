@@ -2191,8 +2191,9 @@ test('大厅刷新保留空状态与表单，不插入页面加载文字，重�
 });
 test('切回对局时相同列表与表单不提交视图更新，实际变化仍正常显示', async () => {
   let currentProfile = profile, rooms = [];
-  const { p } = page('lobby', { ...apiBase, request: async url => url.endsWith('/profile') ? currentProfile : { rooms } });
+  const { p } = page('lobby', { ...apiBase, request: async url => url.endsWith('/profile') ? currentProfile : { rooms, hasRooms: true } });
   await p.refreshLobby(); p.data.loading = false;
+  assert.equal(p.data.tourAvailable, true);
   const patches = [], previousRooms = p.data.memberRooms, setData = p.setData;
   p.setData = function(patch) { patches.push(patch); setData.call(this, patch); };
   p.onShow(); await new Promise(setImmediate);
@@ -2202,6 +2203,7 @@ test('切回对局时相同列表与表单不提交视图更新，实际变化�
   rooms = [{ code: '123456', status: 'lobby', seat: 2, capacity: 6, players: 2 }];
   p.onShow(); await new Promise(setImmediate);
   assert.equal(p.data.name, '晚风');
+  assert.equal(p.data.tourAvailable, false);
   assert.equal(p.data.memberRooms[0].code, '123456');
   assert.equal(p.data.memberRooms[0].seat, 2);
   assert.ok(patches.some(patch => 'memberRooms' in patch));

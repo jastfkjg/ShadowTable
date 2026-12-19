@@ -117,7 +117,7 @@ function presentParty(report, assetUrl) {
     run = i && report.games[i - 1].winner === g.winner ? run + 1 : 1;
     tally[tone]++;
     const { good, evil, third } = tally;
-    const winnerLabel = nameOf(g.winner) + "胜";
+    const winnerLabel = g.winner === "third" && g.board === "camlann" ? "行者胜" : nameOf(g.winner) + "胜";
     const reason = g.reason || "未记录";
     const scoreLabel = `好人 ${good} 胜，坏人 ${evil} 胜` + (third ? `，其他 ${third} 胜` : "");
     const state = roundState(tally, tone, run, scoreLabel);

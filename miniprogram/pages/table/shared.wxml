@@ -483,12 +483,12 @@
       <view class="action-choice-list">
         <button hover-class="none" wx:for="{{actionChoices}}" wx:key="value" class="{{stagedChoice ? (draftChoice===item.value ? 'primary' : 'secondary') : (swapOptions.length ? 'secondary' : 'primary')}}" aria-label="{{item.label+(stagedChoice && draftChoice===item.value ? '，已选' : '')}}" bindtap="submitChoice" data-value="{{item.value}}" disabled="{{hasPendingRequest || busy || !network}}">{{stagedChoice && draftChoice===item.value?'✓ ':''}}{{room.phase==='identity'?'已记住身份与视野':item.label}}</button>
       </view>
-      <block wx:if="{{swapOptions.length}}">
-        <view class="small muted">选择两个座位 · 已选 {{swapSeats.length}} / 2；再次点击可取消</view>
+      <block wx:if="{{swapOptions.length || draftChoice==='mercy'}}">
+        <view class="small muted">{{draftChoice==='mercy'?'仁慈 · 选择三个座位':'选择两个座位'}} · 已选 {{swapSeats.length}} / {{draftChoice==='mercy'?3:2}}，再次点击可取消</view>
         <view class="tool-seat-grid swap-seat-grid">
-          <button hover-class="none" wx:for="{{swapPlayers}}" wx:key="seat" class="tool-seat-option {{item.selected?'active':''}}" bindtap="toggleSwapSeat" data-seat="{{item.seat}}" disabled="{{busy || !network || (swapSeats.length===2 && !item.selected)}}" aria-label="{{item.seat+'号 '+item.name+(item.selected?'，已选':'')}}"><view>{{item.selected?'✓ ':''}}{{item.seat}}号</view><view class="swap-seat-name">{{item.name}}</view></button>
+          <button hover-class="none" wx:for="{{swapPlayers}}" wx:key="seat" class="tool-seat-option {{item.selected?'active':''}}" bindtap="toggleSwapSeat" data-seat="{{item.seat}}" disabled="{{busy || !network || (swapSeats.length===(draftChoice==='mercy'?3:2) && !item.selected)}}" aria-label="{{item.seat+'号 '+item.name+(item.selected?'，已选':'')}}"><view>{{item.selected?'✓ ':''}}{{item.seat}}号</view><view class="swap-seat-name">{{item.name}}</view></button>
         </view>
-        <button hover-class="none" class="primary" bindtap="confirmSwap" disabled="{{hasPendingRequest || busy || !network || swapSeats.length!==2}}">确认换号</button>
+        <button wx:if="{{swapOptions.length}}" hover-class="none" class="primary" bindtap="confirmSwap" disabled="{{hasPendingRequest || busy || !network || swapSeats.length!==2}}">确认换号</button>
       </block>
       <view wx:if="{{actionTargets.length}}" class="process-action-targets">
         <button hover-class="none" wx:for="{{actionTargets}}" wx:key="seat" class="secondary" bindtap="submitTarget" data-seat="{{item.seat}}" disabled="{{hasPendingRequest || busy || !network}}">{{item.seat}}号 · {{item.name}}</button>
@@ -496,7 +496,7 @@
       </view></scroll-view><view class="process-sheet-footer table-sheet-footer">
       <block wx:if="{{stagedChoice}}">
         <view class="small muted">{{draftChoice?'已选：'+draftLabel+(voteSkills.length?' · '+voteSkills[voteSkillIndex].label:'')+'，确认提交后不可更改':'请先选择，再确认提交'}}</view>
-        <button hover-class="none" class="primary" bindtap="confirmChoice" disabled="{{hasPendingRequest || busy || !network || !draftChoice}}" loading="{{busy && busyAction==='submit'}}">确认提交</button>
+        <button hover-class="none" class="primary" bindtap="confirmChoice" disabled="{{hasPendingRequest || busy || !network || !draftChoice || (draftChoice==='mercy' && swapSeats.length!==3)}}" loading="{{busy && busyAction==='submit'}}">确认提交</button>
       </block>
       <button hover-class="none" class="text-button" bindtap="closeAction" disabled="{{busy}}">稍后</button></view>
     </view>
@@ -734,6 +734,14 @@
           <text>转换前后</text><text class="review-before">{{secret.info.review.previousFaction}}</text><text>→</text><text class="faction-{{secret.factionTone}}">{{secret.faction}}</text>
         </view>
         <view wx:if="{{secret.skillStatus.detail}}" class="identity-info-note compact-review-detail">{{secret.skillStatus.detail}}</view>
+        <view wx:if="{{secret.wayfarer}}" class="plan-vote">
+          <view class="label">秘密代投 · 选择座号和任务牌</view>
+          <view wx:for="{{secret.wayfarer.marks}}" wx:key="*this" class="plan-vote-row">
+            <text>{{item}} 号</text>
+            <button hover-class="none" wx:for="{{['success','fail']}}" wx:for-item="vote" wx:key="*this" class="{{secret.wayfarer.plan.target===item && secret.wayfarer.plan.value===vote?'primary':'secondary'}}" bindtap="planWayfarer" data-seat="{{item}}" data-value="{{vote}}" disabled="{{busy || !network || hasPendingRequest}}">{{vote==='success'?'成功':'失败'}}</button>
+          </view>
+          <button wx:if="{{secret.wayfarer.plan}}" class="text-button" hover-class="none" bindtap="planWayfarer" data-value="clear" disabled="{{busy || !network || hasPendingRequest}}">撤回预选</button>
+        </view>
         <view wx:if="{{secret.queenSkill}}" class="queen-inspection">
           <view class="label">王后查验 · {{secret.queenSkill.status}}</view>
           <view wx:if="{{secret.queenSkill.detail}}">{{secret.queenSkill.detail}}</view>

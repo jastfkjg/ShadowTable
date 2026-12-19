@@ -4,6 +4,7 @@
 })(typeof window !== "undefined" ? window : this, function () {
 // Named variants retain their own art even when their recorded faction changes.
 const portraits = {
+  "亚瑟": "arthur", "细作": "informant", "行者": "wayfarer",
   "梅林": "merlin", "派西维尔": "percival", "派西": "percival",
   "亚瑟的忠臣": "servant", "忠臣": "servant", "逆仆": "reverse",
   "刺客": "assassin", "莫甘娜": "morgana", "莫德雷德": "mordred", "莫德雷德的爪牙": "minion", "奥伯伦": "oberon",
@@ -35,7 +36,7 @@ function portrait(role, faction) {
     portrait: "/assets/roles/" + art + ".png",
     roleTitle: split > 0 ? name.slice(0, split) : name,
     roleSubtitle: split > 0 ? name.slice(split + 1) : "",
-    factionLabel: factionLabels[faction] || factionLabels.unknown,
+    factionLabel: lookup === "行者" && faction === "third" ? "第三方阵营" : factionLabels[faction] || factionLabels.unknown,
   };
 }
 return { portrait, assetNames, factionNames, factionLabels };

@@ -20,6 +20,7 @@ const phaseIcons = {
   paladinTurn: "record-shield",
   hunterTurn: "record-swords",
   fairy: "lake-fairy",
+  crown: "record-spark",
   openingStrike: "assassination-dagger",
   assassination: "assassination-dagger",
   reverseStrike: "record-swords",
@@ -67,13 +68,16 @@ function actionCopy(room, mode) {
     case "fairy":
       return { label: "湖中仙女", act: "轮到你查验", done: "你已提交查验", idle: "等待仙女查验", button: "选择查验对象",
         context: mode === "act" ? "选一位玩家查验，并将仙女传给对方。" : "本次由仙女持有者操作。" };
+    case "crown":
+      return { label: "双王行动", act: "请与另一位王同时操作", done: "你已提交", idle: "等待双王行动",
+        button: "选择开局行动", context: "亚瑟与莫德雷德都要确认。结果仅本人可在「我的身份」查看。" };
     case "openingStrike":
       return { label: "开局刺杀", act: "选择刺杀目标", idle: "等待开局刺杀完成", button: "选择目标",
         context: "刺杀完成后，可在「我的身份」查看当前视野。" };
     case "assassination":
     case "reverseStrike":
       return { label: room.phaseName, act: "轮到你确认", done: "你已提交", idle: "等待玩家确认", button: "进入本轮行动",
-        context: "请按私密提示完成本轮行动。" };
+        context: room.board === "camlann" ? "三次任务成功。刺客选择梅林，其他玩家确认，全部提交后揭晓胜负。" : "请按私密提示完成本轮行动。" };
     case "tools":
       return { label: "现场讨论", idle: "等待房主发起操作", context: "可以继续发言，下一步由房主发起。" };
     default:
@@ -104,12 +108,21 @@ function playerActionCard(room) {
     button: mode === "act" ? copy.button : "", progress, showsTeam: !!copy.showsTeam };
 }
 
+function wayfarerCommand(secret, target, value) {
+  const skill = secret?.wayfarer;
+  if (!skill) return null;
+  if (value === "clear" && skill.plan) return { title: "撤回代投预选？", detail: "本局代投机会保留。", data: { target: null } };
+  if (!skill.marks.includes(target) || !["success", "fail"].includes(value)) return null;
+  return { title: "预选 " + target + " 号 · " + (value === "success" ? "成功" : "失败") + "？",
+    detail: "第五车前，若你在车下且目标上车，结算时自动发动。刺客在车上会使代投失效并消耗次数。", data: { target, value } };
+}
 function presentBoardOption(board, capacity) {
   const hints = {
     classic: capacity === 9 ? "逆仆指认" : capacity === 8 ? "线下刺梅林" : capacity === 7 ? "单奥伯伦" : "梅派入门",
     "classic-court": capacity === 9 ? "经典阵容" : capacity === 12 ? "双奥伯伦" : "单奥伯伦",
     "classic-11": "逆仆指认",
     lancelot: "红蓝转换",
+    camlann: "双王与行者",
     queens: "兰斯改票",
     "shadow-assist": "红蓝内奸",
     chaos: "术士与盗贼",
@@ -236,9 +249,9 @@ function voteSkillPanel(action, room) {
 
 function presentFairyResult(result) {
   const summary = result.summary || result.information || "";
-  const match = summary.match(/^(\d+)号(?: · |查验结果：)(好人|坏人|盗贼阵营)(?:（第\d+轮）)?$/);
+  const match = summary.match(/^(\d+)号(?: · |查验结果：)(好人|坏人|盗贼阵营|第三方)(?:（第\d+轮）)?$/);
   return { ...result, displaySeat: match ? Number(match[1]) : null,
-    displayFaction: match ? match[2] : "", factionTone: match ? ({好人:"good",坏人:"evil",盗贼阵营:"third"})[match[2]] : "unknown" };
+    displayFaction: match ? match[2] : "", factionTone: match ? ({好人:"good",坏人:"evil",盗贼阵营:"third",第三方:"third"})[match[2]] : "unknown" };
 }
-return { voteSkillChoices, voteSkillPanel, shortBoardName, phaseIcon, playerActionCard, reusableQuestTeam, dealConfirmation, presentBoardOption, presentRoleGroups, fitBody, presentPrivateIdentity, presentIdentityReview, presentFairyResult, presentVision: identityVision.present, presentIdentityInformation: identityVision.presentIdentity };
+return { wayfarerCommand, voteSkillChoices, voteSkillPanel, shortBoardName, phaseIcon, playerActionCard, reusableQuestTeam, dealConfirmation, presentBoardOption, presentRoleGroups, fitBody, presentPrivateIdentity, presentIdentityReview, presentFairyResult, presentVision: identityVision.present, presentIdentityInformation: identityVision.presentIdentity };
 });

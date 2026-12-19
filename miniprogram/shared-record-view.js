@@ -17,7 +17,7 @@ function present(snapshot, assetUrl = path => path) {
     ownerLabel: kind === "stats" ? "分享了阿瓦隆战绩" : kind === "match" ? "分享了一场对局" : kind === "matches" ? "分享了对局记录概览" : kind === "funSummary" ? "分享了趣味记录概览" : "分享了一项趣味成绩" };
   if (kind === "stats") return { ...view, hero: value(data.winRate), unit: Number.isFinite(data.winRate) ? "%" : "", heroLabel: "总胜率", scope: "全部时间 · 全部玩法", resultLabel: data.wins + " 胜 · " + data.losses + " 负",
     metrics: [metric(data.total, "对局"), metric(data.wins + " / " + data.losses, "胜 / 负"), metric(data.scoreMonth, Number((data.scorePeriod || time(snapshot.createdAt).slice(0, 7)).split(".")[1]) + "月积分")],
-    factions: data.factions.map(row => ({ ...row, label: factions[row.faction] || factions.unknown, rate: rate(row.winRate),
+    factions: data.factions.map(row => ({ ...row, label: row.faction === "third" && row.label === "第三方阵营" ? "第三方阵营" : factions[row.faction] || factions.unknown, rate: rate(row.winRate),
       bar: "width:" + Math.max(0, Math.min(100, row.winRate || 0)) + "%;" })),
     roles: data.roles.map(row => ({ ...row, ...portrait(row.role, row.faction), rate: rate(row.winRate) })) };
   if (kind === "matches") return { ...view, hero: value(data.total), unit: "局", heroLabel: "当前范围的对局", scope: data.scope,
@@ -29,8 +29,8 @@ function present(snapshot, assetUrl = path => path) {
     items: data.items.map((row, index) => ({ ...row, id: index, countLabel: row.known ? value(row.count) : "—" })) };
   if (kind === "match") return { ...view, ...portrait(data.role, data.faction), role: data.role,
     context: data.boardName.replace(/\s*[（(]\d+人[）)]\s*$/, "") + " · " + data.capacity + " 人",
-    result: data.outcome === "excluded" ? "本局未计入战绩" : (factions[data.winner] || "胜方未登记") + (data.winner ? "获胜" : ""),
-    endedAt: time(data.endedAt), roleContext: (factions[data.faction] || factions.unknown) + (data.seat ? " · " + data.seat + " 号位" : ""),
+    result: data.outcome === "excluded" ? "本局未计入战绩" : (data.winner === "third" && data.board === "camlann" ? "行者" : factions[data.winner] || "胜方未登记") + (data.winner ? "获胜" : ""),
+    endedAt: time(data.endedAt), roleContext: (data.role === "行者" ? "第三方阵营" : factions[data.faction] || factions.unknown) + (data.seat ? " · " + data.seat + " 号位" : ""),
     metrics: [metric(({ win: "获胜", loss: "失利", excluded: "未计入" })[data.outcome] || "未记录", "本人结果"),
       metric(Number.isFinite(data.score) ? (data.score >= 0 ? "+" : "") + data.score : "未计分", "本局积分"),
       metric(data.questTotal ? data.questSuccess + " / " + data.questTotal : "—", "成功任务")],

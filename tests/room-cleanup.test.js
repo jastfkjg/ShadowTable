@@ -28,7 +28,7 @@ async function user(app) {
 }
 function candidate(room) { return { code: room.code, createdAt: room.createdAt }; }
 
-test("快速体验判断所有有效成员关系，隐藏记录仍有房间，离开或过期后才为空", async () => {
+test("房间接口的 hasRooms 包含隐藏的有效成员关系，离开或过期后才为空", async () => {
   let now = Date.now();
   const app = await launch({ clock: () => now });
   try {

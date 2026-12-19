@@ -174,7 +174,7 @@ function factionTone(faction) {
   if (!faction) return "";
   if (faction.includes("好人")) return "good";
   if (faction.includes("坏人")) return "evil";
-  if (faction.includes("盗贼")) return "third";
+  if (faction.includes("盗贼") || faction.includes("第三方")) return "third";
   return "";
 }
 function toolHistory(h, key) {
@@ -668,7 +668,6 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     if (name) return this.join();
   },
   async refreshLobby({ preserveName = false } = {}) {
-    if (this.data.tourAvailable) this.setData({ tourAvailable: false });
     const sequence = this.lobbyRefreshSequence = (this.lobbyRefreshSequence || 0) + 1;
     const nameInputRevision = this.nameInputRevision || 0;
     try {
@@ -732,7 +731,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
   },
   async loadRooms() {
     const sequence = this.roomsReadSequence = (this.roomsReadSequence || 0) + 1;
-    const { rooms, hasRooms, serverTime } = await api.request("/api/me/rooms");
+    const { rooms, serverTime } = await api.request("/api/me/rooms");
     if (this.alive && sequence === this.roomsReadSequence) {
       this.connectionRecovered();
       const items = roomListItems(roomList.availableRooms(rooms));
@@ -741,7 +740,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       const roomsSyncLabel = `${String(synced.getHours()).padStart(2, "0")}:${String(synced.getMinutes()).padStart(2, "0")}`;
       this.dismissRoomSwipe();
       this.updateChangedData({ memberRooms: items, roomsSyncLabel,
-        tourAvailable: this.data.isLobby && hasRooms === false && !items.length,
+        tourAvailable: this.data.isLobby && !items.length,
         activeRooms: items.filter(r => r.status === "playing" && roomList.isCurrent(r, this.roomsServerTime)),
         ...roomList.present(items, this.data.roomListFilter, this.roomsServerTime), serverConnected: true, network: true });
       this.syncConnectionFeedback();
@@ -1188,6 +1187,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     if (
       !room.me.identityChanged &&
       !room.me.fairyResultPending &&
+      !questReveal &&
       room.needsSubmission &&
       !room.me.submitted &&
       this.foreground &&
@@ -2225,7 +2225,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
           fairy: "仅仙女持有者选择目标，私密查验并传递仙女。",
         }[toolType] || "",
       toolSeats,
-      toolThreshold: 1,
+      toolThreshold: room.board === "camlann" && room.round === 4 ? 2 : 1,
       toolPlayers: room.players
         .filter((p) => toolType === "assassination" || p.alive !== false)
         .map((p) => ({
@@ -2618,11 +2618,11 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
         hunterModes: !!response.action.hunterModes,
         hunterMode: "",
         hunterChoices,
-        stagedChoice: finalTarget || ["teamVote", "quest", "skillPrepare", "skillTurn", "paladinTurn", "hunterTurn", "fairy"].includes(room.phase),
+        stagedChoice: finalTarget || ["crown", "teamVote", "quest", "skillPrepare", "skillTurn", "paladinTurn", "hunterTurn", "fairy"].includes(room.phase),
         swapOptions,
         swapSeats: [],
         swapPlayers: (room.players || [])
-          .filter((p) => swapSeats.has(p.seat))
+          .filter((p) => response.action.choices?.includes("mercy") || swapSeats.has(p.seat))
           .map((p) => ({ seat: p.seat, name: p.name, selected: false })),
         actionChoices,
         ...skillView(room, actionChoices, !!response.action.hunterModes, "", swapOptions, response.action.unavailableHint, response.action.swordHint),
@@ -2880,6 +2880,13 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
       this.setData({ busy: false, busyAction: "" });
     }
   },
+  planWayfarer(event) {
+    const { secret, revealed, room, busy, network } = this.data;
+    if (!revealed || busy || this.pending || !network || !this.foreground || secret?.stage !== room?.stage) return;
+    const { seat, value } = event.currentTarget.dataset;
+    const plan = roomSheet.wayfarerCommand(secret, Number(seat), value);
+    if (plan) return this.confirmCommand(plan.title, plan.detail, "planWayfarer", plan.data);
+  },
   selectNightChoice(event) {
     if (!this.data.busy && !this.pending) this.nightSession?.select(event.currentTarget.dataset.value);
   },
@@ -3002,7 +3009,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     if (!this.data.swapPlayers.some((p) => p.seat === seat && !p.disabledReason)) return;
     const selected = this.data.swapSeats.includes(seat)
       ? this.data.swapSeats.filter((s) => s !== seat)
-      : this.data.swapSeats.length < 2
+      : this.data.swapSeats.length < (this.data.draftChoice === "mercy" ? 3 : 2)
         ? [...this.data.swapSeats, seat]
         : this.data.swapSeats;
     const pair = selected.slice().sort((a, b) => a - b).join(":");
@@ -3068,6 +3075,10 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     if (!value || value.startsWith("mode:") ||
       !(this.data.actionChoices.some(c => c.value === value) ||
         (this.data.skillAction && this.data.swapOptions.includes(value)))) return;
+    if (value === "mercy") {
+      if (this.data.swapSeats.length === 3) return this.cmd("submit", { value, seats: [...this.data.swapSeats] });
+      return;
+    }
     const voteSkill = this.data.voteSkills[this.data.voteSkillIndex]?.value;
     this.cmd("submit", { value: this.data.skillTargetMode === "final" ? Number(value.split(":")[1]) : value, ...(voteSkill ? { voteSkill } : {}) });
   },

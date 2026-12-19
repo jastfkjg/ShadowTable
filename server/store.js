@@ -397,8 +397,8 @@ class Store {
       return { total, wins, losses, excluded: Number(row.excluded || 0), winRate: total ? Math.round(wins / total * 1000) / 10 : null };
     };
     const total = this.db.prepare(`SELECT ${counts} FROM visible_match_players WHERE uid=?`).get(uid);
-    const byFaction = this.db.prepare(`SELECT faction, ${counts} FROM visible_match_players WHERE uid=? GROUP BY faction ORDER BY faction`).all(uid)
-      .map(row => ({ faction: row.faction, label: factionLabels[row.faction], ...summary(row) }));
+    const byFaction = this.db.prepare(`SELECT faction, max(board='camlann') AS hasWalker, ${counts} FROM visible_match_players WHERE uid=? GROUP BY faction ORDER BY faction`).all(uid)
+      .map(row => ({ faction: row.faction, label: row.faction === "third" && row.hasWalker ? "第三方阵营" : factionLabels[row.faction], ...summary(row) }));
     return { ...summary(total), byFaction, scoreTotal: this.playerScore(uid).points };
   }
   statsFor(uid) {
@@ -729,7 +729,7 @@ class Store {
   presentMatch(row) {
     const {game,player} = management.present(this,row.match_id,JSON.parse(row.game),JSON.parse(row.player));
     return {
-      id: row.match_id, boardName: game.boardName, capacity: game.capacity,
+      id: row.match_id, board: game.board, boardName: game.boardName, capacity: game.capacity,
       replayAvailable: true,
       startedAt: game.startedAt, endedAt: game.endedAt, winner: game.winner,
       source: game.source, excludedReason: game.excludedReason,

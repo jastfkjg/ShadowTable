@@ -12,7 +12,7 @@
       const entry = value.match(/^([1-9]\d*)号（([^（）]+)）$/);
       return { seat: Number(entry[1]), role: entry[2] };
     }), note: (named[3] || "").trim(), text };
-    const numbered = text.match(/^(你看见的坏人座位|你看见的举手座位|梅林与莫甘娜位于|蓝术士与红术士位于|你的坏人同伴|你的盗贼同伴|刺客位于)：([1-9]\d*(?:、[1-9]\d*)*)号?([。（][\s\S]*)?$/);
+    const numbered = text.match(/^(你看见的坏人座位|你看见的举手座位|两位王位于|梅林与莫甘娜位于|蓝术士与红术士位于|你的坏人同伴|你的盗贼同伴|刺客位于)：([1-9]\d*(?:、[1-9]\d*)*)号?([。（][\s\S]*)?$/);
     if (numbered) return { label: numbered[1], players: numbered[2].split("、").map(seat => ({ seat: Number(seat), role: "" })),
       note: (numbered[3] || "").replace(/^。/, ""), text };
     return { label: "", players: [], note: "", text };
@@ -92,10 +92,10 @@
         text = text.slice(0, helpStart).trim();
       }
     }
-    const fairyMatch = text.match(/(?:^|\s)([1-9]\d*)号查验结果：(好人|坏人|盗贼阵营)(?:（第\d+轮）)?$/);
+    const fairyMatch = text.match(/(?:^|\s)([1-9]\d*)号查验结果：(好人|坏人|盗贼阵营|第三方)(?:（第\d+轮）)?$/);
     if (fairyMatch) {
       fairy = { seat: Number(fairyMatch[1]), faction: fairyMatch[2],
-        tone: ({ 好人: "good", 坏人: "evil", 盗贼阵营: "third" })[fairyMatch[2]] };
+        tone: ({ 好人: "good", 坏人: "evil", 盗贼阵营: "third", 第三方: "third" })[fairyMatch[2]] };
       text = text.slice(0, fairyMatch.index).trim();
     }
     const historyStart = text.indexOf("\n\n查验记录\n");
@@ -124,7 +124,7 @@
     vision.empty = /^(?:没有视野|无角色视野)。?$/.test(text);
     vision.text = vision.empty ? "无角色视野" : vision.text;
     // Empty results are different from unknown/not-yet-resolved results.
-    const emptySeats = text.match(/^(初始见面匪|你的坏人同伴|你的盗贼同伴|你看见的坏人座位|你看见的举手座位|梅林与莫甘娜位于|蓝术士与红术士位于|刺客位于)：(?:无可见同伴|无号|号)?(?:。|（|$)([\s\S]*)$/);
+    const emptySeats = text.match(/^(初始见面匪|你的坏人同伴|你的盗贼同伴|你看见的坏人座位|你看见的举手座位|两位王位于|梅林与莫甘娜位于|蓝术士与红术士位于|刺客位于)：(?:无可见同伴|无号|号)?(?:。|（|$)([\s\S]*)$/);
     if (emptySeats) {
       vision.label = emptySeats[1]; vision.text = "无可见玩家";
       vision.note = emptySeats[2].replace(/）[。]?$/, "");

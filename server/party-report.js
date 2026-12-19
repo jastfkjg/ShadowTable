@@ -60,6 +60,8 @@ function summary(store, room, uid) {
 function reason(game, players) {
   const last = game.funFacts?.terminal;
   const code = last?.reason || game.scoringFacts?.reason;
+  if (code === "wayfarer_alternating") return "红蓝红蓝，行者在第四车";
+  if (code === "wayfarer_fifth") return "行者在第五车";
   if (code === "quest_fail") return "三次任务失败";
   if (code === "five_rejections") return "组队五连拒";
   if (code === "early_assassination") return "提前盘刀";
@@ -136,6 +138,7 @@ function read(store, room, uid, params) {
         startedAt: game.startedAt ?? game.endedAt,
         endedAt: game.endedAt,
         boardName: game.boardName || board?.namesByCapacity?.[game.capacity] || board?.name || "阿瓦隆",
+        ...(game.board === "camlann" ? { board: game.board } : {}),
         winner: game.winner,
         reason: reason(game, players),
         mvp: [],

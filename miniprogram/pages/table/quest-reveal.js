@@ -20,7 +20,8 @@ function shuffle(cards, id) {
 }
 
 function forResult(room, entry) {
-  if (!entry?.questResult || !["tools", "questResult", "offlineFinal", "ended"].includes(room.phase)) return null;
+  const beforeKnife = room.board === "camlann" && room.phase === "assassination";
+  if (!entry?.questResult || (!beforeKnife && !["tools", "questResult", "offlineFinal", "ended"].includes(room.phase))) return null;
   const event = room.history[entry.key];
   const number = event.number ?? event.round;
   const id = [room.code, room.createdAt, room.game, event.kind, number ?? entry.key, event.startedAt].join("/");

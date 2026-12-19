@@ -32,6 +32,7 @@ const labels = {
   closeOffline: "完成线下结算",
   propose: "提交队伍",
   submit: "提交操作",
+  planWayfarer: "调整私密预选",
   advance: "推进流程",
 };
 const values = {
@@ -112,7 +113,11 @@ function actionDetails(room, uid, type, input) {
     "funActor",
   ])
     if (input[field] !== undefined) details.parameters[field] = input[field];
-  if (spec) {
+  if (room.camlann && spec?.kind === "quest") {
+    // Comparing original cards with the public total could identify a replaced vote.
+    details.actionKind = "quest";
+    details.choice = "已秘密出牌";
+  } else if (spec) {
     details.actionKind = spec.kind;
     details.value = input.value;
     const target =
@@ -499,7 +504,7 @@ function completeActionDetails(details, before, room) {
       text:
         room.phase === "terminated"
           ? "对局已终止"
-          : { good: "好人获胜", evil: "坏人获胜", third: "盗贼阵营获胜", fourth: "捣蛋鬼获胜", redTraitor: "红内奸获胜", blueTraitor: "蓝内奸获胜" }[
+          : { good: "好人获胜", evil: "坏人获胜", third: room.board === "camlann" ? "行者获胜" : "盗贼阵营获胜", fourth: "捣蛋鬼获胜", redTraitor: "红内奸获胜", blueTraitor: "蓝内奸获胜" }[
               room.result?.winner
             ] || "对局结束，未登记胜负",
       winner: room.result?.winner || null,

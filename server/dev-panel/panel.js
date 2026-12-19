@@ -88,6 +88,7 @@ class Companion {
       await this.request(pending.path, actor.token, pending.data, pending.id);
       this.revision++;
       actor.pending = null;
+      if (pending.data?.type === "planWayfarer" || actor.room?.phase === "crown") actor.secret = null;
       actor.error = "";
       actor.unavailable = false;
       // Apply only an acknowledged ready command, never an optimistic toggle.
@@ -652,7 +653,7 @@ if (typeof document !== "undefined") {
           const hunterMode = hunterModes[actor.id].mode;
           const choices = spec.hunterModes ? (hunterMode ? spec.choices.filter((v) => v.startsWith(hunterMode + ":")) : []) : spec.choices;
           actions = choices
-            .filter((v) => !swapChoices.includes(v))
+            .filter((v) => v !== "mercy" && !swapChoices.includes(v))
             .map((v) =>
               button(
                 v,
@@ -667,6 +668,14 @@ if (typeof document !== "undefined") {
               ),
             )
             .join("");
+          if (spec.choices.includes("mercy")) {
+            if (swaps[actor.id]?.stage !== r.stage) swaps[actor.id] = { stage: r.stage, seats: [] };
+            const chosen = swaps[actor.id].seats;
+            actions += '<fieldset><legend>仁慈 · 选择三人</legend>' +
+              r.players.map(p => button("swapSeat:" + p.seat, (chosen.includes(p.seat) ? "✓ " : "") + p.seat + "号",
+                chosen.length === 3 && !chosen.includes(p.seat))).join(" ") +
+              button("mercy", "确认仁慈", chosen.length !== 3) + "</fieldset>";
+          }
           if (spec.voteSkills?.length) {
             const selected = companion.selectedVoteSkill(actor);
             const options = [{ value: "", label: "保留技能" }, ...spec.voteSkills];
@@ -692,6 +701,12 @@ if (typeof document !== "undefined") {
           actions =
             `<label>${r.phase === "openingStrike" ? "开局刺杀目标" : "最终目标"}<select data-target><option value="">选择座位</option>${spec.targets.map((t) => `<option value="${t.seat}" ${String(targets[actor.id]) === String(t.seat) ? "selected" : ""}>${t.seat}号 · ${escape(t.name)}</option>`).join("")}</select></label>` +
             button("target", "确认目标");
+        }
+        if (!companion.cleanup && !actor.pending && actor.secret?.wayfarer) {
+          const skill = actor.secret.wayfarer;
+          actions += '<fieldset><legend>行者 · 秘密代投</legend>' +
+            skill.marks.map(s => button("plan:" + s + ":success", s + "号成功") + button("plan:" + s + ":fail", s + "号失败")).join(" ") +
+            (skill.plan ? button("plan:clear", "撤回预选") : "") + "</fieldset>";
         }
         if (
           !companion.cleanup &&
@@ -721,7 +736,7 @@ if (typeof document !== "undefined") {
               hostDrafts[actor.id] = {
                 stage: r.stage,
                 seats: [],
-                threshold: 1,
+                threshold: r.board === "camlann" && r.round === 4 ? 2 : 1,
               };
             const draft = hostDrafts[actor.id];
             if (!r.hasActiveOperation) {
@@ -741,7 +756,7 @@ if (typeof document !== "undefined") {
               if (r.knights) kinds.push(["skills", "发起技能"]);
               if (r.supportsConversion || r.knights) kinds.push(["conversion", "执行转化"]);
               if (r.fairyEnabled) kinds.push(["fairy", "发起仙女查验"]);
-              if (!r.knifeOffline) kinds.push(["assassination", "发起刀人"]);
+              if (!r.knifeOffline && r.board !== "camlann") kinds.push(["assassination", "发起刀人"]);
               if (r.hasReverse && !r.assisted)
                 kinds.push(["reverseStrike", "发起逆仆反刺"]);
               if (r.knifeOffline || r.knights)
@@ -1003,7 +1018,7 @@ if (typeof document !== "undefined") {
       const selected = swaps[actor.id].seats;
       swaps[actor.id].seats = selected.includes(seat)
         ? selected.filter((s) => s !== seat)
-        : selected.length < 2
+        : selected.length < (actor.room.phase === "crown" ? 3 : 2)
           ? [...selected, seat]
           : selected;
       render();
@@ -1013,6 +1028,12 @@ if (typeof document !== "undefined") {
     if (action === "target" && !targets[actor.id]) return;
     run(async () => {
       if (action === "retry") return companion.retry(actor);
+      if (action === "mercy" && swaps[actor.id]?.stage === actor.room.stage)
+        return companion.command(actor, "submit", { value: "mercy", seats: swaps[actor.id].seats });
+      if (action.startsWith("plan:")) {
+        const [, seat, value] = action.split(":");
+        return companion.command(actor, "planWayfarer", seat === "clear" ? { target: null } : { target: Number(seat), value });
+      }
       if (["honorStart", "honorClose"].includes(action)) {
         const h = actor.room?.honors;
         if (!(action === "honorStart" ? h?.canStart : h?.canClose)) return;

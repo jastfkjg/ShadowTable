@@ -95,7 +95,8 @@ function observe(room, before, input, uid, roles) {
       append(room, roles, { ...base, kind: "quest", team: [...entry.team], success: entry.success,
         fails: entry.fails, threshold: entry.threshold, earlyClosed: !!entry.earlyClosed,
         ...(entry.counts ? { counts: entry.counts } : {}),
-        cards: room.players.filter(p => entry.team.includes(p.seat)).map(p => {
+        // Never expose a discrepancy between a player's actual card and the replacement.
+        cards: room.camlann ? [] : room.players.filter(p => entry.team.includes(p.seat)).map(p => {
           const actor = before.players.find(old => old.seat === p.seat);
           const defaulted = entry.earlyClosed && input.type === "closeWaiting" && actor?.alive && !submissions[p.uid];
           return { actor, value: submissions[p.uid] || (defaulted ? actor.faction === "good" ? "success" : "fail" : null),
@@ -179,7 +180,8 @@ function present(game, participants, uid, self, roleName) {
       role: roleId ? roleName(roleId) : null, faction: initialFactions[roleId] });
   });
   const t = game.funFacts?.terminal;
-  const reasons = { assassination: "三次任务成功后最终盘刀", early_assassination: "提前盘刀",
+  const reasons = { wayfarer_fifth: "行者在第五车上，独自获胜", wayfarer_alternating: "前四车红蓝红蓝，行者在第四车上独赢",
+    assassination: "三次任务成功后最终盘刀", early_assassination: "提前盘刀",
     final_action: "最终盘刀", quest_fail: "三次任务失败", five_rejections: "连续五次组队被否决" };
   const actor = t?.actor ? participants.find(p => p.uid === t.actor.uid) : null;
   const status = !saved ? "legacy" : saved.complete ? "complete" : "partial";

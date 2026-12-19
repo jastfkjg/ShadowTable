@@ -701,6 +701,16 @@ test('全员夜晚统一选目标、确认、阅读回执，收屏后只有身�
   assert.match(JSON.stringify(render({...review,revealed:true})), /初始蓝兰斯洛特位于 4 号/);
   assert.doesNotMatch(JSON.stringify(render({...review,revealed:false})), /初始蓝兰斯洛特位于/);
 });
+test("剑栏之战展开私密身份才展示每个标记的两种代投选项", () => {
+  const room = { board: "camlann", phase: "tools", code: "123456", capacity: 9, team: [], me: { seat: 7 } };
+  const secret = { role: "行者", faction: "第三方阵营", wayfarer: { marks: [2, 3], plan: null } };
+  const data = { ...base, room, secret, revealed: true };
+  assert.equal(nodes(render(data)).filter(n => n.attr?.bindtap === "planWayfarer").length, 4);
+  secret.wayfarer.plan = { target: 3, value: "fail" };
+  assert.equal(nodes(render(data)).filter(n => n.attr?.bindtap === "planWayfarer").length, 5);
+  assert.doesNotMatch(JSON.stringify(render({ ...data, revealed: false })), /秘密代投|撤回预选/);
+});
+
 test('身份插画与视野一起受主动查看和关闭状态保护', () => {
   const room = {phase:'tools',code:'123456',capacity:12,team:[],me:{seat:1}};
   const secret = {role:'梅林',faction:'好人阵营',portrait:'/assets/roles/merlin.png',information:'秘密视野'};
@@ -868,7 +878,7 @@ test("牌桌空态与有效列表一致，计数缺失或过期不会和卡片�
   assert.match(JSON.stringify(byHandler(state, "openHelp")?.children), /第一次玩？看入门指南/);
   assert.doesNotMatch(JSON.stringify(render({ ...empty, loading: true })), /还没有牌桌|没有符合条件的牌桌/);
 });
-test("快速体验只在确认无房间后显示在入门指南下面，筛选、历史和同步都不会误显示", () => {
+test("快速体验只在确认没有可见牌桌后显示在入门指南下面，筛选、历史和同步都不会误显示", () => {
   const empty = { ...base, memberRooms: [], visibleMemberRooms: [], tourAvailable: true };
   const tree = render(empty);
   const state = nodes(tree).find(node => node.attr?.class === "home-empty-state");

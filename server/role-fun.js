@@ -7,6 +7,7 @@ function questMembers(room, team, faction, defaulted) {
   return room.players.filter(player => team.includes(player.seat)).map(player => {
     const { uid, seat } = player;
     const role = room.roles[uid];
+    if (room.camlann) return { seat, role, faction: faction(room, uid) };
     return { seat, role, faction: faction(room, uid),
       playedFailure: !defaulted.includes(uid) && ["fail", "thiefFail"].includes(room.submissions[uid]),
       playedSuccess: !defaulted.includes(uid) && room.submissions[uid] === "success",

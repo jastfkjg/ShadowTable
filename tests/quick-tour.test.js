@@ -50,27 +50,39 @@ function setup() {
   return { app, calls, api, lobby, page, screen, click };
 }
 
-test("大厅只采信最新的完整房间信息，加载、隐藏成员和过期点击不能绕过入口限制", async () => {
+test("大厅没有可见牌桌时可以快速体验，隐藏的成员关系和失效记录不影响入口", async () => {
+  for (const result of [
+    { rooms: [], hasRooms: true },
+    { rooms: [], hasRooms: false },
+    { rooms: [] },
+    { rooms: [{ code: "148698", status: "unavailable" }], hasRooms: true },
+  ]) {
+    const { lobby, calls, api } = setup();
+    api.request = async () => result;
+    await lobby.loadRooms();
+    assert.equal(lobby.data.tourAvailable, true);
+    lobby.openQuickTour();
+    assert.deepEqual(calls.map(call => call.url), ["/pages/quick-tour/tour"]);
+  }
+});
+
+test("快速体验只看最新的牌桌列表，历史牌桌、刷新和过期点击不能绕过入口限制", async () => {
   const { lobby, calls, api } = setup();
   lobby.openQuickTour();
   assert.equal(calls.length, 0);
-  for (const result of [{ rooms: [] }, { rooms: [], hasRooms: true }, {
-    rooms: [{ code: "148698", status: "ended", lastActivityAt: 1 }], hasRooms: false,
-  }]) {
-    api.request = async () => result;
-    await lobby.loadRooms();
-    lobby.openQuickTour();
-    assert.equal(calls.length, 0);
-  }
   let resolve;
   api.request = () => new Promise(done => { resolve = done; });
   const previous = lobby.loadRooms();
-  api.request = async () => ({ rooms: [], hasRooms: true });
+  api.request = async () => ({
+    rooms: [{ code: "148698", status: "ended", lastActivityAt: 1 }], hasRooms: false,
+  });
   await lobby.loadRooms();
   resolve({ rooms: [], hasRooms: false });
   await previous;
   assert.equal(lobby.data.tourAvailable, false);
-  api.request = async () => ({ rooms: [], hasRooms: false });
+  lobby.openQuickTour();
+  assert.equal(calls.length, 0);
+  api.request = async () => ({ rooms: [], hasRooms: true });
   await lobby.loadRooms();
   assert.equal(lobby.data.tourAvailable, true);
   lobby.data.roomsRefreshing = true;

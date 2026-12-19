@@ -66,7 +66,10 @@ test("角色资源均为有透明留白的紧凑PNG，缩略图不携带浅色�
     assert.equal(data[(info.width * info.height - 1) * 4 + 3], 0, file);
     assert.ok(data.some((value,index) => index % 4 === 3 && value > 0), file);
   }
-  assert.ok(total < 248 * 1024, "角色缩略图超过248KiB");
+  const camlann = ["arthur", "informant", "wayfarer"].reduce((size, id) =>
+    size + fs.statSync(path.join(root, id + ".png")).size, 0);
+  assert.ok(camlann < 9 * 1024, "剑栏之战三张缩略图超过9KiB");
+  assert.ok(total - camlann < 248 * 1024, "原有角色缩略图超过248KiB");
 });
 
 test('网页与小程序共享角色插画映射，浏览器加载不依赖 CommonJS', () => {
