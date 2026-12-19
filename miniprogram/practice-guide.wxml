@@ -1,0 +1,17 @@
+<template name="practiceNext">
+  <button class="primary practice-next" hover-class="qt-pressed" data-scene="{{scene}}" bindtap="advance">
+    <text>{{coach.action}}</text>
+    <view class="practice-arrow {{scene==='result' && !practice?'fast-forward':''}}" aria-hidden="true" />
+  </button>
+</template>
+<template name="practiceGuide">
+  <view class="practice-guide {{above?'above':''}} {{compact?'compact':''}} {{coach.action?'has-action':''}}">
+    <image src="{{practice?'/assets/roles/morgana.png':scene==='ready'||scene==='deal'?'/assets/home-empty-cards.png':'/assets/roles/merlin.png'}}" mode="aspectFit" aria-hidden="true" />
+    <view class="practice-copy" role="status">
+      <view wx:if="{{coach.title}}" class="practice-title">{{coach.title}}</view>
+      <view>{{coach.text}}</view>
+    </view>
+    <template wx:if="{{coach.action}}" is="practiceNext" data="{{coach, scene, practice}}" />
+    <button class="practice-close" hover-class="none" aria-label="关闭提示" catchtap="dismissCoach">×</button>
+  </view>
+</template>

@@ -6,6 +6,7 @@ const { wxmlToJs } = require("./compile-miniprogram");
 const { Store } = require("../server/store");
 const { completed, onlineCompleted } = require("../tests/helpers/replay-fixtures");
 const { presentReplay, trajectory } = require("../miniprogram/pages/replay/presentation");
+const simulation = require("../miniprogram/pages/quick-tour/simulation");
 const { presentMatches } = require("../miniprogram/profile");
 const createRecords = require("../miniprogram/pages/records/controller");
 const root = path.resolve(__dirname, "../miniprogram"), output = path.resolve(__dirname, "../output/playwright/replay");
@@ -45,7 +46,9 @@ finally { store.close(); }
 const longNames = structuredClone(online);
 for (const p of longNames.initialPlayers) p.name = "昵称较长的玩家名字测试";
 for (const e of longNames.events) for (const card of e.cards || []) if (card.actor) card.actor.name = "昵称较长的玩家名字测试";
+const practice = { ...presentReplay(simulation.replay("approve", raw.endedAt)), practice: true };
 const scenes = {
+  practice, practiceComplete: { ...practice, completionOpen: true },
   overview: presentReplay(raw), round: presentReplay(raw, "global", ["round-2"]),
   mine: presentReplay(raw, "mine", ["round-1"]),
   player: { ...presentReplay(raw), playerDetail: trajectory(raw, 7) },
@@ -62,10 +65,11 @@ const scenes = {
   error: { replay: null, error: "对局记录不存在或已移除" },
 };
 fs.mkdirSync(output, { recursive: true });
-const styles = css("app.wxss") + css("pages/replay/replay.wxss");
+const nativeButtonStyle = '.replay-task-pips button:not([size="mini"]){width:184px}';
+const styles = nativeButtonStyle + css("app.wxss") + css("pages/replay/replay.wxss");
 function writeScene(name, file, data, styles) {
   const rendered = html(factory(file)(data));
-  fs.writeFileSync(path.join(output, name + ".html"), `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>对局复盘 · ${name}</title><style>body{margin:0}view,section{display:block}button{font:inherit;border:0}.preview-nav{height:76px;display:flex;align-items:center;justify-content:center;position:sticky;top:0;z-index:100;background:#101c24;border-bottom:1px solid #30404a}.preview-nav button{position:absolute;left:12px;width:44px;min-height:44px;font-size:30px;padding:0}.replay-jumps,.replay-task-pips{overflow:auto}.replay-sheet-body,.records-pane{overflow-y:auto}${styles}</style>${rendered}</html>`);
+  fs.writeFileSync(path.join(output, name + ".html"), `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>对局复盘 · ${name}</title><style>body{margin:0}view,section{display:block}button{font:inherit;border:0}.preview-nav{height:76px;display:flex;align-items:center;justify-content:center;position:sticky;top:0;z-index:100;background:#101c24;border-bottom:1px solid #30404a}.preview-nav button{position:absolute;left:12px;width:44px;min-height:44px;font-size:30px;padding:0}.replay-jumps{overflow:auto}.replay-sheet-body,.practice-finish-scroll,.records-pane{overflow-y:auto}${styles}</style>${rendered}</html>`);
 }
 for (const [name, data] of Object.entries(scenes)) writeScene(name, "pages/replay/replay.wxml", { loading: false, error: "", playersExpanded: false, playerDetail: null,
   activeRoundId: data.rounds?.find(r => r.expanded)?.id || "", ...data }, styles);

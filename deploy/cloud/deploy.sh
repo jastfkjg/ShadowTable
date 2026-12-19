@@ -70,3 +70,7 @@ if [[ -n "$previous" ]]; then ln -sfn "$previous" /opt/shadowtable/previous; fi
 ln -sfn "$release" /opt/shadowtable/current
 stopped=false
 printf 'Deployed %s\nBackup: %s\n' "$image" "$backup"
+# Promotion is complete. Keep the deploy lock until housekeeping finishes.
+if ! python3 "$release/prune_images.py" --apply; then
+    echo 'Warning: old image cleanup incomplete. The healthy release remains active.' >&2
+fi

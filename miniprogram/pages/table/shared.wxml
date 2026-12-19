@@ -85,7 +85,7 @@
       <text>现场讨论</text>
       <text wx:if="{{player}}" class="small muted">· {{room.me.seat}} 号</text>
     </view>
-    <text class="muted">{{room.canUseTools?'请选择下一步操作':player?'等待房主，可继续发言':room.phaseName}}</text>
+    <text class="muted">{{room.canUseTools?'请选择下一步操作':player?(playerHint || '等待房主，可继续发言'):room.phaseName}}</text>
   </view>
 </template>
 <template name="playerAction">
@@ -666,7 +666,10 @@
           <block wx:else><text>房间</text><text class="game-room-number">{{room.code}}</text><image class="game-copy-icon" src="/assets/sheet-copy.svg" aria-hidden="true" /></block>
         </button>
         <view wx:if="{{room.phase==='lobby'}}" class="lobby-header-actions {{room.me.isHost?'is-host':'is-guest'}} {{showRoomSettings && room.me.isHost && !error && !reconnecting && network && !needsLogin ? 'has-setup-sheet' : ''}}">
-          <button class="lobby-header-link room-invite-button" hover-class="room-invite-pressed" open-type="share" disabled="{{busy || loading || hasPendingRequest || reconnecting || !network}}" aria-label="{{'邀请好友加入房间'+room.code}}"><image class="lobby-header-icon" src="/assets/room-invite.svg" aria-hidden="true" /></button>
+          <button class="lobby-header-link room-invite-button {{!showRoomSettings && seatOccupiedCount < room.capacity ? (room.me.isHost && inviteHighlight ? 'invite-highlight' : 'invite-available') : ''}}"
+            hover-class="room-invite-pressed" open-type="share" disabled="{{busy || loading || hasPendingRequest || reconnecting || !network}}" aria-label="{{'邀请好友加入房间'+room.code}}">
+            <image class="lobby-header-icon" src="/assets/room-invite.svg" aria-hidden="true" />
+          </button>
           <button class="lobby-header-link" hover-class="room-invite-pressed" bindtap="openRoomRules" aria-label="查看本局角色配置与计分说明" aria-haspopup="dialog"><image class="lobby-header-icon" src="/assets/room-config.svg" aria-hidden="true" /></button>
           <button wx:if="{{room.me.isHost}}" class="lobby-header-link setup-gear" hover-class="room-invite-pressed" bindtap="toggleRoomSettings" disabled="{{hasPendingRequest}}" aria-label="打开房间设置"><image class="lobby-header-icon" src="/assets/room-settings.svg" aria-hidden="true" /></button>
           <view wx:if="{{roomSetupHint && showRoomSettings && room.me.isHost && !error && !reconnecting && network && !needsLogin}}" class="room-setup-hint" role="status">稍后点这里修改设置</view>

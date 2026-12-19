@@ -127,6 +127,25 @@ test('准备页图标工具栏按房主权限显示，保留原生邀请、配�
     if (isHost) assert.equal(byHandler(renderTable({...data,hasPendingRequest:true}), 'toggleRoomSettings').attr.disabled, true);
   }
 });
+test('邀请图标只在空座时着色，建房面板关闭后仅房主可见强高亮，满员仍可分享', () => {
+  const room = { code:'514047', phase:'lobby', capacity:6, players:[], team:[], history:[] };
+  for (const isHost of [true, false]) {
+    const invite = (seatOccupiedCount, inviteHighlight, showRoomSettings = false) => {
+      const tree = renderTable({...base, room:{...room,me:{isHost,seat:1}}, seatOccupiedCount, inviteHighlight, showRoomSettings});
+      const toolbar = nodes(tree).find(n => n.attr?.class?.startsWith('lobby-header-actions '));
+      assert.equal(toolbar.children.length, isHost ? 3 : 2);
+      const button = toolbar.children[0];
+      assert.equal(button.attr.openType, 'share');
+      assert.equal(button.attr.disabled, false);
+      return button.attr.class;
+    };
+    assert.match(invite(5, false), /invite-available/);
+    assert.match(invite(5, true), isHost ? /invite-highlight/ : /invite-available/);
+    assert.doesNotMatch(invite(6, true), /invite-available|invite-highlight/);
+    assert.doesNotMatch(invite(6, false), /invite-available|invite-highlight/);
+    if (isHost) assert.doesNotMatch(invite(5, true, true), /invite-available|invite-highlight/);
+  }
+});
 test('开局后图标工具栏沿用角色权限，身份入口及遮盖、加载、断网状态不变', () => {
   const room = {code:'514047',capacity:6,boardName:'阿瓦隆 · 经典基础',players:[],team:[],history:[]};
   for (const phase of ['identity','proposal','teamVote','quest','tools','offlineFinal','ended','terminated']) {

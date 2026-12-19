@@ -143,6 +143,13 @@ test("牌桌复盘按本局编号跳转，防止重复进入，失败后可重�
   p.alive = false; navigation.fail(); navigation.complete();
   assert.equal(toasts.length, 1);
 });
+test("普通复盘和快速体验的任务按钮覆盖微信默认宽度，限制在各自的网格内", () => {
+  const css = fs.readFileSync(path.join(root, "pages/replay/replay.wxss"), "utf8");
+  const rule = css.match(/\.replay-task-pips button\.replay-pip\s*\{([^}]*)\}/)?.[1] || "";
+  assert.match(rule, /(?:^|;)\s*width:\s*100%/);
+  assert.match(rule, /box-sizing:\s*border-box/);
+});
+
 test("生产 WXML 编译并显示真实复盘，个人视角和旧局不虚构缺失内容", () => {
   const context = { window: {}, global: {}, console }; vm.createContext(context);
   const factory = vm.runInContext("(function(global){" + wxmlToJs(root) + "})(global)", context);
@@ -156,6 +163,7 @@ test("生产 WXML 编译并显示真实复盘，个人视角和旧局不虚构�
   }
   const globalNodes = expanded => nodes(render({ ...global, initialPlayersExpanded: expanded, playersExpanded: false }));
   const collapsed = globalNodes(false), opened = globalNodes(true);
+  assert.ok(!collapsed.some(node => node.attr?.bindtap === "openCompletion"));
   const taskBar = collapsed.find(node => node.attr?.class?.split(" ").includes("replay-task-pips"));
   assert.ok(taskBar);
   const buttons = nodes(taskBar).filter(node => node.tag === "wx-button");

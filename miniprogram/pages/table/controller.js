@@ -22,6 +22,9 @@ const resultFlow = resultRegistration.flow;
 const ENTRY_KEYBOARD_WAIT_MS = 450;
 // Focus and keyboardheightchange can report different heights a few frames apart.
 const ENTRY_KEYBOARD_SETTLE_MS = 64;
+function canHighlightInvite(room) {
+  return room?.phase === "lobby" && room.me.isHost && room.players.length < room.capacity;
+}
 function roomPartyReport(room) {
   const report = room?.partyReport;
   if (!report || room.available === false || room.status !== "ended" || !/^\d{6}$/.test(room.code) ||
@@ -330,6 +333,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     toolSeats: [],
     toolThreshold: 1,
     showRoomSettings: false,
+    inviteHighlight: false,
     roomSetupHint: false,
     roomSetupRows: [],
     boardIndex: 0,
@@ -421,12 +425,15 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     this.openPublicEntry();
     const collectionTarget = this.collectionReturn;
     this.collectionReturn = null;
+    const inviteOnReturn = this.inviteOnReturn;
+    this.inviteOnReturn = null;
     this.syncRoomSheetLayout("entry");
     this.syncRoomSheetLayout("rules");
     if (this.alive) {
       if (this.data.reconnecting || this.pending) this.recoverConnection();
       else if (this.data.isLobby && !this.data.loading) this.refreshLobby();
       else if (this.roomCode) this.refresh().then(() => {
+        if (inviteOnReturn && inviteOnReturn === this.roomCode) this.highlightInvite();
         if (collectionTarget) return this.restoreCollectionCard(collectionTarget);
       }).catch((e) => this.handleError(e));
       else if (this.inviteCode && !this.resumingRoom && !this.data.loading && !this.data.invitationNeedsName && !this.data.invitationError) this.retry();
@@ -440,6 +447,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     this.updateChangedData({ fairyTransfer: null });
     this.finishQuestReveal();
     this.clearRoomFeedback();
+    this.clearInviteHighlight();
     this.dismissRoomSwipe();
     this.resetEntryFocus();
     clearTimeout(this.timer);
@@ -468,6 +476,7 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     clearTimeout(this.fairyTransferTimer);
     this.pendingQuestHistory = null;
     this.clearRoomFeedback();
+    this.clearInviteHighlight();
     clearTimeout(this.timer);
     clearTimeout(this.connectionClockTimer);
     wx.offNetworkStatusChange(this.networkListener);
@@ -480,6 +489,19 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
         changed[key] = values[key];
     }
     if (Object.keys(changed).length) this.setData(changed);
+  },
+  clearInviteHighlight() {
+    clearTimeout(this.inviteHighlightTimer);
+    this.inviteHighlightTimer = null;
+    if (this.data.inviteHighlight) this.setData({ inviteHighlight: false });
+  },
+  highlightInvite() {
+    if (!this.alive || !this.foreground || !canHighlightInvite(this.data.room)) return;
+    this.setData({ inviteHighlight: true });
+    const timer = setTimeout(() => {
+      if (this.inviteHighlightTimer === timer) this.clearInviteHighlight();
+    }, 2000);
+    this.inviteHighlightTimer = timer;
   },
   clearRoomFeedback() {
     clearTimeout(this.roomFeedbackTimer);
@@ -926,6 +948,8 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     this.unchangedPolls = snapshot === this.lastRoomSnapshot ? (this.unchangedPolls || 0) + 1 : 0;
     this.lastRoomSnapshot = snapshot;
     const stageChanged = this.data.room?.stage !== room.stage;
+    if (this.data.inviteHighlight && (this.data.room?.code !== room.code || !canHighlightInvite(room)))
+      this.clearInviteHighlight();
     if (this.data.showRoomSettings && (stageChanged || !room.me.isHost || room.phase !== "lobby"))
       this.resetRoomSetup();
     const privacyChanged = stageChanged || this.data.room?.me.identityRevision !== room.me.identityRevision ||
@@ -1221,6 +1245,8 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
   },
   clearRoom() {
     this.createdRoomCode = null;
+    this.inviteOnReturn = null;
+    this.clearInviteHighlight();
     clearTimeout(this.timer);
     clearTimeout(this.questRevealTimer);
     clearTimeout(this.fairyTransferTimer);
@@ -1824,11 +1850,15 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
     if (this.data.showRoomSettings) return this.saveRoomSetup(true);
     this.openFullSettings();
   },
-  openFullSettings() {
+  openFullSettings(fromSetup = false) {
+    this.inviteOnReturn = fromSetup ? this.roomCode : null;
     this.mask();
     wx.navigateTo({
       url: "/pages/settings/settings?code=" + this.data.room.code,
-      fail: () => this.setData({ error: "未能打开房间设置，请重试" }),
+      fail: () => {
+        this.inviteOnReturn = null;
+        this.setData({ error: "未能打开房间设置，请重试" });
+      },
     });
   },
   selectCapacity(capacity) {
@@ -1944,10 +1974,10 @@ module.exports = function createTablePage({ lobby = false } = {}) { return {
         if (pending.after === "delete") this.showRoomFeedback("房间已解散");
       } else {
         this.setData({ notice: "" });
-        if (pending.data.type === "updateSettings") this.resetRoomSetup();
+        if (pending.data.type === "updateSettings") this.resetRoomSetup(pending.after === "setup");
         await this.refresh();
         if (pending.after === "setupMore" && this.foreground && this.data.room?.me.isHost && this.data.room.phase === "lobby")
-          this.openFullSettings();
+          this.openFullSettings(true);
         if (pending.data.type === "avoidance") this.showRoomFeedback(pending.data.role === null ? "已取消本局用卡" : "本局选择已保存，生效后才扣卡");
         if (pending.after === "enter" && this.inviteCode && this.data.room?.phase === "lobby" && this.data.room.me.seat === null)
           this.setData({ notice: "座位已满，已以旁观者进入房间" });

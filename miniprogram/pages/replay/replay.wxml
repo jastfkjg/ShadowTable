@@ -1,6 +1,7 @@
 <import src="../../loading-placeholder.wxml" />
+<import src="../../practice-guide.wxml" />
 <app-nav class="replay-nav" title="对局复盘" back="{{true}}" bindback="back" />
-<view class="page replay-page">
+<view class="page replay-page {{practice?'practice-replay':''}}">
   <template wx:if="{{loading && !replay}}" is="loadingPlaceholder" data="{{kind:'list'}}" />
   <view wx:if="{{error && !connectionVisible}}" class="inline-error" role="alert"><view>{{error}}</view><button class="secondary" bindtap="load" disabled="{{loading}}" hover-class="none">重新加载</button></view>
   <block wx:if="{{replay}}">
@@ -29,7 +30,7 @@
       </view>
     </view>
     <view wx:if="{{replay.message}}" class="replay-notice"><image src="/assets/record-info.svg" aria-hidden="true" /><text>{{replay.message}}</text></view>
-    <view class="replay-quest-summary">
+    <view class="replay-quest-summary {{practice?'practice-summary':''}} {{practiceCoach?'practice-focus':''}}">
       <view class="replay-section-heading"><text>任务结果</text><text wx:if="{{taskPips.length}}" class="replay-legend">点选任务查看当轮</text></view>
       <view wx:if="{{taskPips.length}}" class="replay-task-pips" aria-label="{{questLabel}}">
         <button wx:for="{{taskPips}}" wx:key="id" class="replay-pip {{item.success?'good':'evil'}}"
@@ -41,6 +42,7 @@
       </view>
       <view wx:else class="replay-note replay-no-tasks">{{questLabel}}</view>
     </view>
+    <template wx:if="{{practiceCoach}}" is="practiceGuide" data="{{coach:practiceCoach}}" />
     <view class="replay-tabs" role="tablist"><button class="{{view==='global'?'selected':''}}" data-view="global" bindtap="chooseView" role="tab" aria-selected="{{view==='global'}}" hover-class="none">全局复盘</button><button class="{{view==='mine'?'selected':''}}" data-view="mine" bindtap="chooseView" role="tab" aria-selected="{{view==='mine'}}" hover-class="none">我的视角</button></view>
     <view wx:if="{{view==='mine'}}" class="replay-note">仅显示我的行动与受到的影响。</view>
     <view id="replay-initial" class="replay-initial">
@@ -139,6 +141,41 @@
     </view>
   </block>
 </view>
+<block wx:if="{{practice && replay && !playerDetail}}">
+  <view wx:if="{{!completionOpen}}" class="practice-finish-bar">
+    <button class="primary practice-next" bindtap="openCompletion" hover-class="ledger-pressed" aria-haspopup="dialog">
+      完成体验<view class="practice-arrow" aria-hidden="true" />
+    </button>
+  </view>
+  <view wx:else class="replay-backdrop practice-finish-backdrop" catchtap="closeCompletion" catchtouchmove="blockScroll">
+    <view class="practice-finish" role="dialog" aria-modal="true" aria-label="恭喜，体验完成！" catchtap="blockScroll">
+      <scroll-view class="practice-finish-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+        <view class="practice-finish-body">
+          <view class="practice-finish-art" aria-hidden="true">
+            <image class="practice-laurel" src="/pages/replay/assets/finish-laurel.svg" mode="aspectFit" />
+            <image class="practice-merlin" src="/assets/roles/merlin.png" mode="aspectFit" />
+          </view>
+          <view class="practice-finish-title">恭喜，体验完成！</view>
+          <view class="practice-finish-sub">你已掌握这四项基本操作</view>
+          <view class="practice-checklist">
+            <view wx:for="{{['查看身份','组队投票','执行任务','查看复盘']}}" wx:key="*this" class="practice-check">
+              <image src="/assets/seat-ready.svg" aria-hidden="true" />{{item}}
+            </view>
+          </view>
+          <view class="practice-invite">叫上朋友，开一局阿瓦隆吧！</view>
+          <button class="primary practice-create" data-action="create" bindtap="chooseCompletion" hover-class="ledger-pressed">
+            <image src="/pages/replay/assets/finish-create.svg" aria-hidden="true" />创建房间
+          </button>
+          <button class="practice-lobby" data-action="lobby" bindtap="chooseCompletion" hover-class="ledger-pressed">返回大厅</button>
+          <button class="practice-restart" data-action="restart" bindtap="chooseCompletion" hover-class="ledger-pressed">
+            <image src="/pages/replay/assets/finish-restart.svg" aria-hidden="true" />再体验一次
+          </button>
+        </view>
+      </scroll-view>
+      <button class="practice-finish-close" aria-label="关闭，继续查看复盘" bindtap="closeCompletion" hover-class="ledger-pressed">×</button>
+    </view>
+  </view>
+</block>
 <template name="replayTrajectory">
   <view class="replay-path"><view wx:for="{{steps}}" wx:key="id" class="replay-path-step">
     <view class="replay-path-heading"><text class="replay-path-stage">{{item.stageLabel}}</text><text>{{item.actionLabel}}</text></view>

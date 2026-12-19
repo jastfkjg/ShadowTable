@@ -1,5 +1,5 @@
 {
   "navigationBarTitleText": "快速体验",
-  "disableScroll": true,
+  "disableScroll": false,
   "usingComponents": { "app-nav": "/components/app-nav/app-nav" }
 }
